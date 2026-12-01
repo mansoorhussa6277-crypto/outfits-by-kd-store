@@ -329,7 +329,7 @@ export function HomePage() {
                     View All Collections →
                   </button>
                 </div>
-                <div className="grid grid-cols-2 gap-5 md:gap-[16px] md:mx-auto md:max-w-[400px] lg:max-w-[440px]">
+                <div className="grid grid-cols-2 gap-5 md:grid-cols-4 md:gap-[12px] md:mx-auto md:max-w-[720px] lg:gap-[16px] lg:max-w-[880px]">
                   {collections
                     .filter((c) => c.slug !== 'all' && c.slug !== 'new-arrivals')
                     .slice(0, 4)
