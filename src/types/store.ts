@@ -165,6 +165,7 @@ export interface SiteSettings {
   tax_percent: number;
   free_shipping_threshold: number;
   low_stock_threshold: number;
+  return_days?: number;
   popup_enabled: number;
   popup_title: string;
   popup_subtitle: string;

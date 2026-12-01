@@ -287,7 +287,7 @@ function ensureEnhancementSeeds() {
                 heading: hero.title || 'Crafted for Warm Days & Quiet Evenings',
                 subheading:
                   hero.subtitle ||
-                  'Long-staple Egyptian cotton, washed European flax, and hand-burnished Peshawari leather — tailored in Lahore with nationwide Cash on Delivery.',
+                  'Long-staple Egyptian cotton, washed European flax, and hand-burnished Peshawari leather — tailored with delivery all over Pakistan.',
                 buttonText: parsed.ctaText || 'Shop Now',
                 buttonLink: parsed.ctaUrl || '/collections/all',
                 secondaryText: parsed.secondaryText || 'New Arrivals',
@@ -356,6 +356,127 @@ function ensureEnhancementSeeds() {
     })();
   }
 
+  if (!db.prepare("SELECT 1 FROM schema_migrations WHERE key = 'return_policy_7_days_v1'").get()) {
+    db.transaction(() => {
+      const policyLine = 'Exchange or return is allowed within 7 days of delivery only. No exchange or return after 7 days.';
+      const settingsRow = db.prepare('SELECT announcement_messages FROM site_settings WHERE id = 1').get() as
+        | { announcement_messages?: string }
+        | undefined;
+      if (settingsRow) {
+        let msgs: string[] = [];
+        try {
+          msgs = JSON.parse(settingsRow.announcement_messages || '[]');
+        } catch {
+          msgs = [];
+        }
+        const updatedMsgs = msgs.map((m) =>
+          m
+            .replace(/14[\s-]*days?/gi, '7-day')
+            .replace(/\bfourteen\s+days?\b/gi, '7 days')
+            .replace(/\btwo\s+weeks?\b/gi, '7 days')
+        );
+        db.prepare(
+          "UPDATE site_settings SET return_days = 7, announcement_messages = ?, updated_at = datetime('now') WHERE id = 1"
+        ).run(JSON.stringify(updatedMsgs));
+      }
+
+      db.prepare("UPDATE pages SET content = ?, updated_at = datetime('now') WHERE slug = 'return-policy'").run(
+        `We stand behind every stitch. ${policyLine} If sizing or fit is not right, request a size exchange or return through our Track Order page. Refunds for Cash on Delivery orders are issued via JazzCash, Easypaisa, or IBFT bank transfer within 48 hours of inspection.`
+      );
+      db.prepare("UPDATE pages SET content = ?, updated_at = datetime('now') WHERE slug = 'faq'").run(
+        `Q: Do you offer Cash on Delivery across Pakistan?\nA: Yes. Cash on Delivery is available nationwide via Leopards, TCS, Trax, and PostEx.\n\nQ: How long does delivery take?\nA: Lahore, Islamabad, and Rawalpindi orders arrive in 1-2 business days. Karachi and major cities take 2-3 business days.\n\nQ: What is your exchange and return policy?\nA: ${policyLine} Unworn items with original tags may be submitted via our Track Order portal.\n\nQ: Are your cotton garments pre-shrunk?\nA: Yes, all Egyptian cotton and washed linen pieces are enzyme-washed prior to stitching.`
+      );
+      db.prepare("UPDATE pages SET content = ?, updated_at = datetime('now') WHERE slug = 'shipping-policy'").run(
+        `Orders placed before 3:00 PM PKT are dispatched the same business day from our fulfillment studio. Delivery is complimentary nationwide on orders above Rs. 5,000. Below Rs. 5,000, flat city-based courier rates apply (Rs. 150 in Lahore, Rs. 200 in Islamabad/Rawalpindi, Rs. 250 in Karachi).\n\n${policyLine}`
+      );
+      db.prepare("UPDATE pages SET content = ?, updated_at = datetime('now') WHERE slug = 'terms'").run(
+        `By placing an order on Outfits By KD, you confirm that shipping information and contact numbers are accurate for courier verification. Promotional codes apply per order and cannot be combined unless specified.\n\nReturn & Exchange Policy: ${policyLine}`
+      );
+      db.prepare("INSERT INTO schema_migrations (key) VALUES ('return_policy_7_days_v1')").run();
+    })();
+  }
+
+  if (!db.prepare("SELECT 1 FROM schema_migrations WHERE key = 'remove_cod_lahore_dispatch_v1'").get()) {
+    db.transaction(() => {
+      const settingsRow = db
+        .prepare('SELECT return_days, announcement_messages, payment_methods FROM site_settings WHERE id = 1')
+        .get() as { return_days?: number; announcement_messages?: string; payment_methods?: string } | undefined;
+
+      const returnDays = Math.max(1, Number(settingsRow?.return_days || 7));
+      const policyLine = `Exchange or return is allowed within ${returnDays} days of delivery only. No exchange or return after ${returnDays} days.`;
+
+      if (settingsRow) {
+        let msgs: string[] = [];
+        try {
+          msgs = JSON.parse(settingsRow.announcement_messages || '[]');
+        } catch {
+          msgs = [];
+        }
+        const cleanedMsgs = msgs.map((m) =>
+          String(m)
+            .replace(/Cash on Delivery available nationwide/gi, 'Delivery all over Pakistan')
+            .replace(/Cash on Delivery/gi, 'Delivery all over Pakistan')
+            .replace(/dispatched from lahore/gi, 'Delivery all over Pakistan')
+            .replace(/lahore dispatch/gi, 'Delivery all over Pakistan')
+        );
+
+        let pm: Record<string, boolean> = {};
+        try {
+          pm = JSON.parse(settingsRow.payment_methods || '{}');
+        } catch {
+          pm = {};
+        }
+        pm.cod = false;
+
+        db.prepare(
+          "UPDATE site_settings SET announcement_messages = ?, payment_methods = ?, updated_at = datetime('now') WHERE id = 1"
+        ).run(JSON.stringify(cleanedMsgs), JSON.stringify(pm));
+      }
+
+      const hero = db.prepare("SELECT id, subtitle, content FROM homepage_sections WHERE type = 'hero'").get() as
+        | { id: number; subtitle: string; content: string }
+        | undefined;
+      if (hero) {
+        const cleanText = (s: string) =>
+          s
+            .replace(/tailored in Lahore with nationwide Cash on Delivery\.?/gi, 'tailored with delivery all over Pakistan.')
+            .replace(/nationwide Cash on Delivery/gi, 'delivery all over Pakistan')
+            .replace(/Cash on Delivery/gi, 'delivery all over Pakistan');
+        const nextSubtitle = cleanText(hero.subtitle || '');
+        let nextContent = hero.content || '{}';
+        try {
+          const parsed = JSON.parse(nextContent);
+          if (Array.isArray(parsed.slides)) {
+            parsed.slides = parsed.slides.map((sl: any) => ({
+              ...sl,
+              subheading: typeof sl.subheading === 'string' ? cleanText(sl.subheading) : sl.subheading,
+            }));
+          }
+          nextContent = JSON.stringify(parsed);
+        } catch {
+          // ignore malformed JSON
+        }
+        db.prepare("UPDATE homepage_sections SET subtitle = ?, content = ?, updated_at = datetime('now') WHERE id = ?").run(
+          nextSubtitle,
+          nextContent,
+          hero.id
+        );
+      }
+
+      db.prepare("UPDATE pages SET content = ?, updated_at = datetime('now') WHERE slug = 'faq'").run(
+        `Q: Where do you deliver?\nA: Delivery is available all over Pakistan via Leopards, TCS, Trax, and PostEx.\n\nQ: How long does delivery take?\nA: Lahore, Islamabad, and Rawalpindi orders arrive in 1-2 business days. Karachi and major cities take 2-3 business days.\n\nQ: What is your exchange and return policy?\nA: ${policyLine} Unworn items with original tags may be submitted via our Track Order portal.\n\nQ: Are your cotton garments pre-shrunk?\nA: Yes, all Egyptian cotton and washed linen pieces are enzyme-washed prior to stitching.`
+      );
+      db.prepare("UPDATE pages SET content = ?, updated_at = datetime('now') WHERE slug = 'shipping-policy'").run(
+        `Orders placed before 3:00 PM PKT are prepared the same business day for delivery all over Pakistan. Delivery is complimentary nationwide on orders above Rs. 5,000. Below Rs. 5,000, flat city-based courier rates apply (Rs. 150 in Lahore, Rs. 200 in Islamabad/Rawalpindi, Rs. 250 in Karachi).\n\n${policyLine}`
+      );
+      db.prepare("UPDATE pages SET content = ?, updated_at = datetime('now') WHERE slug = 'return-policy'").run(
+        `We stand behind every stitch. ${policyLine} If sizing or fit is not right, request a size exchange or return through our Track Order page. Refunds are issued via JazzCash, Easypaisa, or IBFT bank transfer within 48 hours of inspection.`
+      );
+
+      db.prepare("INSERT INTO schema_migrations (key) VALUES ('remove_cod_lahore_dispatch_v1')").run();
+    })();
+  }
+
   const sectionsCount = (db.prepare('SELECT COUNT(*) as c FROM homepage_sections').get() as { c: number }).c;
   if (sectionsCount === 0) {
     const saleEndsAt = new Date(Date.now() + 1000 * 60 * 60 * 72).toISOString();
@@ -366,7 +487,7 @@ function ensureEnhancementSeeds() {
       insertSec.run(
         'hero',
         'Crafted for Warm Days & Quiet Evenings',
-        'Long-staple Egyptian cotton, washed European flax, and hand-burnished Peshawari leather — tailored in Lahore with nationwide Cash on Delivery.',
+        'Long-staple Egyptian cotton, washed European flax, and hand-burnished Peshawari leather — tailored with delivery all over Pakistan.',
         JSON.stringify({
           ctaText: 'Shop Now',
           ctaUrl: '/collections/all',
@@ -446,17 +567,17 @@ function ensureEnhancementSeeds() {
       insertPage.run(
         'Frequently Asked Questions',
         'faq',
-        'Q: Do you offer Cash on Delivery across Pakistan?\nA: Yes. Cash on Delivery is available nationwide via Leopards, TCS, Trax, and PostEx.\n\nQ: How long does delivery take?\nA: Lahore, Islamabad, and Rawalpindi orders arrive in 1-2 business days. Karachi and major cities take 2-3 business days.\n\nQ: What is your exchange and return policy?\nA: Unworn items with original tags may be exchanged or returned within 14 days via our Order Tracking portal.\n\nQ: Are your cotton garments pre-shrunk?\nA: Yes, all Egyptian cotton and washed linen pieces are enzyme-washed prior to stitching.'
+        'Q: Where do you deliver?\nA: Delivery is available all over Pakistan via Leopards, TCS, Trax, and PostEx.\n\nQ: How long does delivery take?\nA: Lahore, Islamabad, and Rawalpindi orders arrive in 1-2 business days. Karachi and major cities take 2-3 business days.\n\nQ: What is your exchange and return policy?\nA: Exchange or return is allowed within 7 days of delivery only. No exchange or return after 7 days. Unworn items with original tags may be submitted via our Track Order portal.\n\nQ: Are your cotton garments pre-shrunk?\nA: Yes, all Egyptian cotton and washed linen pieces are enzyme-washed prior to stitching.'
       );
       insertPage.run(
         'Shipping Policy',
         'shipping-policy',
-        'Orders placed before 3:00 PM PKT are dispatched the same business day from our Lahore fulfillment studio. Delivery is complimentary nationwide on orders above Rs. 5,000. Below Rs. 5,000, flat city-based courier rates apply (Rs. 150 in Lahore, Rs. 200 in Islamabad/Rawalpindi, Rs. 250 in Karachi).'
+        'Orders placed before 3:00 PM PKT are prepared the same business day for delivery all over Pakistan. Delivery is complimentary nationwide on orders above Rs. 5,000. Below Rs. 5,000, flat city-based courier rates apply (Rs. 150 in Lahore, Rs. 200 in Islamabad/Rawalpindi, Rs. 250 in Karachi).\n\nExchange or return is allowed within 7 days of delivery only. No exchange or return after 7 days.'
       );
       insertPage.run(
         'Return & Exchange Policy',
         'return-policy',
-        'We stand behind every stitch. If sizing or fit is not right, request a hassle-free return or size exchange within 14 days of delivery through our Track Order page. Refunds for Cash on Delivery orders are issued via JazzCash, Easypaisa, or IBFT bank transfer within 48 hours of inspection.'
+        'We stand behind every stitch. Exchange or return is allowed within 7 days of delivery only. No exchange or return after 7 days. If sizing or fit is not right, request a size exchange or return through our Track Order page. Refunds are issued via JazzCash, Easypaisa, or IBFT bank transfer within 48 hours of inspection.'
       );
       insertPage.run(
         'Privacy Policy',
@@ -466,7 +587,7 @@ function ensureEnhancementSeeds() {
       insertPage.run(
         'Terms of Service',
         'terms',
-        'By placing an order on Outfits By KD, you confirm that shipping information and contact numbers are accurate for courier verification. Promotional codes apply per order and cannot be combined unless specified.'
+        'By placing an order on Outfits By KD, you confirm that shipping information and contact numbers are accurate for courier verification. Promotional codes apply per order and cannot be combined unless specified.\n\nReturn & Exchange Policy: Exchange or return is allowed within 7 days of delivery only. No exchange or return after 7 days.'
       );
     })();
   }
@@ -528,7 +649,7 @@ export function seedDatabaseIfEmpty() {
     '#FAF9F6',
     JSON.stringify([
       'Complimentary express delivery across Pakistan on orders above Rs. 5,000',
-      'Cash on Delivery available nationwide · 14-day studio exchange guarantee',
+      'Delivery all over Pakistan · 7-day studio exchange guarantee',
       'Use code WELCOME10 for 10% off your first tailored order'
     ]),
     'mansoorbalti112@gmail.com',
@@ -551,7 +672,7 @@ export function seedDatabaseIfEmpty() {
     '',
     '',
     JSON.stringify({
-      cod: true,
+      cod: false,
       jazzcash: true,
       easypaisa: true,
       bank_transfer: true,
@@ -856,7 +977,7 @@ export function seedDatabaseIfEmpty() {
   insertSec.run(
     'hero',
     'Crafted for Warm Days & Quiet Evenings',
-    'Long-staple Egyptian cotton, washed European flax, and hand-burnished Peshawari leather — tailored in Lahore with nationwide Cash on Delivery.',
+    'Long-staple Egyptian cotton, washed European flax, and hand-burnished Peshawari leather — tailored with delivery all over Pakistan.',
     JSON.stringify({
       ctaText: 'Shop Now',
       ctaUrl: '/collections/all',
@@ -957,17 +1078,17 @@ export function seedDatabaseIfEmpty() {
   insertPage.run(
     'Frequently Asked Questions',
     'faq',
-    'Q: Do you offer Cash on Delivery across Pakistan?\nA: Yes. Cash on Delivery is available nationwide via Leopards, TCS, Trax, and PostEx.\n\nQ: How long does delivery take?\nA: Lahore, Islamabad, and Rawalpindi orders arrive in 1-2 business days. Karachi and major cities take 2-3 business days.\n\nQ: What is your exchange and return policy?\nA: Unworn items with original tags may be exchanged or returned within 14 days via our Order Tracking portal.\n\nQ: Are your cotton garments pre-shrunk?\nA: Yes, all Egyptian cotton and washed linen pieces are enzyme-washed prior to stitching.'
+    'Q: Where do you deliver?\nA: Delivery is available all over Pakistan via Leopards, TCS, Trax, and PostEx.\n\nQ: How long does delivery take?\nA: Lahore, Islamabad, and Rawalpindi orders arrive in 1-2 business days. Karachi and major cities take 2-3 business days.\n\nQ: What is your exchange and return policy?\nA: Exchange or return is allowed within 7 days of delivery only. No exchange or return after 7 days. Unworn items with original tags may be submitted via our Track Order portal.\n\nQ: Are your cotton garments pre-shrunk?\nA: Yes, all Egyptian cotton and washed linen pieces are enzyme-washed prior to stitching.'
   );
   insertPage.run(
     'Shipping Policy',
     'shipping-policy',
-    'Orders placed before 3:00 PM PKT are dispatched the same business day from our Lahore fulfillment studio. Delivery is complimentary nationwide on orders above Rs. 5,000. Below Rs. 5,000, flat city-based courier rates apply (Rs. 150 in Lahore, Rs. 200 in Islamabad/Rawalpindi, Rs. 250 in Karachi).'
+    'Orders placed before 3:00 PM PKT are prepared the same business day for delivery all over Pakistan. Delivery is complimentary nationwide on orders above Rs. 5,000. Below Rs. 5,000, flat city-based courier rates apply (Rs. 150 in Lahore, Rs. 200 in Islamabad/Rawalpindi, Rs. 250 in Karachi).\n\nExchange or return is allowed within 7 days of delivery only. No exchange or return after 7 days.'
   );
   insertPage.run(
     'Return & Exchange Policy',
     'return-policy',
-    'We stand behind every stitch. If sizing or fit is not right, request a hassle-free return or size exchange within 14 days of delivery through our Track Order page. Refunds for Cash on Delivery orders are issued via JazzCash, Easypaisa, or IBFT bank transfer within 48 hours of inspection.'
+    'We stand behind every stitch. Exchange or return is allowed within 7 days of delivery only. No exchange or return after 7 days. If sizing or fit is not right, request a size exchange or return through our Track Order page. Refunds are issued via JazzCash, Easypaisa, or IBFT bank transfer within 48 hours of inspection.'
   );
   insertPage.run(
     'Privacy Policy',
@@ -977,7 +1098,7 @@ export function seedDatabaseIfEmpty() {
   insertPage.run(
     'Terms of Service',
     'terms',
-    'By placing an order on Outfits By KD, you confirm that shipping information and contact numbers are accurate for courier verification. Promotional codes apply per order and cannot be combined unless specified.'
+    'By placing an order on Outfits By KD, you confirm that shipping information and contact numbers are accurate for courier verification. Promotional codes apply per order and cannot be combined unless specified.\n\nReturn & Exchange Policy: Exchange or return is allowed within 7 days of delivery only. No exchange or return after 7 days.'
   );
 
 }

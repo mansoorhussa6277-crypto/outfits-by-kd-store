@@ -3,6 +3,7 @@ import { CheckCircle2, MapPin, MessageCircle, Package, RotateCcw, Trash2, Truck,
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../utils/api';
 import { formatMoney } from '../utils/format';
+import { getReturnDays, getReturnPolicyStatement } from '../utils/returnPolicy';
 import { Accordion, Badge, Button, Input, ProductCard, ProductImage, Tabs } from '../components/ui/DesignSystem';
 import type { BlogPost, CustomerAddress, Order, Product, ReturnRequest, StaticPage } from '../types/store';
 
@@ -355,7 +356,8 @@ export function AccountPage() {
 }
 
 export function TrackOrderPage() {
-  const { currency, showToast } = useStore();
+  const { currency, settings, showToast } = useStore();
+  const returnDays = getReturnDays(settings);
   const [orderNumber, setOrderNumber] = useState('#1001');
   const [contact, setContact] = useState('ayesha.khan@example.pk');
   const [order, setOrder] = useState<Order | null>(null);
@@ -397,7 +399,7 @@ export function TrackOrderPage() {
           photo: returnPhoto,
         }),
       });
-      showToast('Return request submitted to Lahore studio', 'success');
+      showToast('Return request submitted successfully', 'success');
       setReturnOpen(false);
     } catch (err: any) {
       showToast(err.message, 'error');
@@ -478,8 +480,11 @@ export function TrackOrderPage() {
           </div>
 
           {/* Return Request Trigger */}
-          <div className="border-t border-[#E4E1DA] pt-4 flex items-center justify-between">
-            <span className="text-xs text-[#52525B]">Need a size exchange or return?</span>
+          <div className="border-t border-[#E4E1DA] pt-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="block text-xs font-medium text-[#18181B]">Need a size exchange or return?</span>
+              <span className="block text-[11px] text-[#52525B]">{getReturnPolicyStatement(returnDays)}</span>
+            </div>
             <Button size="sm" variant="outline" onClick={() => setReturnOpen(!returnOpen)}>
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{returnOpen ? 'Close Return Form' : 'Request Return / Exchange'}</span>
@@ -488,6 +493,7 @@ export function TrackOrderPage() {
 
           {returnOpen && (
             <form onSubmit={handleReturnSubmit} className="rounded bg-[#F2F0EB] p-4 space-y-3">
+              <p className="text-xs font-medium text-[#14452F]">{getReturnPolicyStatement(returnDays)}</p>
               <Input label="Reason for Return" required value={returnReason} onChange={(e) => setReturnReason(e.target.value)} />
               <div>
                 <label className="block text-xs font-medium text-[#3F3F46] mb-1">Attach Photo (optional)</label>
@@ -640,7 +646,7 @@ export function StaticContentPage({ slug }: { slug: string }) {
 
   useEffect(() => {
     if (slug === 'contact') {
-      setPage({ id: 0, title: 'Contact Lahore Studio', slug: 'contact', content: '', updated_at: '' });
+      setPage({ id: 0, title: 'Contact Outfits By KD', slug: 'contact', content: '', updated_at: '' });
       return;
     }
     apiFetch<{ page: StaticPage }>(`/api/pages/${slug}`)
@@ -684,7 +690,7 @@ export function StaticContentPage({ slug }: { slug: string }) {
       <div className="mx-auto max-w-4xl px-4 py-12 space-y-10">
         <div className="space-y-2 border-b border-[#E4E1DA] pb-4">
           <h1 className="font-display text-3xl font-semibold">Contact Outfits By KD</h1>
-          <p className="text-sm text-[#52525B]">Reach our Lahore workshop directly on WhatsApp for bespoke sizing, order inquiries, or wholesale.</p>
+          <p className="text-sm text-[#52525B]">Reach our team directly on WhatsApp for bespoke sizing, order inquiries, delivery all over Pakistan, or wholesale.</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
@@ -759,6 +765,9 @@ export function StaticContentPage({ slug }: { slug: string }) {
     );
   }
 
+  const returnDays = getReturnDays(settings);
+  const showReturnBanner = ['return-policy', 'shipping-policy', 'faq', 'terms'].includes(slug);
+
   if (slug === 'faq') {
     const blocks = page.content.split('\n\n').filter(Boolean);
     const qa = blocks.map((b) => {
@@ -779,6 +788,11 @@ export function StaticContentPage({ slug }: { slug: string }) {
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 space-y-6">
       <h1 className="font-display text-3xl font-semibold border-b border-[#E4E1DA] pb-4">{page.title}</h1>
+      {showReturnBanner && (
+        <div className="rounded-md border border-[#14452F]/25 bg-[#F2F0EB] px-4 py-3 text-sm font-medium text-[#18181B]">
+          {getReturnPolicyStatement(returnDays)}
+        </div>
+      )}
       <div className="text-base leading-relaxed text-[#3F3F46] whitespace-pre-line">{page.content}</div>
     </div>
   );

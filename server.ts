@@ -83,6 +83,7 @@ function getSiteSettings() {
     }),
     social_links: safeJsonParse(raw.social_links, {}),
     payment_methods: safeJsonParse(raw.payment_methods, {}),
+    return_days: Math.max(1, Number(raw?.return_days || 7)),
   };
 }
 
@@ -801,6 +802,17 @@ app.post('/api/returns', rateLimit('returns', 10, 60_000), (req, res) => {
   const order = db.prepare('SELECT * FROM orders WHERE order_number = ?').get(order_number) as any;
   if (!order || order.email.toLowerCase() !== String(email || '').toLowerCase()) {
     return res.status(404).json({ error: 'Matching order not found.' });
+  }
+  const settings = getSiteSettings();
+  const returnDays = Math.max(1, Number(settings.return_days || 7));
+  const refTimestamp = Date.parse(order.updated_at || order.created_at);
+  if (order.fulfillment_status === 'delivered' && Number.isFinite(refTimestamp)) {
+    const daysElapsed = (Date.now() - refTimestamp) / (1000 * 60 * 60 * 24);
+    if (daysElapsed > returnDays) {
+      return res.status(400).json({
+        error: `Exchange or return is allowed within ${returnDays} days of delivery only. No exchange or return after ${returnDays} days.`,
+      });
+    }
   }
   const refundEstimate = Array.isArray(items)
     ? items.reduce((sum: number, i: any) => sum + Number(i.price || 0) * Number(i.quantity || 1), 0)

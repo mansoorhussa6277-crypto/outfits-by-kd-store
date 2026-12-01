@@ -26,7 +26,7 @@ export function createDefaultHeroSlide(overrides: Partial<HeroSlide> = {}): Hero
     eyebrow: 'Autumn / Summer Atelier Edit',
     heading: 'Crafted for Warm Days & Quiet Evenings',
     subheading:
-      'Long-staple Egyptian cotton, washed European flax, and hand-burnished Peshawari leather — tailored in Lahore with nationwide Cash on Delivery.',
+      'Long-staple Egyptian cotton, washed European flax, and hand-burnished Peshawari leather — tailored with delivery all over Pakistan.',
     buttonText: 'Shop Now',
     buttonLink: '/collections/all',
     secondaryText: 'New Arrivals',

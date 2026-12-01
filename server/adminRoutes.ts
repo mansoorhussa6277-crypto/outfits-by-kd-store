@@ -1272,6 +1272,7 @@ adminRouter.get('/settings', (_req, res) => {
       }),
       social_links: safeJsonParse(raw.social_links, {}),
       payment_methods: safeJsonParse(raw.payment_methods, {}),
+      return_days: Math.max(1, Number(raw?.return_days || 7)),
     },
     shippingZones,
     staff,
@@ -1351,40 +1352,70 @@ adminRouter.patch('/theme-background', (req: AuthedRequest, res) => {
 adminRouter.put('/settings', (req: AuthedRequest, res) => {
   const s = req.body;
   const safeBgImage = s.bg_image !== undefined ? isSafeImagePath(s.bg_image) : undefined;
-  db.prepare(
-    `UPDATE site_settings SET
-      store_name=?, logo_text=?, primary_color=?, secondary_color=?, bg_color=?,
-      bg_image=COALESCE(?, bg_image),
-      announcement_messages=?, contact_email=?, contact_phone=?, whatsapp_number=?, address=?,
-      tax_percent=?, free_shipping_threshold=?, low_stock_threshold=?,
-      popup_enabled=?, popup_title=?, popup_subtitle=?, popup_discount_code=?,
-      ga4_id=?, meta_pixel_id=?, payment_methods=?, updated_at=datetime('now')
-     WHERE id = 1`
-  ).run(
-    s.store_name,
-    s.logo_text,
-    s.primary_color,
-    s.secondary_color,
-    s.bg_color,
-    safeBgImage ?? null,
-    JSON.stringify(s.announcement_messages || []),
-    s.contact_email,
-    s.contact_phone,
-    s.whatsapp_number,
-    s.address,
-    Number(s.tax_percent || 0),
-    Number(s.free_shipping_threshold || 5000),
-    Number(s.low_stock_threshold || 5),
-    s.popup_enabled ? 1 : 0,
-    s.popup_title || '',
-    s.popup_subtitle || '',
-    s.popup_discount_code || '',
-    s.ga4_id || '',
-    s.meta_pixel_id || '',
-    JSON.stringify(s.payment_methods || {})
-  );
+  const currentRow = db.prepare('SELECT return_days FROM site_settings WHERE id = 1').get() as { return_days?: number } | undefined;
+  const prevReturnDays = Math.max(1, Number(currentRow?.return_days || 7));
+  const nextReturnDays = Math.max(1, Math.min(90, Math.round(Number(s.return_days ?? prevReturnDays))));
+
+  const rawMsgs: string[] = Array.isArray(s.announcement_messages) ? s.announcement_messages : [];
+  const syncedMsgs =
+    nextReturnDays !== prevReturnDays
+      ? rawMsgs.map((m) =>
+          String(m).replace(new RegExp(`\\b${prevReturnDays}([\\s-]*)days?\\b`, 'gi'), `${nextReturnDays}$1day`)
+        )
+      : rawMsgs;
+
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE site_settings SET
+        store_name=?, logo_text=?, primary_color=?, secondary_color=?, bg_color=?,
+        bg_image=COALESCE(?, bg_image),
+        announcement_messages=?, contact_email=?, contact_phone=?, whatsapp_number=?, address=?,
+        tax_percent=?, free_shipping_threshold=?, low_stock_threshold=?, return_days=?,
+        popup_enabled=?, popup_title=?, popup_subtitle=?, popup_discount_code=?,
+        ga4_id=?, meta_pixel_id=?, payment_methods=?, updated_at=datetime('now')
+       WHERE id = 1`
+    ).run(
+      s.store_name,
+      s.logo_text,
+      s.primary_color,
+      s.secondary_color,
+      s.bg_color,
+      safeBgImage ?? null,
+      JSON.stringify(syncedMsgs),
+      s.contact_email,
+      s.contact_phone,
+      s.whatsapp_number,
+      s.address,
+      Number(s.tax_percent || 0),
+      Number(s.free_shipping_threshold || 5000),
+      Number(s.low_stock_threshold || 5),
+      nextReturnDays,
+      s.popup_enabled ? 1 : 0,
+      s.popup_title || '',
+      s.popup_subtitle || '',
+      s.popup_discount_code || '',
+      s.ga4_id || '',
+      s.meta_pixel_id || '',
+      JSON.stringify(s.payment_methods || {})
+    );
+
+    if (nextReturnDays !== prevReturnDays) {
+      const policyRegex = new RegExp(`\\b${prevReturnDays}([\\s-]*)days?\\b`, 'gi');
+      const policySlugs = ['faq', 'return-policy', 'shipping-policy', 'terms'];
+      for (const slug of policySlugs) {
+        const page = db.prepare('SELECT id, content FROM pages WHERE slug = ?').get(slug) as
+          | { id: number; content: string }
+          | undefined;
+        if (page) {
+          const updated = page.content.replace(policyRegex, `${nextReturnDays}$1days`);
+          db.prepare("UPDATE pages SET content = ?, updated_at = datetime('now') WHERE id = ?").run(updated, page.id);
+        }
+      }
+    }
+  })();
+
   recordAudit(req.staff, 'UPDATE_SETTINGS', 'site_settings', 1);
-  res.json({ ok: true });
+  res.json({ ok: true, return_days: nextReturnDays });
 });
 
 adminRouter.post('/shipping-zones', (req: AuthedRequest, res) => {

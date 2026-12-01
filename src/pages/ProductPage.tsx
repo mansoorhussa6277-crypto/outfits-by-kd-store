@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Check, ChevronLeft, ChevronRight, Heart, MessageCircle, Minus, Plus, Ruler, Share2, ShieldCheck, Sparkles, Truck, ZoomIn } from 'lucide-react';
+import { Bell, Check, ChevronLeft, ChevronRight, Heart, MessageCircle, Minus, Plus, Ruler, Share2, Sparkles, Truck, ZoomIn } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../utils/api';
 import { formatMoney } from '../utils/format';
+import { getReturnDays, getReturnPolicyStatement } from '../utils/returnPolicy';
 import {
   Accordion,
   Button,
@@ -256,9 +257,10 @@ export function ProductPage({ slug }: { slug: string }) {
   );
 
   const shareUrl = window.location.href;
+  const returnDays = getReturnDays(settings);
   const variantLabel = [selectedOpt1, selectedOpt2].filter(Boolean).join(' / ');
   const whatsappText = encodeURIComponent(
-    `Assalam-o-Alaikum, I want to order ${product.title}${variantLabel ? ` (${variantLabel})` : ''} - ${formatMoney(price, 'PKR')}. Link: ${shareUrl}`
+    `Assalam-o-Alaikum, I want to order ${product.title}${variantLabel ? ` (${variantLabel})` : ''} - ${formatMoney(price, 'PKR')}. Link: ${shareUrl} (${getReturnPolicyStatement(returnDays)})`
   );
 
   return (
@@ -475,7 +477,7 @@ export function ProductPage({ slug }: { slug: string }) {
               ) : (
                 <span className="text-[#14452F] inline-flex items-center gap-1.5">
                   <Check className="h-3.5 w-3.5" />
-                  In stock & ready for same-day Lahore dispatch
+                  In stock & ready for delivery all over Pakistan
                 </span>
               )}
             </div>
@@ -529,7 +531,7 @@ export function ProductPage({ slug }: { slug: string }) {
                   navigate('/checkout');
                 }}
               >
-                {t('buyNow')} (Cash on Delivery / Card)
+                {t('buyNow')}
               </Button>
             </div>
           ) : (
@@ -636,10 +638,10 @@ export function ProductPage({ slug }: { slug: string }) {
                 ),
               },
               {
-                title: 'Shipping & 14-Day Returns',
+                title: `Shipping & ${returnDays}-Day Returns`,
                 content: (
                   <p>
-                    Cash on Delivery available across Pakistan via Leopards, TCS, Trax & PostEx. Unworn pieces with tags may be exchanged for free or credited to your Outfits By KD wallet within 14 days.
+                    Delivery all over Pakistan via Leopards, TCS, Trax & PostEx. {getReturnPolicyStatement(returnDays)}
                   </p>
                 ),
               },
@@ -647,18 +649,13 @@ export function ProductPage({ slug }: { slug: string }) {
           />
 
           {/* Studio Trust Guarantees */}
-          <div className="grid grid-cols-3 gap-2 rounded-md border border-[#E4E1DA] bg-white p-3 text-center text-[11px] text-[#3F3F46]">
-            <div className="space-y-1">
-              <ShieldCheck className="h-4 w-4 mx-auto text-[#14452F]" />
-              <p className="font-medium text-[#18181B]">Open-Parcel COD</p>
-              <p className="text-[10px] text-[#71717A]">Verify before paying</p>
-            </div>
-            <div className="space-y-1 border-x border-[#E4E1DA] px-1">
+          <div className="grid grid-cols-2 gap-2 rounded-md border border-[#E4E1DA] bg-white p-3 text-center text-[11px] text-[#3F3F46]">
+            <div className="space-y-1 border-r border-[#E4E1DA] pr-2">
               <Truck className="h-4 w-4 mx-auto text-[#14452F]" />
-              <p className="font-medium text-[#18181B]">14-Day Exchange</p>
-              <p className="text-[10px] text-[#71717A]">Free size swap</p>
+              <p className="font-medium text-[#18181B]">{returnDays}-Day Exchange</p>
+              <p className="text-[10px] text-[#71717A]">Within {returnDays} days only</p>
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1 pl-2">
               <Check className="h-4 w-4 mx-auto text-[#14452F]" />
               <p className="font-medium text-[#18181B]">Pre-Shrunk</p>
               <p className="text-[10px] text-[#71717A]">Studio enzyme wash</p>

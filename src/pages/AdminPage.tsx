@@ -29,6 +29,7 @@ import {
 import { useStore } from '../context/StoreContext';
 import { apiFetch, setAdminMemoryToken } from '../utils/api';
 import { formatMoney } from '../utils/format';
+import { RETURN_DAYS } from '../utils/returnPolicy';
 import { Badge, Button, Input, Modal, ProductImage, Tabs } from '../components/ui/DesignSystem';
 import { ProductImageManager } from '../components/admin/ProductImageManager';
 import { ThemeCustomizer } from '../components/admin/ThemeCustomizer';
@@ -1544,7 +1545,24 @@ export function AdminPage() {
                     }
                   />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                  <Input
+                    label="Return / Exchange Window (Days)"
+                    labelClassName="leading-5 whitespace-nowrap"
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={settingsData.settings.return_days ?? RETURN_DAYS}
+                    onChange={(e) =>
+                      setSettingsData({
+                        ...settingsData,
+                        settings: {
+                          ...settingsData.settings,
+                          return_days: Math.max(1, Math.min(90, Number(e.target.value) || RETURN_DAYS)),
+                        },
+                      })
+                    }
+                  />
                   <Input
                     label="GA4 Measurement ID"
                     labelClassName="leading-5 whitespace-nowrap"
@@ -1560,7 +1578,7 @@ export function AdminPage() {
                   />
                 </div>
                 <div className="flex flex-wrap gap-4 pt-2 text-xs">
-                  {['cod', 'jazzcash', 'easypaisa', 'bank_transfer', 'card'].map((pm) => (
+                  {['jazzcash', 'easypaisa', 'bank_transfer', 'card'].map((pm) => (
                     <label key={pm} className="inline-flex items-center gap-1.5 uppercase cursor-pointer">
                       <input
                         type="checkbox"

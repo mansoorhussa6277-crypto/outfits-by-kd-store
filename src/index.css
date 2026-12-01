@@ -22,6 +22,30 @@
   }
 }
 
+@media (min-width: 768px) {
+  .hero-desktop-tablet-img {
+    object-fit: cover !important;
+    object-position: center !important;
+  }
+
+  .collection-desktop-tablet-img {
+    object-fit: cover !important;
+    object-position: center top !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

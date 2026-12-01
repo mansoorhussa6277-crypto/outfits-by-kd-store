@@ -533,6 +533,7 @@ export function initSchema() {
       tax_percent REAL NOT NULL DEFAULT 0,
       free_shipping_threshold INTEGER NOT NULL DEFAULT 5000,
       low_stock_threshold INTEGER NOT NULL DEFAULT 5,
+      return_days INTEGER NOT NULL DEFAULT 7,
       popup_enabled INTEGER NOT NULL DEFAULT 1,
       popup_title TEXT NOT NULL DEFAULT 'Unlock 10% Off Your First Order',
       popup_subtitle TEXT NOT NULL DEFAULT 'Join our Lahore studio dispatch for seasonal edits and early collection previews.',
@@ -653,6 +654,9 @@ export function initSchema() {
   }
   if (!siteCols.some((c) => c.name === 'announcement_config')) {
     db.exec(`ALTER TABLE site_settings ADD COLUMN announcement_config TEXT NOT NULL DEFAULT '{"enabled":true,"bg_color":"#18181B","text_color":"#FAF9F6"}'`);
+  }
+  if (!siteCols.some((c) => c.name === 'return_days')) {
+    db.exec('ALTER TABLE site_settings ADD COLUMN return_days INTEGER NOT NULL DEFAULT 7');
   }
 
   const productCols = db.prepare('PRAGMA table_info(products)').all() as Array<{ name: string }>;

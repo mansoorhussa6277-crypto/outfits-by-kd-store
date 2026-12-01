@@ -34,7 +34,7 @@ export function StoreFooter() {
           <div className="md:col-span-4 space-y-4">
             <h3 className="font-display text-xl font-semibold tracking-wider">{settings?.logo_text || 'OUTFITS BY KD'}</h3>
             <p className="text-sm leading-relaxed text-[#52525B] max-w-sm">
-              Contemporary Pakistani tailoring, handwoven shawls, and full-grain leather footwear. Dispatched nationwide from Rawalpindi.
+              Contemporary Pakistani tailoring, handwoven shawls, and full-grain leather footwear. Delivery all over Pakistan.
             </p>
             <div className="space-y-1 text-xs text-[#52525B]">
               <p>{settings?.address}</p>
@@ -166,8 +166,6 @@ export function StoreFooter() {
         <div className="mt-12 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-[#E4E1DA] pt-6 text-xs text-[#71717A]">
           <p>© {new Date().getFullYear()} {settings?.store_name || 'Outfits By KD'}. All rights reserved.</p>
           <div className="flex flex-wrap items-center gap-4">
-            <span>Cash on Delivery</span>
-            <span>·</span>
             <span>JazzCash</span>
             <span>·</span>
             <span>Easypaisa</span>

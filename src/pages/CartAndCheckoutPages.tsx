@@ -3,6 +3,7 @@ import { CheckCircle2, Lock, MessageCircle, Minus, Plus, ShoppingBag, Tag, Trash
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../utils/api';
 import { formatMoney, trackAnalyticsEvent } from '../utils/format';
+import { getReturnDays, getReturnPolicyStatement } from '../utils/returnPolicy';
 import { Button, Input, ProductImage } from '../components/ui/DesignSystem';
 import type { CustomerAddress } from '../types/store';
 
@@ -188,7 +189,7 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
   const [city, setCity] = useState('Lahore');
   const [province, setProvince] = useState('Punjab');
   const [postalCode, setPostalCode] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'jazzcash' | 'easypaisa' | 'bank_transfer' | 'card'>('cod');
+  const [paymentMethod, setPaymentMethod] = useState<'jazzcash' | 'easypaisa' | 'bank_transfer' | 'card'>('jazzcash');
   const [paymentRef, setPaymentRef] = useState('');
   const [notes, setNotes] = useState(cartNote);
   const [honeypot, setHoneypot] = useState('');
@@ -236,6 +237,15 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
       setProvince(selectedZone.province);
     }
   }, [selectedZone]);
+
+  useEffect(() => {
+    const pm = settings?.payment_methods;
+    if (!pm) return;
+    const available = (['jazzcash', 'easypaisa', 'bank_transfer', 'card'] as const).filter((k) => pm[k]);
+    if (available.length > 0 && !available.includes(paymentMethod)) {
+      setPaymentMethod(available[0]);
+    }
+  }, [settings?.payment_methods, paymentMethod]);
 
   const freeThreshold = selectedZone?.free_shipping_above ?? settings?.free_shipping_threshold ?? 5000;
   const computedShipping =
@@ -357,7 +367,7 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
       <div className="flex items-center justify-between border-b border-[#E4E1DA] pb-5 mb-8">
         <div>
           <h1 className="font-display text-3xl font-semibold">Checkout</h1>
-          <p className="text-xs text-[#71717A] mt-1">Express Cash on Delivery & Local Payments across Pakistan</p>
+          <p className="text-xs text-[#71717A] mt-1">Express Checkout & Local Payments across Pakistan</p>
         </div>
         {!customer && (
           <button
@@ -472,7 +482,6 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
             <h2 className="font-display text-xl font-semibold">3. Payment Method</h2>
             <div className="space-y-2.5">
               {[
-                { id: 'cod', label: 'Cash on Delivery (COD)', sub: 'Pay in cash to the courier at your doorstep', enabled: settings?.payment_methods?.cod ?? true },
                 { id: 'jazzcash', label: 'JazzCash Mobile Wallet', sub: 'Pay via JazzCash MPIN or account transfer', enabled: settings?.payment_methods?.jazzcash ?? true },
                 { id: 'easypaisa', label: 'Easypaisa Wallet', sub: 'Instant transfer via Easypaisa mobile account', enabled: settings?.payment_methods?.easypaisa ?? true },
                 { id: 'bank_transfer', label: 'Direct Bank Transfer (IBFT)', sub: 'Meezan / HBL studio account transfer', enabled: settings?.payment_methods?.bank_transfer ?? true },
@@ -501,14 +510,12 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
                 ))}
             </div>
 
-            {paymentMethod !== 'cod' && (
-              <Input
-                label="Transaction Reference / Wallet Account (Optional for verification)"
-                value={paymentRef}
-                onChange={(e) => setPaymentRef(e.target.value)}
-                placeholder="e.g. TID-984210 or last 4 digits"
-              />
-            )}
+            <Input
+              label="Transaction Reference / Wallet Account (Optional for verification)"
+              value={paymentRef}
+              onChange={(e) => setPaymentRef(e.target.value)}
+              placeholder="e.g. TID-984210 or last 4 digits"
+            />
 
             <Input label="Order Notes (Optional)" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Delivery gate instructions..." />
             {/* Anti-spam honeypot */}
@@ -610,6 +617,9 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
               <span>{formatMoney(grandTotal, currency)}</span>
             </div>
           </div>
+          <p className="rounded bg-[#F2F0EB] px-3 py-2 text-[11px] text-[#52525B] leading-relaxed">
+            {getReturnPolicyStatement(getReturnDays(settings))}
+          </p>
         </aside>
       </form>
     </div>
@@ -634,9 +644,11 @@ export function ThankYouPage({ lastOrder }: { lastOrder: any }) {
     );
   }
 
+  const returnDays = getReturnDays(settings);
+  const policyText = getReturnPolicyStatement(returnDays);
   const itemSummary = (lastOrder.items || []).map((it: any) => `${it.title} (${it.variant_title}) x${it.quantity}`).join(', ');
   const waConfirmText = encodeURIComponent(
-    `Assalam-o-Alaikum Outfits By KD! Please confirm my order ${lastOrder.order_number} for ${itemSummary} to ${lastOrder.shipping_address?.city}. Total payable: ${formatMoney(lastOrder.total, 'PKR')}.`
+    `Assalam-o-Alaikum Outfits By KD! Please confirm my order ${lastOrder.order_number} for ${itemSummary} to ${lastOrder.shipping_address?.city}. Total payable: ${formatMoney(lastOrder.total, 'PKR')}. Policy: ${policyText}`
   );
 
   return (
@@ -691,8 +703,8 @@ export function ThankYouPage({ lastOrder }: { lastOrder: any }) {
 
         <div className="rounded-md border border-[#14452F]/25 bg-[#14452F]/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs space-y-0.5">
-            <p className="font-semibold text-[#18181B]">Fast-Track COD Dispatch via WhatsApp</p>
-            <p className="text-[#52525B]">Send a 1-tap verification message to our Lahore studio for priority courier dispatch.</p>
+            <p className="font-semibold text-[#18181B]">Fast-Track Order Confirmation via WhatsApp</p>
+            <p className="text-[#52525B]">Send a 1-tap verification message for delivery all over Pakistan.</p>
           </div>
           <a
             href={`https://wa.me/${settings?.whatsapp_number || '923709317114'}?text=${waConfirmText}`}
@@ -704,6 +716,8 @@ export function ThankYouPage({ lastOrder }: { lastOrder: any }) {
             <span>Confirm on WhatsApp</span>
           </a>
         </div>
+
+        <p className="text-xs text-[#52525B]">{policyText}</p>
 
         <div className="flex flex-wrap gap-3">
           <Button onClick={() => navigate('/track')}>Track Order Status</Button>
