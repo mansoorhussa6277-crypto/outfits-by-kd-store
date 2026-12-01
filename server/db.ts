@@ -527,7 +527,7 @@ export function initSchema() {
       contact_email TEXT NOT NULL DEFAULT 'mansoorbalti112@gmail.com',
       contact_phone TEXT NOT NULL DEFAULT '+923709317114',
       whatsapp_number TEXT NOT NULL DEFAULT '923709317114',
-      address TEXT NOT NULL DEFAULT '42-B Gulberg III, MM Alam Road, Lahore, Pakistan',
+      address TEXT NOT NULL DEFAULT 'Malikpur, Main Chakri Road Rawalpindi, Pakistan',
       social_links TEXT NOT NULL DEFAULT '{}',
       currency TEXT NOT NULL DEFAULT 'PKR',
       tax_percent REAL NOT NULL DEFAULT 0,
@@ -651,6 +651,9 @@ export function initSchema() {
   if (!siteCols.some((c) => c.name === 'bg_image')) {
     db.exec("ALTER TABLE site_settings ADD COLUMN bg_image TEXT NOT NULL DEFAULT ''");
   }
+  if (!siteCols.some((c) => c.name === 'announcement_config')) {
+    db.exec(`ALTER TABLE site_settings ADD COLUMN announcement_config TEXT NOT NULL DEFAULT '{"enabled":true,"bg_color":"#18181B","text_color":"#FAF9F6"}'`);
+  }
 
   const productCols = db.prepare('PRAGMA table_info(products)').all() as Array<{ name: string }>;
   if (!productCols.some((c) => c.name === 'fit_note')) {
@@ -658,6 +661,22 @@ export function initSchema() {
   }
   if (!productCols.some((c) => c.name === 'care_instructions')) {
     db.exec("ALTER TABLE products ADD COLUMN care_instructions TEXT NOT NULL DEFAULT ''");
+  }
+  if (!productCols.some((c) => c.name === 'image_fit')) {
+    db.exec("ALTER TABLE products ADD COLUMN image_fit TEXT NOT NULL DEFAULT 'cover'");
+  }
+
+  const imgCols = db.prepare('PRAGMA table_info(product_images)').all() as Array<{ name: string }>;
+  if (!imgCols.some((c) => c.name === 'focal_x')) {
+    db.exec('ALTER TABLE product_images ADD COLUMN focal_x INTEGER NOT NULL DEFAULT 50');
+  }
+  if (!imgCols.some((c) => c.name === 'focal_y')) {
+    db.exec('ALTER TABLE product_images ADD COLUMN focal_y INTEGER NOT NULL DEFAULT 0');
+  }
+
+  const menuItemCols = db.prepare('PRAGMA table_info(menu_items)').all() as Array<{ name: string }>;
+  if (!menuItemCols.some((c) => c.name === 'is_visible')) {
+    db.exec('ALTER TABLE menu_items ADD COLUMN is_visible INTEGER NOT NULL DEFAULT 1');
   }
 
   const customerCols = db.prepare('PRAGMA table_info(customers)').all() as Array<{ name: string }>;

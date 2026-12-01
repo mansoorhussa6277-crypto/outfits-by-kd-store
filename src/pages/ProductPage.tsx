@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, Check, Heart, MessageCircle, Minus, Plus, Ruler, Share2, ShieldCheck, Sparkles, Truck, ZoomIn } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, Check, ChevronLeft, ChevronRight, Heart, MessageCircle, Minus, Plus, Ruler, Share2, ShieldCheck, Sparkles, Truck, ZoomIn } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../utils/api';
 import { formatMoney } from '../utils/format';
@@ -60,6 +60,7 @@ export function ProductPage({ slug }: { slug: string }) {
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const touchStartX = useRef<number | null>(null);
   const [selectedOpt1, setSelectedOpt1] = useState('');
   const [selectedOpt2, setSelectedOpt2] = useState('');
   const [quantity, setQuantity] = useState(1);
@@ -175,7 +176,7 @@ export function ProductPage({ slug }: { slug: string }) {
   if (loading) {
     return (
       <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-10">
-        <Skeleton className="lg:col-span-7 aspect-[4/3] w-full" />
+        <Skeleton className="lg:col-span-7 aspect-[3/4] w-full max-h-[80vh]" />
         <Skeleton className="lg:col-span-5 h-96 w-full" />
       </div>
     );
@@ -277,22 +278,72 @@ export function ProductPage({ slug }: { slug: string }) {
 
       {/* Main Split: Sticky Gallery Left + Contiguous Purchase Module Right */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-        {/* Left: Image Gallery with Zoom */}
+        {/* Left: Uncropped Full-Image Gallery with Swipe & Lightbox */}
         <div className="lg:col-span-7 lg:sticky lg:top-24 space-y-4">
           <div
-            className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-[#E4E1DA] bg-[#F2F0EB] cursor-zoom-in"
+            className="relative aspect-[3/4] max-h-[82vh] w-full overflow-hidden rounded-lg border border-[#E4E1DA] bg-[#F2F0EB] cursor-zoom-in select-none"
             onMouseEnter={() => setZoomed(true)}
             onMouseLeave={() => setZoomed(false)}
+            onTouchStart={(e) => {
+              touchStartX.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              if (touchStartX.current === null || product.images.length <= 1) return;
+              const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+              const delta = endX - touchStartX.current;
+              touchStartX.current = null;
+              if (Math.abs(delta) > 40) {
+                setActiveImageIdx((prev) =>
+                  delta < 0 ? (prev + 1) % product.images.length : (prev - 1 + product.images.length) % product.images.length
+                );
+              }
+            }}
             onClick={() => setLightboxOpen(true)}
           >
             <ProductImage
               src={product.images[activeImageIdx]?.url}
               alt={product.images[activeImageIdx]?.alt_text || product.title}
-              className={`h-full w-full transition-transform duration-300 ${zoomed ? 'scale-110' : 'scale-100'}`}
+              fit="contain"
+              eager
+              width={1200}
+              height={1600}
+              className="h-full w-full"
+              imgClassName={`transition-transform duration-300 ${zoomed ? 'scale-105' : 'scale-100'}`}
             />
+
+            {product.images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Previous product image"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveImageIdx((prev) => (prev - 1 + product.images.length) % product.images.length);
+                  }}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-[#FAF9F6]/90 border border-[#E4E1DA] text-[#18181B] hover:bg-white shadow-sm cursor-pointer"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next product image"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveImageIdx((prev) => (prev + 1) % product.images.length);
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-[#FAF9F6]/90 border border-[#E4E1DA] text-[#18181B] hover:bg-white shadow-sm cursor-pointer"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+                <span className="absolute bottom-3 left-3 rounded bg-[#FAF9F6]/90 px-2.5 py-1 text-[11px] font-mono text-[#18181B] border border-[#E4E1DA] tabular-nums">
+                  {activeImageIdx + 1} / {product.images.length}
+                </span>
+              </>
+            )}
+
             <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded bg-[#FAF9F6]/90 px-2.5 py-1 text-[11px] font-medium text-[#18181B] border border-[#E4E1DA]">
               <ZoomIn className="h-3.5 w-3.5" />
-              Hover or click to zoom
+              Click to zoom
             </span>
           </div>
 
@@ -300,14 +351,19 @@ export function ProductPage({ slug }: { slug: string }) {
             <div className="flex gap-3 overflow-x-auto pb-1">
               {product.images.map((img, idx) => (
                 <button
-                  key={img.id}
+                  key={img.id || idx}
                   type="button"
                   onClick={() => setActiveImageIdx(idx)}
-                  className={`h-20 w-24 shrink-0 overflow-hidden rounded border cursor-pointer ${
-                    activeImageIdx === idx ? 'border-[#18181B] ring-1 ring-[#18181B]' : 'border-[#E4E1DA] opacity-70 hover:opacity-100'
+                  className={`aspect-[3/4] w-20 shrink-0 overflow-hidden rounded border cursor-pointer bg-[#F2F0EB] ${
+                    activeImageIdx === idx ? 'border-[#18181B] ring-1 ring-[#18181B]' : 'border-[#E4E1DA] opacity-75 hover:opacity-100'
                   }`}
                 >
-                  <ProductImage src={img.url} alt={img.alt_text} className="h-full w-full" />
+                  <ProductImage
+                    src={img.url}
+                    alt={img.alt_text || product.title}
+                    fit="contain"
+                    className="h-full w-full"
+                  />
                 </button>
               ))}
             </div>
@@ -826,8 +882,50 @@ export function ProductPage({ slug }: { slug: string }) {
 
       {/* Image Lightbox Modal */}
       <Modal open={lightboxOpen} onClose={() => setLightboxOpen(false)} title={product.title} maxWidth="max-w-4xl">
-        <div className="aspect-[4/3] w-full overflow-hidden rounded bg-[#F2F0EB]">
-          <ProductImage src={product.images[activeImageIdx]?.url} alt={product.title} className="h-full w-full" />
+        <div
+          className="relative aspect-[3/4] max-h-[76vh] w-full overflow-hidden rounded bg-[#F2F0EB] select-none"
+          onTouchStart={(e) => {
+            touchStartX.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            if (touchStartX.current === null || product.images.length <= 1) return;
+            const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+            const delta = endX - touchStartX.current;
+            touchStartX.current = null;
+            if (Math.abs(delta) > 40) {
+              setActiveImageIdx((prev) =>
+                delta < 0 ? (prev + 1) % product.images.length : (prev - 1 + product.images.length) % product.images.length
+              );
+            }
+          }}
+        >
+          <ProductImage
+            src={product.images[activeImageIdx]?.url}
+            alt={product.images[activeImageIdx]?.alt_text || product.title}
+            fit="contain"
+            eager
+            className="h-full w-full"
+          />
+          {product.images.length > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="Previous image"
+                onClick={() => setActiveImageIdx((prev) => (prev - 1 + product.images.length) % product.images.length)}
+                className="absolute left-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 border border-[#E4E1DA] text-[#18181B] shadow cursor-pointer"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next image"
+                onClick={() => setActiveImageIdx((prev) => (prev + 1) % product.images.length)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 border border-[#E4E1DA] text-[#18181B] shadow cursor-pointer"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </>
+          )}
         </div>
       </Modal>
 

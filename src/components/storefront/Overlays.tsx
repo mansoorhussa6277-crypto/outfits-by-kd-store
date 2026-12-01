@@ -443,8 +443,14 @@ export function QuickViewModal() {
   return (
     <Modal open={Boolean(quickViewProduct)} onClose={() => setQuickViewProduct(null)} title="Quick View" maxWidth="max-w-3xl">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="aspect-[4/3] overflow-hidden rounded-md border border-[#E4E1DA] bg-[#F2F0EB]">
-          <ProductImage src={quickViewProduct.images[0]?.url} alt={quickViewProduct.title} className="h-full w-full" />
+        <div className="aspect-[3/4] overflow-hidden rounded-md border border-[#E4E1DA] bg-[#F2F0EB]">
+          <ProductImage
+            src={quickViewProduct.images[0]?.url}
+            alt={quickViewProduct.title}
+            fit={quickViewProduct.image_fit === 'contain' ? 'contain' : 'cover'}
+            objectPosition={`${quickViewProduct.images[0]?.focal_x ?? 50}% ${quickViewProduct.images[0]?.focal_y ?? 0}%`}
+            className="h-full w-full"
+          />
         </div>
         <div className="flex flex-col justify-between space-y-4">
           <div className="space-y-3">

@@ -34,7 +34,7 @@ export function StoreFooter() {
           <div className="md:col-span-4 space-y-4">
             <h3 className="font-display text-xl font-semibold tracking-wider">{settings?.logo_text || 'OUTFITS BY KD'}</h3>
             <p className="text-sm leading-relaxed text-[#52525B] max-w-sm">
-              Contemporary Pakistani tailoring, handwoven shawls, and full-grain leather footwear. Dispatched nationwide from Lahore.
+              Contemporary Pakistani tailoring, handwoven shawls, and full-grain leather footwear. Dispatched nationwide from Rawalpindi.
             </p>
             <div className="space-y-1 text-xs text-[#52525B]">
               <p>{settings?.address}</p>

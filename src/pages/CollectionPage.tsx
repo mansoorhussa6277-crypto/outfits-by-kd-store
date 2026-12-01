@@ -306,7 +306,7 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
           {loading ? (
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-6">
               {[1, 2, 3, 4, 5, 6].map((i) => (
-                <Skeleton key={i} className="aspect-[4/3] w-full" />
+                <Skeleton key={i} className="aspect-[3/4] w-full" />
               ))}
             </div>
           ) : products.length === 0 ? (

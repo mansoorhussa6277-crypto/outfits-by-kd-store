@@ -1,7 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   BarChart3,
   Check,
   Copy,
@@ -32,6 +30,8 @@ import { useStore } from '../context/StoreContext';
 import { apiFetch, setAdminMemoryToken } from '../utils/api';
 import { formatMoney } from '../utils/format';
 import { Badge, Button, Input, Modal, ProductImage, Tabs } from '../components/ui/DesignSystem';
+import { ProductImageManager } from '../components/admin/ProductImageManager';
+import { ThemeCustomizer } from '../components/admin/ThemeCustomizer';
 import type { Collection, Order, Product, Review, ShippingZone, StaffUser } from '../types/store';
 
 type AdminTab =
@@ -110,15 +110,16 @@ export function AdminPage() {
 
   const [newZone, setNewZone] = useState({ city: '', province: 'Punjab', base_rate: 250, rate_per_kg: 60, free_shipping_above: 5000, estimated_days: '2-3 business days' });
   const [newStaff, setNewStaff] = useState({ name: '', email: '', password: '', role: 'manager' as 'owner' | 'manager' | 'staff' });
-  const [newPost, setNewPost] = useState({ title: '', excerpt: '', content: '' });
   const [uploadingThemeTarget, setUploadingThemeTarget] = useState<'bg' | 'hero' | 'product' | 'collection' | null>(null);
-  const heroFileInputRef = useRef<HTMLInputElement>(null);
-  const [heroLocalPreview, setHeroLocalPreview] = useState<string | null>(null);
-  const [heroUploadStatus, setHeroUploadStatus] = useState<{ tone: 'idle' | 'loading' | 'success' | 'error'; message: string }>({
-    tone: 'idle',
-    message: '',
-  });
-  const [savingHeroSection, setSavingHeroSection] = useState(false);
+
+  const uploadDataUrl = async (dataUrl: string): Promise<string> => {
+    const uploaded = await apiFetch<{ url: string }>('/api/admin/upload', {
+      method: 'POST',
+      authScope: 'admin',
+      body: JSON.stringify({ dataUrl }),
+    });
+    return uploaded.url;
+  };
 
   const uploadGalleryPhoto = async (file: File): Promise<string> => {
     if (!file.type.startsWith('image/')) {
@@ -164,12 +165,7 @@ export function AdminPage() {
       reader.readAsDataURL(file);
     });
 
-    const uploaded = await apiFetch<{ url: string }>('/api/admin/upload', {
-      method: 'POST',
-      authScope: 'admin',
-      body: JSON.stringify({ dataUrl }),
-    });
-    return uploaded.url;
+    return uploadDataUrl(dataUrl);
   };
 
   const checkAuth = useCallback(async () => {
@@ -379,7 +375,7 @@ export function AdminPage() {
     { id: 'discounts', label: 'Discounts', icon: Percent },
     { id: 'reviews', label: 'Reviews', icon: MessageSquare },
     { id: 'marketing', label: 'Marketing', icon: Mail },
-    { id: 'theme', label: 'Theme & Content', icon: Palette },
+    { id: 'theme', label: 'Theme Customizer', icon: Palette },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -398,11 +394,12 @@ export function AdminPage() {
       seo_description: '',
       fit_note: '',
       care_instructions: '',
+      image_fit: 'cover',
       is_featured: true,
       is_new: true,
       selling_price: '',
       original_price: '',
-      images: [{ url: '/src/assets/images/product_kurta_ivory_1796040730669.jpg', alt_text: '' }],
+      images: [{ url: '/src/assets/images/product_kurta_ivory_1796040730669.jpg', alt_text: '', focal_x: 50, focal_y: 0 }],
       options: [
         { name: 'Size', values: ['S', 'M', 'L'] },
         { name: 'Color', values: ['Ivory'] },
@@ -937,6 +934,12 @@ export function AdminPage() {
                                   const cloned = JSON.parse(JSON.stringify(p));
                                   const firstPrice = Number(cloned.variants?.[0]?.price || 0);
                                   const firstCompare = Number(cloned.variants?.[0]?.compare_at_price || 0);
+                                  cloned.image_fit = cloned.image_fit === 'contain' ? 'contain' : 'cover';
+                                  cloned.images = (cloned.images || []).map((im: any) => ({
+                                    ...im,
+                                    focal_x: im.focal_x ?? 50,
+                                    focal_y: im.focal_y ?? 0,
+                                  }));
                                   cloned.selling_price = firstPrice > 0 ? String(firstPrice) : '';
                                   cloned.original_price = firstCompare > firstPrice ? String(firstCompare) : '';
                                   cloned.variants = (cloned.variants || []).map((vr: any) => {
@@ -1418,439 +1421,18 @@ export function AdminPage() {
             </div>
           )}
 
-          {/* 10. THEME & CONTENT EDITOR */}
+          {/* 10. THEME CUSTOMIZER */}
           {tab === 'theme' && contentData && (
-            <div className="space-y-8">
-              <div className="flex items-center justify-between">
-                <h1 className="font-display text-2xl font-semibold">Theme & Content Editor</h1>
-                <Button
-                  size="sm"
-                  onClick={async () => {
-                    await apiFetch('/api/admin/homepage-sections', {
-                      method: 'PUT',
-                      authScope: 'admin',
-                      body: JSON.stringify({ sections: contentData.sections }),
-                    });
-                    await refreshBootstrap();
-                    showToast('Homepage layout saved & published', 'success');
-                  }}
-                >
-                  Save Homepage Layout
-                </Button>
-              </div>
-
-              {/* Theme Background Photo & Hero Banner Upload */}
-              <div className="rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-5">
-                <div>
-                  <h2 className="text-sm font-semibold">Theme Background & Hero Banner Photos</h2>
-                  <p className="text-xs text-[#71717A] mt-0.5">
-                    Upload a photo from your device gallery to change the storefront background theme photo or homepage hero banner.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {/* Storefront Theme Background Photo */}
-                  <div className="rounded-md border border-[#E4E1DA] bg-[#FAF9F6] p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-semibold text-[#18181B]">Storefront Theme Background Photo</p>
-                      {settings?.bg_image && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await apiFetch('/api/admin/theme-background', {
-                              method: 'PATCH',
-                              authScope: 'admin',
-                              body: JSON.stringify({ bg_image: '' }),
-                            });
-                            await refreshBootstrap();
-                            showToast('Storefront background reset to default studio canvas', 'success');
-                          }}
-                          className="text-[11px] text-[#B91C1C] hover:underline cursor-pointer"
-                        >
-                          Remove Photo
-                        </button>
-                      )}
-                    </div>
-                    <div className="h-36 w-full overflow-hidden rounded border border-[#E4E1DA] bg-[#FAF9F6] flex items-center justify-center">
-                      {settings?.bg_image ? (
-                        <img src={settings.bg_image} alt="Storefront background preview" className="h-full w-full object-cover" />
-                      ) : (
-                        <span className="text-xs text-[#71717A]">Default Studio Ivory (#FAF9F6)</span>
-                      )}
-                    </div>
-                    <label className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#14452F] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0F3624] cursor-pointer">
-                      <Upload className="h-3.5 w-3.5" />
-                      <span>{uploadingThemeTarget === 'bg' ? 'Uploading photo...' : 'Upload Background Photo from Gallery'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        disabled={uploadingThemeTarget !== null}
-                        className="hidden"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (!file) return;
-                          setUploadingThemeTarget('bg');
-                          try {
-                            const url = await uploadGalleryPhoto(file);
-                            await apiFetch('/api/admin/theme-background', {
-                              method: 'PATCH',
-                              authScope: 'admin',
-                              body: JSON.stringify({ bg_image: url }),
-                            });
-                            await refreshBootstrap();
-                            showToast('Theme background photo updated', 'success');
-                          } catch (err: any) {
-                            showToast(err.message || 'Failed to upload background photo', 'error');
-                          } finally {
-                            setUploadingThemeTarget(null);
-                          }
-                        }}
-                      />
-                    </label>
-                  </div>
-
-                  {/* Homepage Hero Banner Photo & Copy */}
-                  {(() => {
-                    const heroIdx = contentData.sections.findIndex((s: any) => s.type === 'hero');
-                    const heroSec = heroIdx >= 0 ? contentData.sections[heroIdx] : null;
-                    const defaultHeroImg = '/src/assets/images/hero_atelier_campaign_1796040730277.jpg';
-                    const heroImg = heroLocalPreview || heroSec?.content?.image || defaultHeroImg;
-                    const isCustomHeroImg = Boolean(heroSec?.content?.image && heroSec.content.image !== defaultHeroImg);
-
-                    const updateHeroField = (patch: { title?: string; subtitle?: string; content?: Record<string, any> }) => {
-                      if (heroIdx < 0) return;
-                      const copy = [...contentData.sections];
-                      copy[heroIdx] = {
-                        ...copy[heroIdx],
-                        ...(patch.title !== undefined ? { title: patch.title } : {}),
-                        ...(patch.subtitle !== undefined ? { subtitle: patch.subtitle } : {}),
-                        content: patch.content ? { ...(copy[heroIdx].content || {}), ...patch.content } : copy[heroIdx].content,
-                      };
-                      setContentData({ ...contentData, sections: copy });
-                    };
-
-                    return (
-                      <div className="rounded-md border border-[#E4E1DA] bg-[#FAF9F6] p-4 space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold text-[#18181B]">Homepage Hero Banner & Text</p>
-                          {heroSec && isCustomHeroImg && (
-                            <button
-                              type="button"
-                              disabled={uploadingThemeTarget !== null || savingHeroSection}
-                              onClick={async () => {
-                                const copy = [...contentData.sections];
-                                copy[heroIdx] = {
-                                  ...copy[heroIdx],
-                                  content: { ...(copy[heroIdx].content || {}), image: defaultHeroImg },
-                                };
-                                setContentData({ ...contentData, sections: copy });
-                                setHeroLocalPreview(null);
-                                setHeroUploadStatus({ tone: 'loading', message: 'Resetting banner to default image...' });
-                                try {
-                                  await apiFetch('/api/admin/homepage-sections', {
-                                    method: 'PUT',
-                                    authScope: 'admin',
-                                    body: JSON.stringify({ sections: copy }),
-                                  });
-                                  await refreshBootstrap();
-                                  setHeroUploadStatus({ tone: 'success', message: 'Hero banner reset to default.' });
-                                  showToast('Hero banner reset to default', 'success');
-                                } catch (err: any) {
-                                  const msg = err.message || 'Failed to reset hero banner.';
-                                  setHeroUploadStatus({ tone: 'error', message: msg });
-                                  showToast(msg, 'error');
-                                }
-                              }}
-                              className="text-[11px] font-medium text-[#B91C1C] hover:underline cursor-pointer disabled:opacity-50"
-                            >
-                              Remove / Reset to default
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="relative h-40 w-full overflow-hidden rounded border border-[#E4E1DA] bg-[#18181B]">
-                          <img src={heroImg} alt="Hero banner preview" className="h-full w-full object-cover object-center" />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
-                          <div className="absolute bottom-2.5 left-3 right-3 text-white">
-                            <p className="font-display text-sm font-semibold line-clamp-1">{heroSec?.title || 'Hero Headline'}</p>
-                            <p className="text-[11px] text-white/80 line-clamp-1">{heroSec?.content?.ctaText || 'Shop Now'}</p>
-                          </div>
-                        </div>
-
-                        <input
-                          ref={heroFileInputRef}
-                          id="admin-hero-banner-file"
-                          type="file"
-                          accept="image/*"
-                          disabled={uploadingThemeTarget !== null || !heroSec}
-                          className="sr-only"
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            if (!file || heroIdx < 0) return;
-
-                            const previewUrl = URL.createObjectURL(file);
-                            setHeroLocalPreview(previewUrl);
-                            setUploadingThemeTarget('hero');
-                            setHeroUploadStatus({ tone: 'loading', message: 'Optimizing & uploading hero banner...' });
-
-                            try {
-                              const url = await uploadGalleryPhoto(file);
-                              const copy = [...contentData.sections];
-                              copy[heroIdx] = {
-                                ...copy[heroIdx],
-                                content: { ...(copy[heroIdx].content || {}), image: url },
-                              };
-                              setContentData({ ...contentData, sections: copy });
-                              await apiFetch('/api/admin/homepage-sections', {
-                                method: 'PUT',
-                                authScope: 'admin',
-                                body: JSON.stringify({ sections: copy }),
-                              });
-                              await refreshBootstrap();
-                              setHeroLocalPreview(null);
-                              setHeroUploadStatus({ tone: 'success', message: 'Hero banner uploaded and published for all visitors.' });
-                              showToast('Hero banner photo updated', 'success');
-                            } catch (err: any) {
-                              setHeroLocalPreview(null);
-                              const msg = err.message || 'Failed to upload hero banner image.';
-                              setHeroUploadStatus({ tone: 'error', message: msg });
-                              showToast(msg, 'error');
-                            } finally {
-                              URL.revokeObjectURL(previewUrl);
-                              setUploadingThemeTarget(null);
-                            }
-                          }}
-                        />
-
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="flex-1"
-                            disabled={uploadingThemeTarget !== null || !heroSec}
-                            onClick={() => heroFileInputRef.current?.click()}
-                          >
-                            <Upload className="h-3.5 w-3.5" />
-                            <span>{uploadingThemeTarget === 'hero' ? 'Uploading photo...' : 'Upload Hero Banner Image'}</span>
-                          </Button>
-                          {heroSec && isCustomHeroImg && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="danger"
-                              disabled={uploadingThemeTarget !== null || savingHeroSection}
-                              onClick={async () => {
-                                const copy = [...contentData.sections];
-                                copy[heroIdx] = {
-                                  ...copy[heroIdx],
-                                  content: { ...(copy[heroIdx].content || {}), image: defaultHeroImg },
-                                };
-                                setContentData({ ...contentData, sections: copy });
-                                setHeroLocalPreview(null);
-                                setHeroUploadStatus({ tone: 'loading', message: 'Resetting banner to default...' });
-                                try {
-                                  await apiFetch('/api/admin/homepage-sections', {
-                                    method: 'PUT',
-                                    authScope: 'admin',
-                                    body: JSON.stringify({ sections: copy }),
-                                  });
-                                  await refreshBootstrap();
-                                  setHeroUploadStatus({ tone: 'success', message: 'Banner reset to default.' });
-                                  showToast('Hero banner reset to default', 'success');
-                                } catch (err: any) {
-                                  const msg = err.message || 'Failed to reset banner.';
-                                  setHeroUploadStatus({ tone: 'error', message: msg });
-                                  showToast(msg, 'error');
-                                }
-                              }}
-                            >
-                              Reset
-                            </Button>
-                          )}
-                        </div>
-
-                        {heroUploadStatus.tone !== 'idle' && (
-                          <div
-                            className={`rounded px-3 py-2 text-xs border ${
-                              heroUploadStatus.tone === 'error'
-                                ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
-                                : heroUploadStatus.tone === 'success'
-                                ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]'
-                                : 'border-[#D6D2C9] bg-white text-[#3F3F46]'
-                            }`}
-                          >
-                            {heroUploadStatus.message}
-                          </div>
-                        )}
-
-                        {heroSec && (
-                          <div className="space-y-2.5 border-t border-[#E4E1DA] pt-3">
-                            <Input
-                              label="Hero Headline"
-                              value={heroSec.title || ''}
-                              onChange={(e) => updateHeroField({ title: e.target.value })}
-                              placeholder="Crafted for Warm Days & Quiet Evenings"
-                            />
-                            <div>
-                              <label className="block text-xs font-medium text-[#3F3F46] mb-1">Hero Sub-text</label>
-                              <textarea
-                                rows={2}
-                                value={heroSec.subtitle || ''}
-                                onChange={(e) => updateHeroField({ subtitle: e.target.value })}
-                                className="w-full rounded-md border border-[#D6D2C9] bg-white px-3 py-2 text-xs text-[#18181B] focus:border-[#14452F] focus:outline-none"
-                              />
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                              <Input
-                                label="Button Text"
-                                value={heroSec.content?.ctaText || ''}
-                                onChange={(e) => updateHeroField({ content: { ctaText: e.target.value } })}
-                                placeholder="Shop Now"
-                              />
-                              <Input
-                                label="Eyebrow Label"
-                                value={heroSec.content?.eyebrow || ''}
-                                onChange={(e) => updateHeroField({ content: { eyebrow: e.target.value } })}
-                                placeholder="Autumn / Summer Atelier Edit"
-                              />
-                            </div>
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="w-full"
-                              disabled={savingHeroSection}
-                              onClick={async () => {
-                                setSavingHeroSection(true);
-                                try {
-                                  await apiFetch('/api/admin/homepage-sections', {
-                                    method: 'PUT',
-                                    authScope: 'admin',
-                                    body: JSON.stringify({ sections: contentData.sections }),
-                                  });
-                                  await refreshBootstrap();
-                                  setHeroUploadStatus({ tone: 'success', message: 'Hero headline, sub-text, and button saved.' });
-                                  showToast('Hero banner text saved & published', 'success');
-                                } catch (err: any) {
-                                  const msg = err.message || 'Failed to save hero banner text.';
-                                  setHeroUploadStatus({ tone: 'error', message: msg });
-                                  showToast(msg, 'error');
-                                } finally {
-                                  setSavingHeroSection(false);
-                                }
-                              }}
-                            >
-                              {savingHeroSection ? 'Saving Hero Text...' : 'Save Hero Headline & Button'}
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-3">
-                <h2 className="text-sm font-semibold">Homepage Sections (Reorder, Show/Hide & Edit Copy)</h2>
-                <div className="space-y-3">
-                  {contentData.sections.map((sec: any, idx: number) => (
-                    <div key={sec.id} className="rounded border border-[#E4E1DA] p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => {
-                            const copy = [...contentData.sections];
-                            [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
-                            setContentData({ ...contentData, sections: copy });
-                          }}
-                          className="p-1.5 rounded border border-[#D6D2C9] disabled:opacity-30 cursor-pointer"
-                        >
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === contentData.sections.length - 1}
-                          onClick={() => {
-                            const copy = [...contentData.sections];
-                            [copy[idx + 1], copy[idx]] = [copy[idx], copy[idx + 1]];
-                            setContentData({ ...contentData, sections: copy });
-                          }}
-                          className="p-1.5 rounded border border-[#D6D2C9] disabled:opacity-30 cursor-pointer"
-                        >
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                          type="text"
-                          value={sec.title}
-                          onChange={(e) => {
-                            const copy = [...contentData.sections];
-                            copy[idx].title = e.target.value;
-                            setContentData({ ...contentData, sections: copy });
-                          }}
-                          className="rounded border border-[#D6D2C9] px-2.5 py-1.5 text-xs font-medium"
-                        />
-                        <input
-                          type="text"
-                          value={sec.subtitle}
-                          onChange={(e) => {
-                            const copy = [...contentData.sections];
-                            copy[idx].subtitle = e.target.value;
-                            setContentData({ ...contentData, sections: copy });
-                          }}
-                          className="rounded border border-[#D6D2C9] px-2.5 py-1.5 text-xs"
-                        />
-                      </div>
-                      <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(sec.is_visible)}
-                          onChange={(e) => {
-                            const copy = [...contentData.sections];
-                            copy[idx].is_visible = e.target.checked ? 1 : 0;
-                            setContentData({ ...contentData, sections: copy });
-                          }}
-                        />
-                        <span>Visible</span>
-                      </label>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Blog Post Publisher */}
-              <div className="rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-4">
-                <h2 className="text-sm font-semibold">Publish Journal Article</h2>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    await apiFetch('/api/admin/blog', { method: 'POST', authScope: 'admin', body: JSON.stringify(newPost) });
-                    setNewPost({ title: '', excerpt: '', content: '' });
-                    loadTab();
-                    showToast('Journal article published', 'success');
-                  }}
-                  className="space-y-3"
-                >
-                  <Input label="Article Title" required value={newPost.title} onChange={(e) => setNewPost({ ...newPost, title: e.target.value })} />
-                  <Input label="Excerpt" value={newPost.excerpt} onChange={(e) => setNewPost({ ...newPost, excerpt: e.target.value })} />
-                  <textarea
-                    required
-                    rows={4}
-                    value={newPost.content}
-                    onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
-                    placeholder="Article body..."
-                    className="w-full rounded border border-[#D6D2C9] px-3 py-2 text-xs"
-                  />
-                  <Button type="submit" size="sm">
-                    Publish Article
-                  </Button>
-                </form>
-              </div>
-            </div>
+            <ThemeCustomizer
+              contentData={contentData}
+              setContentData={setContentData}
+              settings={settings}
+              uploadGalleryPhoto={uploadGalleryPhoto}
+              uploadDataUrl={uploadDataUrl}
+              refreshBootstrap={refreshBootstrap}
+              loadTab={loadTab}
+              showToast={showToast}
+            />
           )}
 
           {/* 11. SETTINGS */}
@@ -2588,64 +2170,20 @@ export function AdminPage() {
               />
             </div>
 
-            {/* Images (Gallery Upload) */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold">Product Gallery Photos ({(editingProduct.images || []).length})</span>
-                <label className="inline-flex items-center gap-1.5 rounded border border-[#D6D2C9] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] hover:bg-[#F2F0EB] cursor-pointer">
-                  <Upload className="h-3.5 w-3.5" />
-                  <span>{uploadingThemeTarget === 'product' ? 'Uploading...' : 'Upload from Gallery'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    disabled={uploadingThemeTarget !== null}
-                    className="hidden"
-                    onChange={async (e) => {
-                      const files = Array.from(e.target.files || []);
-                      e.target.value = '';
-                      if (files.length === 0) return;
-                      setUploadingThemeTarget('product');
-                      try {
-                        const uploadedUrls: Array<{ url: string; alt_text: string }> = [];
-                        for (const f of files) {
-                          const url = await uploadGalleryPhoto(f);
-                          uploadedUrls.push({ url, alt_text: editingProduct.title || 'Product photo' });
-                        }
-                        setEditingProduct((prev: any) => ({
-                          ...prev,
-                          images: [...(prev?.images || []), ...uploadedUrls],
-                        }));
-                        showToast(`Uploaded ${uploadedUrls.length} gallery photo(s)`, 'success');
-                      } catch (err: any) {
-                        showToast(err.message || 'Failed to upload product photo', 'error');
-                      } finally {
-                        setUploadingThemeTarget(null);
-                      }
-                    }}
-                  />
-                </label>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {(editingProduct.images || []).map((im: any, i: number) => (
-                  <div key={i} className="relative h-16 w-16 rounded border overflow-hidden">
-                    <ProductImage src={im.url} alt={im.alt_text || 'Product'} className="h-full w-full" />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          images: editingProduct.images.filter((_: any, idx: number) => idx !== i),
-                        })
-                      }
-                      className="absolute top-0 right-0 bg-black/70 text-white text-[10px] px-1 cursor-pointer"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
+            {/* Images (Cropper, Focal Point, Drag Reorder & Live Card/Detail Previews) */}
+            <ProductImageManager
+              productTitle={editingProduct.title || ''}
+              images={editingProduct.images || []}
+              imageFit={editingProduct.image_fit === 'contain' ? 'contain' : 'cover'}
+              onChangeImages={(nextImages) =>
+                setEditingProduct((prev: any) => ({ ...prev, images: nextImages }))
+              }
+              onChangeImageFit={(nextFit) =>
+                setEditingProduct((prev: any) => ({ ...prev, image_fit: nextFit }))
+              }
+              uploadDataUrl={uploadDataUrl}
+              showToast={showToast}
+            />
 
             {/* Variants Matrix */}
             <div className="space-y-2 border-t border-[#E4E1DA] pt-4">

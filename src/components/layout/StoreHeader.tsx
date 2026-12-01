@@ -81,17 +81,25 @@ export function StoreHeader() {
     navigate(url);
   };
 
+  const announcementEnabled = settings?.announcement_config?.enabled !== false;
+  const announcementBg = settings?.announcement_config?.bg_color || '#18181B';
+  const announcementText = settings?.announcement_config?.text_color || '#FAF9F6';
+
   return (
     <div className="sticky top-0 z-40 no-print">
       {/* Slim Dismissible Announcement Bar */}
-      {!barDismissed && (
-        <div className="relative flex min-h-8 items-center justify-center bg-[#18181B] px-9 py-1.5 text-[11px] leading-snug tracking-wide text-[#FAF9F6]">
+      {announcementEnabled && !barDismissed && (
+        <div
+          className="relative flex min-h-8 items-center justify-center px-9 py-1.5 text-[11px] leading-snug tracking-wide"
+          style={{ backgroundColor: announcementBg, color: announcementText }}
+        >
           <p className="text-center">{messages[barIndex % messages.length]}</p>
           <button
             type="button"
             onClick={() => setBarDismissed(true)}
             aria-label="Dismiss announcement"
-            className="absolute right-2.5 p-1 text-[#A1A1AA] hover:text-white cursor-pointer"
+            className="absolute right-2.5 p-1 opacity-70 hover:opacity-100 cursor-pointer"
+            style={{ color: announcementText }}
           >
             <X className="h-3.5 w-3.5" />
           </button>

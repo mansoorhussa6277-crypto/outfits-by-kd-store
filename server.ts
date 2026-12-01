@@ -61,7 +61,9 @@ app.use('/api', verifyCsrfIfCookieAuth);
 function getMenuTree(handle: string) {
   const menu = db.prepare('SELECT * FROM menus WHERE handle = ?').get(handle) as any;
   if (!menu) return [];
-  const items = db.prepare('SELECT * FROM menu_items WHERE menu_id = ? ORDER BY position ASC').all(menu.id) as any[];
+  const items = db
+    .prepare('SELECT * FROM menu_items WHERE menu_id = ? AND (is_visible IS NULL OR is_visible = 1) ORDER BY position ASC')
+    .all(menu.id) as any[];
   const top = items.filter((i) => !i.parent_id);
   return top.map((parent) => ({
     ...parent,
@@ -74,6 +76,11 @@ function getSiteSettings() {
   return {
     ...raw,
     announcement_messages: safeJsonParse(raw.announcement_messages, []),
+    announcement_config: safeJsonParse(raw.announcement_config, {
+      enabled: true,
+      bg_color: '#18181B',
+      text_color: '#FAF9F6',
+    }),
     social_links: safeJsonParse(raw.social_links, {}),
     payment_methods: safeJsonParse(raw.payment_methods, {}),
   };

@@ -237,12 +237,30 @@ export function ProductImage({
   src,
   alt,
   className = '',
+  imgClassName = '',
+  fit = 'cover',
+  objectPosition = '50% 0%',
+  eager = false,
+  width,
+  height,
 }: {
   src?: string | null;
   alt: string;
   className?: string;
+  imgClassName?: string;
+  fit?: 'cover' | 'contain';
+  objectPosition?: string;
+  eager?: boolean;
+  width?: number;
+  height?: number;
 }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  React.useEffect(() => {
+    setFailed(false);
+    setLoaded(false);
+  }, [src]);
 
   if (src && src.startsWith('svg:')) {
     const kind = src.replace('svg:', '');
@@ -291,14 +309,32 @@ export function ProductImage({
   }
 
   return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={`object-cover ${className}`}
-    />
+    <div className={`relative overflow-hidden ${fit === 'contain' ? 'bg-[#F2F0EB]' : 'bg-[#ECE9E2]'} ${className}`}>
+      {!loaded && <div className="absolute inset-0 animate-pulse bg-[#ECE9E2]" aria-hidden="true" />}
+      <img
+        ref={(el) => {
+          if (el && el.complete && el.naturalWidth > 0 && !loaded) {
+            setLoaded(true);
+          }
+        }}
+        src={src}
+        alt={alt}
+        width={width}
+        height={height}
+        loading={eager ? 'eager' : 'lazy'}
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onLoad={() => setLoaded(true)}
+        onError={() => {
+          setFailed(true);
+          setLoaded(true);
+        }}
+        style={fit === 'cover' ? { objectPosition } : undefined}
+        className={`h-full w-full ${fit === 'contain' ? 'object-contain p-1.5' : 'object-cover'} ${imgClassName} transition-opacity duration-300 ${
+          loaded ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+    </div>
   );
 }
 
@@ -313,8 +349,12 @@ export function ProductCard({ product }: { product: Product }) {
   const discountPct = compareAt && compareAt > price ? Math.round(((compareAt - price) / compareAt) * 100) : 0;
   const isSaved = wishlistIds.includes(product.id);
 
-  const primaryImg = product.images[0]?.url;
-  const secondaryImg = product.images[1]?.url || primaryImg;
+  const primaryObj = product.images[0];
+  const secondaryObj = product.images[1];
+  const activeImgObj = hovered && secondaryObj ? secondaryObj : primaryObj;
+  const activeUrl = activeImgObj?.url;
+  const cardFit = product.image_fit === 'contain' ? 'contain' : 'cover';
+  const objectPosition = `${activeImgObj?.focal_x ?? 50}% ${activeImgObj?.focal_y ?? 0}%`;
 
   const statusTag = !inStock ? 'Sold Out' : discountPct > 0 ? `Save ${discountPct}%` : product.is_new ? 'New Arrival' : null;
 
@@ -324,7 +364,7 @@ export function ProductCard({ product }: { product: Product }) {
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-[#F2F0EB] border border-[#E4E1DA]">
+      <div className="relative aspect-[3/4] w-full overflow-hidden rounded-md bg-[#F2F0EB] border border-[#E4E1DA]">
         <button
           type="button"
           onClick={() => navigate(`/products/${product.slug}`)}
@@ -332,9 +372,14 @@ export function ProductCard({ product }: { product: Product }) {
           aria-label={`View ${product.title}`}
         >
           <ProductImage
-            src={hovered && secondaryImg ? secondaryImg : primaryImg}
-            alt={product.images[0]?.alt_text || product.title}
-            className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
+            src={activeUrl}
+            alt={activeImgObj?.alt_text || product.title}
+            fit={cardFit}
+            objectPosition={objectPosition}
+            width={600}
+            height={800}
+            className="h-full w-full"
+            imgClassName="transition-transform duration-300 group-hover:scale-105"
           />
         </button>
 

@@ -477,12 +477,14 @@ adminRouter.post('/products', (req: AuthedRequest, res) => {
     return res.status(400).json({ error: 'A valid positive Selling Price is required.' });
   }
 
+  const imageFit = p.image_fit === 'contain' ? 'contain' : 'cover';
+
   const pid = db.transaction(() => {
     const newId = Number(
       db
         .prepare(
-          `INSERT INTO products (title, slug, description, vendor, product_type, tags, status, seo_title, seo_description, is_featured, is_new, sale_ends_at, fit_note, care_instructions)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO products (title, slug, description, vendor, product_type, tags, status, seo_title, seo_description, is_featured, is_new, sale_ends_at, fit_note, care_instructions, image_fit)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           p.title,
@@ -498,16 +500,21 @@ adminRouter.post('/products', (req: AuthedRequest, res) => {
           p.is_new ? 1 : 0,
           p.sale_ends_at || null,
           String(p.fit_note || ''),
-          String(p.care_instructions || '')
+          String(p.care_instructions || ''),
+          imageFit
         ).lastInsertRowid
     );
 
     (p.images || []).forEach((img: any, idx: number) => {
-      db.prepare('INSERT INTO product_images (product_id, url, alt_text, position) VALUES (?, ?, ?, ?)').run(
+      const fx = Math.max(0, Math.min(100, Math.round(Number(img.focal_x ?? 50))));
+      const fy = Math.max(0, Math.min(100, Math.round(Number(img.focal_y ?? 0))));
+      db.prepare('INSERT INTO product_images (product_id, url, alt_text, position, focal_x, focal_y) VALUES (?, ?, ?, ?, ?, ?)').run(
         newId,
         img.url,
         img.alt_text || p.title,
-        idx
+        idx,
+        fx,
+        fy
       );
     });
 
@@ -569,8 +576,10 @@ adminRouter.put('/products/:id', (req: AuthedRequest, res) => {
       );
     }
 
+    const nextImageFit = p.image_fit !== undefined ? (p.image_fit === 'contain' ? 'contain' : 'cover') : (existing.image_fit || 'cover');
+
     db.prepare(
-      `UPDATE products SET title=?, slug=?, description=?, vendor=?, product_type=?, tags=?, status=?, seo_title=?, seo_description=?, is_featured=?, is_new=?, sale_ends_at=?, fit_note=?, care_instructions=?, updated_at=datetime('now') WHERE id=?`
+      `UPDATE products SET title=?, slug=?, description=?, vendor=?, product_type=?, tags=?, status=?, seo_title=?, seo_description=?, is_featured=?, is_new=?, sale_ends_at=?, fit_note=?, care_instructions=?, image_fit=?, updated_at=datetime('now') WHERE id=?`
     ).run(
       p.title ?? existing.title,
       p.slug ?? existing.slug,
@@ -586,17 +595,22 @@ adminRouter.put('/products/:id', (req: AuthedRequest, res) => {
       p.sale_ends_at !== undefined ? p.sale_ends_at : existing.sale_ends_at,
       p.fit_note !== undefined ? String(p.fit_note) : (existing.fit_note || ''),
       p.care_instructions !== undefined ? String(p.care_instructions) : (existing.care_instructions || ''),
+      nextImageFit,
       pid
     );
 
     if (Array.isArray(p.images)) {
       db.prepare('DELETE FROM product_images WHERE product_id = ?').run(pid);
       p.images.forEach((img: any, idx: number) => {
-        db.prepare('INSERT INTO product_images (product_id, url, alt_text, position) VALUES (?, ?, ?, ?)').run(
+        const fx = Math.max(0, Math.min(100, Math.round(Number(img.focal_x ?? 50))));
+        const fy = Math.max(0, Math.min(100, Math.round(Number(img.focal_y ?? 0))));
+        db.prepare('INSERT INTO product_images (product_id, url, alt_text, position, focal_x, focal_y) VALUES (?, ?, ?, ?, ?, ?)').run(
           pid,
           img.url,
           img.alt_text || p.title || existing.title,
-          idx
+          idx,
+          fx,
+          fy
         );
       });
     }
@@ -653,8 +667,8 @@ adminRouter.post('/products/:id/duplicate', (req: AuthedRequest, res) => {
     const pid = Number(
       db
         .prepare(
-          `INSERT INTO products (title, slug, description, vendor, product_type, tags, status, seo_title, seo_description, is_featured, is_new, fit_note, care_instructions)
-           VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0, 0, ?, ?)`
+          `INSERT INTO products (title, slug, description, vendor, product_type, tags, status, seo_title, seo_description, is_featured, is_new, fit_note, care_instructions, image_fit)
+           VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0, 0, ?, ?, ?)`
         )
         .run(
           `${orig.title} (Copy)`,
@@ -666,11 +680,14 @@ adminRouter.post('/products/:id/duplicate', (req: AuthedRequest, res) => {
           orig.seo_title,
           orig.seo_description,
           orig.fit_note || '',
-          orig.care_instructions || ''
+          orig.care_instructions || '',
+          orig.image_fit || 'cover'
         ).lastInsertRowid
     );
     orig.images.forEach((img, idx) =>
-      db.prepare('INSERT INTO product_images (product_id, url, alt_text, position) VALUES (?, ?, ?, ?)').run(pid, img.url, img.alt_text, idx)
+      db
+        .prepare('INSERT INTO product_images (product_id, url, alt_text, position, focal_x, focal_y) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(pid, img.url, img.alt_text, idx, img.focal_x ?? 50, img.focal_y ?? 0)
     );
     orig.options.forEach((opt, idx) => {
       const oid = Number(db.prepare('INSERT INTO product_options (product_id, name, position) VALUES (?, ?, ?)').run(pid, opt.name, idx).lastInsertRowid);
@@ -1130,7 +1147,49 @@ adminRouter.get('/content', (_req, res) => {
   const posts = db.prepare('SELECT * FROM blog_posts ORDER BY published_at DESC').all();
   const menus = db.prepare('SELECT * FROM menus').all() as any[];
   const menuItems = db.prepare('SELECT * FROM menu_items ORDER BY position ASC').all();
-  res.json({ sections, pages, posts, menus, menuItems });
+  const rawSettings = db.prepare('SELECT announcement_messages, announcement_config, bg_image FROM site_settings WHERE id = 1').get() as any;
+  res.json({
+    sections,
+    pages,
+    posts,
+    menus,
+    menuItems,
+    announcementMessages: safeJsonParse(rawSettings?.announcement_messages, []),
+    announcementConfig: safeJsonParse(rawSettings?.announcement_config, {
+      enabled: true,
+      bg_color: '#18181B',
+      text_color: '#FAF9F6',
+    }),
+    bgImage: rawSettings?.bg_image || '',
+  });
+});
+
+adminRouter.patch('/announcement-bar', (req: AuthedRequest, res) => {
+  const { messages, config } = req.body as {
+    messages?: string[];
+    config?: { enabled?: boolean; bg_color?: string; text_color?: string };
+  };
+  const cleanMessages = Array.isArray(messages)
+    ? messages.map((m) => String(m || '').trim()).filter(Boolean)
+    : undefined;
+  const existing = db.prepare('SELECT announcement_messages, announcement_config FROM site_settings WHERE id = 1').get() as any;
+  const nextMessages = cleanMessages ?? safeJsonParse(existing?.announcement_messages, []);
+  const prevConfig = safeJsonParse(existing?.announcement_config, {
+    enabled: true,
+    bg_color: '#18181B',
+    text_color: '#FAF9F6',
+  });
+  const nextConfig = {
+    enabled: config?.enabled !== undefined ? Boolean(config.enabled) : prevConfig.enabled,
+    bg_color: String(config?.bg_color || prevConfig.bg_color || '#18181B'),
+    text_color: String(config?.text_color || prevConfig.text_color || '#FAF9F6'),
+  };
+  db.prepare("UPDATE site_settings SET announcement_messages = ?, announcement_config = ?, updated_at = datetime('now') WHERE id = 1").run(
+    JSON.stringify(nextMessages),
+    JSON.stringify(nextConfig)
+  );
+  recordAudit(req.staff, 'UPDATE_ANNOUNCEMENT_BAR', 'site_settings', 1);
+  res.json({ ok: true, announcementMessages: nextMessages, announcementConfig: nextConfig });
 });
 
 adminRouter.put('/homepage-sections', (req: AuthedRequest, res) => {
@@ -1182,12 +1241,15 @@ adminRouter.delete('/blog/:id', (req: AuthedRequest, res) => {
 
 adminRouter.put('/menus/:id/items', (req: AuthedRequest, res) => {
   const menuId = Number(req.params.id);
-  const { items } = req.body as { items: Array<{ label: string; url: string }> };
+  const { items } = req.body as { items: Array<{ label: string; url: string; is_visible?: number | boolean }> };
   if (!Array.isArray(items)) return res.status(400).json({ error: 'Invalid menu items.' });
   db.transaction(() => {
     db.prepare('DELETE FROM menu_items WHERE menu_id = ? AND parent_id IS NULL').run(menuId);
-    const ins = db.prepare('INSERT INTO menu_items (menu_id, parent_id, label, url, position) VALUES (?, NULL, ?, ?, ?)');
-    items.forEach((it, idx) => ins.run(menuId, it.label, it.url, idx + 1));
+    const ins = db.prepare('INSERT INTO menu_items (menu_id, parent_id, label, url, position, is_visible) VALUES (?, NULL, ?, ?, ?, ?)');
+    items.forEach((it, idx) => {
+      const visible = it.is_visible === 0 || it.is_visible === false ? 0 : 1;
+      ins.run(menuId, String(it.label || '').trim() || 'Link', String(it.url || '/').trim() || '/', idx + 1, visible);
+    });
   })();
   recordAudit(req.staff, 'UPDATE_MENU', 'menu', menuId);
   res.json({ ok: true });
@@ -1203,6 +1265,11 @@ adminRouter.get('/settings', (_req, res) => {
     settings: {
       ...raw,
       announcement_messages: safeJsonParse(raw.announcement_messages, []),
+      announcement_config: safeJsonParse(raw.announcement_config, {
+        enabled: true,
+        bg_color: '#18181B',
+        text_color: '#FAF9F6',
+      }),
       social_links: safeJsonParse(raw.social_links, {}),
       payment_methods: safeJsonParse(raw.payment_methods, {}),
     },

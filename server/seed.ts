@@ -262,6 +262,100 @@ function ensureEnhancementSeeds() {
     })();
   }
 
+  if (!db.prepare("SELECT 1 FROM schema_migrations WHERE key = 'hero_slider_config_v1'").get()) {
+    db.transaction(() => {
+      const hero = db.prepare("SELECT id, title, subtitle, content FROM homepage_sections WHERE type = 'hero'").get() as
+        | { id: number; title: string; subtitle: string; content: string }
+        | undefined;
+      if (hero) {
+        try {
+          const parsed = JSON.parse(hero.content || '{}');
+          if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) {
+            const desktopImg = parsed.image || '/src/assets/images/hero_atelier_campaign_1796040730277.jpg';
+            parsed.slides = [
+              {
+                id: 'slide-1',
+                visible: true,
+                desktopImage: desktopImg,
+                mobileImage: desktopImg,
+                fit: 'cover',
+                focalX: 50,
+                focalY: 35,
+                overlayColor: '#000000',
+                overlayOpacity: 45,
+                eyebrow: parsed.eyebrow || 'Autumn / Summer Atelier Edit',
+                heading: hero.title || 'Crafted for Warm Days & Quiet Evenings',
+                subheading:
+                  hero.subtitle ||
+                  'Long-staple Egyptian cotton, washed European flax, and hand-burnished Peshawari leather — tailored in Lahore with nationwide Cash on Delivery.',
+                buttonText: parsed.ctaText || 'Shop Now',
+                buttonLink: parsed.ctaUrl || '/collections/all',
+                secondaryText: parsed.secondaryText || 'New Arrivals',
+                secondaryLink: parsed.secondaryUrl || '/collections/new-arrivals',
+                textAlign: 'left',
+                verticalAlign: 'middle',
+                textColor: '#FFFFFF',
+                fontSize: 'lg',
+              },
+            ];
+          }
+          if (!parsed.slider) {
+            parsed.slider = {
+              autoplay: true,
+              speedMs: 5500,
+              showArrows: true,
+              showDots: true,
+              heightDesktopVh: 86,
+              heightTabletVh: 74,
+              heightMobileVh: 70,
+            };
+          }
+          db.prepare("UPDATE homepage_sections SET content = ?, updated_at = datetime('now') WHERE id = ?").run(
+            JSON.stringify(parsed),
+            hero.id
+          );
+        } catch {
+          // ignore malformed JSON
+        }
+      }
+      db.prepare("INSERT INTO schema_migrations (key) VALUES ('hero_slider_config_v1')").run();
+    })();
+  }
+
+  if (!db.prepare("SELECT 1 FROM schema_migrations WHERE key = 'best_sellers_section_v1'").get()) {
+    db.transaction(() => {
+      const hasBest = db.prepare("SELECT id FROM homepage_sections WHERE type = 'best_sellers'").get();
+      if (!hasBest) {
+        const count = (db.prepare('SELECT COUNT(*) as c FROM homepage_sections').get() as { c: number }).c;
+        if (count > 0) {
+          db.prepare(
+            'INSERT INTO homepage_sections (type, title, subtitle, content, position, is_visible) VALUES (?, ?, ?, ?, ?, 1)'
+          ).run(
+            'best_sellers',
+            'Best Sellers',
+            'Client favorites crafted in small Lahore studio batches.',
+            JSON.stringify({ limit: 4 }),
+            6
+          );
+        }
+      }
+      db.prepare("INSERT INTO schema_migrations (key) VALUES ('best_sellers_section_v1')").run();
+    })();
+  }
+
+  if (!db.prepare("SELECT 1 FROM schema_migrations WHERE key = 'address_rawalpindi_v1'").get()) {
+    db.transaction(() => {
+      db.prepare(`
+        UPDATE site_settings
+        SET address = 'Malikpur, Main Chakri Road Rawalpindi, Pakistan',
+            updated_at = datetime('now')
+        WHERE id = 1
+          AND (address = '42-B Gulberg III, MM Alam Road, Lahore, Pakistan' OR address = '')
+      `).run();
+      db.prepare("INSERT INTO schema_migrations (key) VALUES ('address_rawalpindi_v1')").run();
+    })();
+  }
+
   const sectionsCount = (db.prepare('SELECT COUNT(*) as c FROM homepage_sections').get() as { c: number }).c;
   if (sectionsCount === 0) {
     const saleEndsAt = new Date(Date.now() + 1000 * 60 * 60 * 72).toISOString();
@@ -440,7 +534,7 @@ export function seedDatabaseIfEmpty() {
     'mansoorbalti112@gmail.com',
     '+923709317114',
     '923709317114',
-    '42-B Gulberg III, MM Alam Road, Lahore, Pakistan',
+    'Malikpur, Main Chakri Road Rawalpindi, Pakistan',
     JSON.stringify({
       instagram: 'https://instagram.com/outfitsbykd',
       facebook: 'https://facebook.com/outfitsbykd',

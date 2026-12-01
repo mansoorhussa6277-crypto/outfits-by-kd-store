@@ -8,6 +8,8 @@ export interface ProductImage {
   alt_text: string;
   position: number;
   variant_id?: number | null;
+  focal_x?: number;
+  focal_y?: number;
 }
 
 export interface ProductOption {
@@ -52,6 +54,7 @@ export interface Product {
   sale_ends_at?: string | null;
   fit_note?: string;
   care_instructions?: string;
+  image_fit?: 'cover' | 'contain';
   created_at: string;
   updated_at: string;
   images: ProductImage[];
@@ -60,6 +63,45 @@ export interface Product {
   avg_rating?: number;
   review_count?: number;
   sales_count?: number;
+}
+
+export interface HeroSlide {
+  id: string;
+  visible: boolean;
+  desktopImage: string;
+  mobileImage: string;
+  fit: 'cover' | 'contain';
+  focalX: number;
+  focalY: number;
+  overlayColor: string;
+  overlayOpacity: number;
+  eyebrow: string;
+  heading: string;
+  subheading: string;
+  buttonText: string;
+  buttonLink: string;
+  secondaryText?: string;
+  secondaryLink?: string;
+  textAlign: 'left' | 'center' | 'right';
+  verticalAlign: 'top' | 'middle' | 'bottom';
+  textColor: string;
+  fontSize: 'sm' | 'md' | 'lg' | 'xl';
+}
+
+export interface HeroSliderSettings {
+  autoplay: boolean;
+  speedMs: number;
+  showArrows: boolean;
+  showDots: boolean;
+  heightDesktopVh: number;
+  heightTabletVh: number;
+  heightMobileVh: number;
+}
+
+export interface AnnouncementConfig {
+  enabled: boolean;
+  bg_color: string;
+  text_color: string;
 }
 
 export interface CollectionRule {
@@ -99,6 +141,7 @@ export interface MenuItem {
   label: string;
   url: string;
   position: number;
+  is_visible?: number;
   featured_image?: string | null;
   children?: MenuItem[];
 }
@@ -112,6 +155,7 @@ export interface SiteSettings {
   bg_color: string;
   bg_image?: string;
   announcement_messages: string[];
+  announcement_config?: AnnouncementConfig;
   contact_email: string;
   contact_phone: string;
   whatsapp_number: string;

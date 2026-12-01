@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowRight, RotateCcw, ShieldCheck, Truck, Wallet } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronLeft, ChevronRight, RotateCcw, ShieldCheck, Truck, Wallet } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../utils/api';
+import { hexToRgba, normalizeHeroConfig } from '../utils/themeDefaults';
 import { Button, ProductCard, ProductImage, RatingStars, Skeleton, Tabs } from '../components/ui/DesignSystem';
-import type { BlogPost, Product, Review } from '../types/store';
+import type { BlogPost, HeroSlide, HeroSliderSettings, HomepageSection, Product, Review } from '../types/store';
 
 function CountdownClock({ targetIso }: { targetIso: string }) {
   const [remaining, setRemaining] = useState({ d: 2, h: 14, m: 30, s: 0 });
@@ -39,6 +40,208 @@ function CountdownClock({ targetIso }: { targetIso: string }) {
         </div>
       ))}
     </div>
+  );
+}
+
+const HEADING_SIZE_CLASS: Record<HeroSlide['fontSize'], string> = {
+  sm: 'text-[clamp(1.65rem,3.3vw,2.75rem)]',
+  md: 'text-[clamp(1.9rem,4.1vw,3.4rem)]',
+  lg: 'text-[clamp(2.1rem,5vw,4.25rem)]',
+  xl: 'text-[clamp(2.35rem,5.8vw,4.9rem)]',
+};
+
+function HeroBannerSlider({ section, navigate }: { section: HomepageSection; navigate: (to: string) => void }) {
+  const { slides, slider } = normalizeHeroConfig(section);
+  const visibleSlides = slides.filter((s) => s.visible !== false);
+  const activeSlides = visibleSlides.length > 0 ? visibleSlides : slides;
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const touchStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (slideIdx >= activeSlides.length) {
+      setSlideIdx(0);
+    }
+  }, [activeSlides.length, slideIdx]);
+
+  useEffect(() => {
+    if (!slider.autoplay || activeSlides.length <= 1) return;
+    const timer = setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % activeSlides.length);
+    }, Math.max(2000, slider.speedMs));
+    return () => clearInterval(timer);
+  }, [slider.autoplay, slider.speedMs, activeSlides.length]);
+
+  const current = activeSlides[slideIdx] || activeSlides[0];
+  useEffect(() => {
+    setImgLoaded(false);
+  }, [current?.desktopImage, current?.mobileImage]);
+
+  if (!current) return null;
+
+  const verticalClass =
+    current.verticalAlign === 'top'
+      ? 'items-start pt-14 sm:pt-20 pb-10'
+      : current.verticalAlign === 'bottom'
+      ? 'items-end pt-10 pb-14 sm:pb-20'
+      : 'items-center py-14 sm:py-20';
+
+  const alignWrapperClass =
+    current.textAlign === 'center'
+      ? 'items-center text-center mx-auto'
+      : current.textAlign === 'right'
+      ? 'items-center text-center lg:items-end lg:text-right mx-auto lg:ml-auto lg:mr-0'
+      : 'items-center text-center lg:items-start lg:text-left mx-auto lg:mx-0';
+
+  const buttonRowAlign =
+    current.textAlign === 'center'
+      ? 'justify-center'
+      : current.textAlign === 'right'
+      ? 'justify-center lg:justify-end'
+      : 'justify-center lg:justify-start';
+
+  const desktopSrc = current.desktopImage || '/src/assets/images/hero_atelier_campaign_1796040730277.jpg';
+  const mobileSrc = current.mobileImage || desktopSrc;
+
+  return (
+    <section
+      style={
+        {
+          ['--hero-h-mobile' as any]: `${slider.heightMobileVh}svh`,
+          ['--hero-h-tablet' as any]: `${slider.heightTabletVh}svh`,
+          ['--hero-h-desktop' as any]: `${slider.heightDesktopVh}svh`,
+        } as React.CSSProperties
+      }
+      className={`relative w-full overflow-hidden bg-[#18181B] min-h-[var(--hero-h-mobile)] md:min-h-[var(--hero-h-tablet)] lg:min-h-[var(--hero-h-desktop)] flex ${verticalClass} select-none`}
+      onTouchStart={(e) => {
+        touchStartX.current = e.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartX.current === null || activeSlides.length <= 1) return;
+        const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+        const delta = endX - touchStartX.current;
+        touchStartX.current = null;
+        if (Math.abs(delta) > 40) {
+          setSlideIdx((prev) => (delta < 0 ? (prev + 1) % activeSlides.length : (prev - 1 + activeSlides.length) % activeSlides.length));
+        }
+      }}
+    >
+      {!imgLoaded && <div className="absolute inset-0 bg-[#27272A] animate-pulse" aria-hidden="true" />}
+      <picture className="absolute inset-0 h-full w-full">
+        <source media="(max-width: 767px)" srcSet={mobileSrc} />
+        <img
+          ref={(el) => {
+            if (el && el.complete && el.naturalWidth > 0 && !imgLoaded) {
+              setImgLoaded(true);
+            }
+          }}
+          src={desktopSrc}
+          alt={current.heading || section.title}
+          referrerPolicy="no-referrer"
+          onLoad={() => setImgLoaded(true)}
+          onError={() => setImgLoaded(true)}
+          style={current.fit === 'cover' ? { objectPosition: `${current.focalX}% ${current.focalY}%` } : undefined}
+          className={`h-full w-full ${current.fit === 'contain' ? 'object-contain bg-[#18181B]' : 'object-cover'} transition-opacity duration-500 ${
+            imgLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      </picture>
+
+      {/* Customizable readable overlay */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{ backgroundColor: hexToRgba(current.overlayColor, current.overlayOpacity) }}
+      />
+
+      {/* Slide Content */}
+      <div className="relative z-10 mx-auto w-full max-w-[1360px] px-5 sm:px-8 lg:px-12">
+        <motion.div
+          key={current.id}
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, ease: 'easeOut' }}
+          className={`flex flex-col gap-4 sm:gap-5 max-w-2xl ${alignWrapperClass}`}
+          style={{ color: current.textColor || '#FFFFFF' }}
+        >
+          {current.eyebrow && (
+            <p className="text-[11px] sm:text-xs font-medium uppercase tracking-[0.2em] opacity-85">
+              {current.eyebrow}
+            </p>
+          )}
+          <h1
+            className={`font-display ${HEADING_SIZE_CLASS[current.fontSize || 'lg']} font-semibold leading-[1.08] tracking-tight [text-wrap:balance]`}
+          >
+            {current.heading}
+          </h1>
+          {current.subheading && (
+            <p className="text-[clamp(0.95rem,1.4vw,1.125rem)] opacity-90 max-w-xl leading-relaxed">
+              {current.subheading}
+            </p>
+          )}
+          <div className={`flex flex-wrap items-center gap-3 pt-2 ${buttonRowAlign}`}>
+            {current.buttonText && (
+              <Button
+                size="lg"
+                className="px-8 shadow-lg"
+                onClick={() => navigate(current.buttonLink || '/collections/all')}
+              >
+                <span>{current.buttonText}</span>
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            )}
+            {current.secondaryText && (
+              <button
+                type="button"
+                onClick={() => navigate(current.secondaryLink || '/collections/new-arrivals')}
+                className="px-5 py-3 text-sm font-medium border border-white/45 rounded-md bg-black/20 backdrop-blur-[2px] hover:bg-white/15 transition-colors cursor-pointer"
+                style={{ color: current.textColor || '#FFFFFF' }}
+              >
+                {current.secondaryText}
+              </button>
+            )}
+          </div>
+        </motion.div>
+      </div>
+
+      {/* Slider Arrows */}
+      {slider.showArrows && activeSlides.length > 1 && (
+        <>
+          <button
+            type="button"
+            aria-label="Previous banner slide"
+            onClick={() => setSlideIdx((prev) => (prev - 1 + activeSlides.length) % activeSlides.length)}
+            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full bg-black/40 border border-white/25 text-white hover:bg-black/65 transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next banner slide"
+            onClick={() => setSlideIdx((prev) => (prev + 1) % activeSlides.length)}
+            className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center rounded-full bg-black/40 border border-white/25 text-white hover:bg-black/65 transition-colors cursor-pointer"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        </>
+      )}
+
+      {/* Slider Dots */}
+      {slider.showDots && activeSlides.length > 1 && (
+        <div className="absolute bottom-4 inset-x-0 z-20 flex items-center justify-center gap-2">
+          {activeSlides.map((s, idx) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-label={`Go to slide ${idx + 1}`}
+              onClick={() => setSlideIdx(idx)}
+              className={`h-2 rounded-full transition-all cursor-pointer ${
+                idx === slideIdx ? 'w-7 bg-white' : 'w-2 bg-white/45 hover:bg-white/75'
+              }`}
+            />
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -86,10 +289,10 @@ export function HomePage() {
   if (loading) {
     return (
       <div className="space-y-12 pb-16">
-        <Skeleton className="min-h-[70svh] lg:min-h-[88svh] w-full rounded-none" />
+        <Skeleton className="min-h-[70svh] lg:min-h-[86svh] w-full rounded-none" />
         <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 grid grid-cols-2 lg:grid-cols-4 gap-6">
           {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="aspect-[4/3] w-full" />
+            <Skeleton key={i} className="aspect-[3/4] w-full" />
           ))}
         </div>
       </div>
@@ -103,58 +306,7 @@ export function HomePage() {
 
         switch (section.type) {
           case 'hero':
-            return (
-              <section key={section.id} className="relative w-full overflow-hidden bg-[#18181B] min-h-[70svh] lg:min-h-[88svh] flex items-center">
-                <img
-                  src={section.content?.image || '/src/assets/images/hero_atelier_campaign_1796040730277.jpg'}
-                  alt={section.title}
-                  referrerPolicy="no-referrer"
-                  className="absolute inset-0 h-full w-full object-cover object-center"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/30 lg:bg-gradient-to-r lg:from-black/80 lg:via-black/45 lg:to-black/20" />
-                <div className="relative z-10 mx-auto w-full max-w-[1360px] px-5 sm:px-8 lg:px-12 py-14 sm:py-20">
-                  <motion.div
-                    initial={{ opacity: 0, y: 18 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, ease: 'easeOut' }}
-                    className="flex flex-col items-center text-center lg:items-start lg:text-left gap-4 sm:gap-5 max-w-2xl mx-auto lg:mx-0"
-                  >
-                    {section.content?.eyebrow && (
-                      <p className="text-[11px] sm:text-xs font-medium uppercase tracking-[0.2em] text-white/85">
-                        {section.content.eyebrow}
-                      </p>
-                    )}
-                    <h1 className="font-display text-[clamp(2.1rem,5vw,4.25rem)] font-semibold text-white leading-[1.08] tracking-tight [text-wrap:balance]">
-                      {section.title}
-                    </h1>
-                    {section.subtitle && (
-                      <p className="text-[clamp(0.95rem,1.4vw,1.125rem)] text-white/90 max-w-xl leading-relaxed">
-                        {section.subtitle}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-2">
-                      <Button
-                        size="lg"
-                        className="px-8 shadow-lg"
-                        onClick={() => navigate(section.content?.ctaUrl || '/collections/all')}
-                      >
-                        <span>{section.content?.ctaText || 'Shop Now'}</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </Button>
-                      {section.content?.secondaryText && (
-                        <button
-                          type="button"
-                          onClick={() => navigate(section.content?.secondaryUrl || '/collections/new-arrivals')}
-                          className="px-5 py-3 text-sm font-medium text-white border border-white/45 rounded-md bg-black/20 backdrop-blur-[2px] hover:bg-white/15 transition-colors cursor-pointer"
-                        >
-                          {section.content.secondaryText}
-                        </button>
-                      )}
-                    </div>
-                  </motion.div>
-                </div>
-              </section>
-            );
+            return <HeroBannerSlider key={section.id} section={section} navigate={navigate} />;
 
           case 'collections':
             return (
@@ -181,9 +333,15 @@ export function HomePage() {
                         key={col.id}
                         type="button"
                         onClick={() => navigate(`/collections/${col.slug}`)}
-                        className="group relative aspect-[4/3] overflow-hidden rounded-md border border-[#E4E1DA] text-left cursor-pointer"
+                        className="group relative aspect-[3/4] overflow-hidden rounded-md border border-[#E4E1DA] text-left cursor-pointer"
                       >
-                        <ProductImage src={col.image} alt={col.title} className="h-full w-full transition-transform duration-300 group-hover:scale-105" />
+                        <ProductImage
+                          src={col.image}
+                          alt={col.title}
+                          objectPosition="50% 25%"
+                          className="h-full w-full"
+                          imgClassName="transition-transform duration-300 group-hover:scale-105"
+                        />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
                         <div className="absolute bottom-2.5 left-2.5 right-2.5 sm:bottom-3.5 sm:left-3.5 sm:right-3.5">
                           <p className="font-display text-sm sm:text-lg font-medium text-white leading-tight">{col.title}</p>
@@ -272,6 +430,36 @@ export function HomePage() {
                 ) : (
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-7">
                     {(catalogTab === 'new' ? data.newArrivals : data.bestSellers).slice(0, 4).map((product) => (
+                      <ProductCard key={product.id} product={product} />
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+
+          case 'best_sellers':
+            return (
+              <section key={section.id} className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E4E1DA] pb-4">
+                  <div>
+                    <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#18181B]">{section.title}</h2>
+                    <p className="text-sm text-[#52525B] mt-1">{section.subtitle}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/collections/all?sort=best_selling')}
+                    className="text-xs font-semibold uppercase tracking-[0.1em] text-[#14452F] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
+                  >
+                    Shop Best Sellers →
+                  </button>
+                </div>
+                {data.bestSellers.length === 0 ? (
+                  <div className="rounded-lg border border-[#E4E1DA] bg-white p-8 text-center text-sm text-[#52525B]">
+                    Best sellers will appear here as orders arrive.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-7">
+                    {data.bestSellers.slice(0, Number(section.content?.limit || 4)).map((product) => (
                       <ProductCard key={product.id} product={product} />
                     ))}
                   </div>

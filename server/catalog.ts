@@ -60,7 +60,11 @@ export function hydrateProducts(productIds?: number[], includeNonActive = false)
   const imagesMap = new Map<number, ProductImage[]>();
   images.forEach((img) => {
     const list = imagesMap.get(img.product_id) || [];
-    list.push(img);
+    list.push({
+      ...img,
+      focal_x: img.focal_x ?? 50,
+      focal_y: img.focal_y ?? 0,
+    });
     imagesMap.set(img.product_id, list);
   });
 
@@ -113,6 +117,7 @@ export function hydrateProducts(productIds?: number[], includeNonActive = false)
     sale_ends_at: row.sale_ends_at,
     fit_note: row.fit_note || '',
     care_instructions: row.care_instructions || '',
+    image_fit: row.image_fit === 'contain' ? 'contain' : 'cover',
     created_at: row.created_at,
     updated_at: row.updated_at,
     images: imagesMap.get(row.id) || [],

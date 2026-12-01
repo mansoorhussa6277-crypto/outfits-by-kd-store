@@ -729,7 +729,7 @@ export function StaticContentPage({ slug }: { slug: string }) {
             <div className="rounded-lg border border-[#E4E1DA] bg-[#F2F0EB] p-6 space-y-3 text-sm">
               <div className="flex items-center gap-2 font-semibold text-[#18181B]">
                 <MapPin className="h-4 w-4 text-[#14452F]" />
-                <span>Gulberg III Flagship Studio</span>
+                <span>Rawalpindi Studio</span>
               </div>
               <p className="text-xs text-[#52525B]">{settings?.address}</p>
               <p className="text-xs text-[#52525B]">Mon – Sat: 11:00 AM – 8:00 PM PKT</p>
