@@ -273,7 +273,7 @@ export function ThemeCustomizer({
   return (
     <div className="space-y-6">
       {/* Sticky Top Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E4E1DA] bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border border-[#E4E1DA] bg-white p-4">
         <div>
           <h1 className="font-display text-2xl font-semibold text-[#18181B]">Theme Customizer</h1>
           <p className="text-xs text-[#71717A]">
@@ -287,24 +287,24 @@ export function ThemeCustomizer({
             variant="outline"
             onClick={() => setResetConfirmOpen((v) => !v)}
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-3.5 w-3.5"/>
             <span>Reset to Default</span>
           </Button>
-          <Button type="button" size="sm" disabled={savingAll} onClick={() => handleSaveAll()}>
-            <Save className="h-3.5 w-3.5" />
+          <Button type="button"size="sm"disabled={savingAll} onClick={() => handleSaveAll()}>
+            <Save className="h-3.5 w-3.5"/>
             <span>{savingAll ? 'Saving...' : 'Save & Publish Theme'}</span>
           </Button>
         </div>
       </div>
 
       {resetConfirmOpen && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#F59E0B] bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border border-[#F59E0B] bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E]">
           <span>Reset hero banner slides, heights, and announcement bar colors back to studio defaults?</span>
           <div className="flex items-center gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => setResetConfirmOpen(false)}>
+            <Button type="button"size="sm"variant="outline"onClick={() => setResetConfirmOpen(false)}>
               Cancel
             </Button>
-            <Button type="button" size="sm" variant="danger" onClick={handleResetDefaults}>
+            <Button type="button"size="sm"variant="danger"onClick={handleResetDefaults}>
               Confirm Reset
             </Button>
           </div>
@@ -312,7 +312,7 @@ export function ThemeCustomizer({
       )}
 
       {/* LIVE STOREFRONT PREVIEW */}
-      <div className="rounded-lg border border-[#E4E1DA] bg-white p-4 sm:p-5 space-y-4">
+      <div className="border border-[#E4E1DA] bg-white p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-[#18181B]">Live Storefront Preview</h2>
@@ -320,33 +320,33 @@ export function ThemeCustomizer({
               Toggle Desktop or Mobile to verify framing, overlay readability, height, and text placement before saving.
             </p>
           </div>
-          <div className="inline-flex rounded-md border border-[#D6D2C9] bg-[#F2F0EB] p-0.5 text-xs">
+          <div className="inline-flex border border-[#D6D2C9] bg-[#F2F0EB] p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setPreviewDevice('desktop')}
-              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 cursor-pointer ${
                 previewDevice === 'desktop' ? 'bg-[#18181B] text-white font-medium' : 'text-[#52525B]'
               }`}
             >
-              <Monitor className="h-3.5 w-3.5" />
+              <Monitor className="h-3.5 w-3.5"/>
               <span>Desktop</span>
             </button>
             <button
               type="button"
               onClick={() => setPreviewDevice('mobile')}
-              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 cursor-pointer ${
                 previewDevice === 'mobile' ? 'bg-[#18181B] text-white font-medium' : 'text-[#52525B]'
               }`}
             >
-              <Smartphone className="h-3.5 w-3.5" />
+              <Smartphone className="h-3.5 w-3.5"/>
               <span>Mobile</span>
             </button>
           </div>
         </div>
 
-        <div className="flex justify-center bg-[#F2F0EB] rounded-md border border-[#E4E1DA] p-3 sm:p-5 overflow-hidden">
+        <div className="flex justify-center bg-[#F2F0EB] border border-[#E4E1DA] p-3 sm:p-5 overflow-hidden">
           <div
-            className={`w-full overflow-hidden rounded-md border border-[#D6D2C9] bg-[#FAF9F6] shadow-sm transition-all ${
+            className={`w-full overflow-hidden border border-[#D6D2C9] bg-[#FAF9F6] shadow-sm transition-all ${
               previewDevice === 'mobile' ? 'max-w-[375px]' : 'max-w-full'
             }`}
           >
@@ -436,8 +436,8 @@ export function ThemeCustomizer({
                     <p className="text-[11px] opacity-90 max-w-sm line-clamp-2">{previewSlide.subheading}</p>
                   )}
                   {previewSlide.buttonText && (
-                    <span className="mt-1 inline-flex items-center gap-1 rounded bg-[#14452F] px-3.5 py-1.5 text-[11px] font-medium text-white shadow">
-                      {previewSlide.buttonText} <ArrowRight className="h-3 w-3" />
+                    <span className="mt-1 inline-flex items-center gap-1 bg-[#14452F] px-3.5 py-1.5 text-[11px] font-medium text-white shadow">
+                      {previewSlide.buttonText} <ArrowRight className="h-3 w-3"/>
                     </span>
                   )}
                 </div>
@@ -447,16 +447,16 @@ export function ThemeCustomizer({
                     <button
                       type="button"
                       onClick={() => setPreviewSlideIdx((i) => (i - 1 + previewSlides.length) % previewSlides.length)}
-                      className="absolute left-2 top-1/2 -translate-y-1/2 z-20 rounded-full bg-black/45 p-1 text-white cursor-pointer"
+                      className="absolute left-2 top-1/2 -translate-y-1/2 z-20 bg-black/45 p-1 text-white cursor-pointer"
                     >
-                      <ChevronLeft className="h-4 w-4" />
+                      <ChevronLeft className="h-4 w-4"/>
                     </button>
                     <button
                       type="button"
                       onClick={() => setPreviewSlideIdx((i) => (i + 1) % previewSlides.length)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 z-20 rounded-full bg-black/45 p-1 text-white cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 z-20 bg-black/45 p-1 text-white cursor-pointer"
                     >
-                      <ChevronRight className="h-4 w-4" />
+                      <ChevronRight className="h-4 w-4"/>
                     </button>
                   </>
                 )}
@@ -468,7 +468,7 @@ export function ThemeCustomizer({
                         key={s.id}
                         type="button"
                         onClick={() => setPreviewSlideIdx(idx)}
-                        className={`h-1.5 rounded-full cursor-pointer ${
+                        className={`h-1.5 cursor-pointer ${
                           idx === previewSlideIdx % previewSlides.length ? 'w-5 bg-white' : 'w-1.5 bg-white/45'
                         }`}
                       />
@@ -493,7 +493,7 @@ export function ThemeCustomizer({
             key={item.id}
             type="button"
             onClick={() => setActivePanel(item.id as any)}
-            className={`rounded-md border px-3.5 py-2 text-xs font-medium cursor-pointer transition-colors ${
+            className={` border px-3.5 py-2 text-xs font-medium cursor-pointer transition-colors ${
               activePanel === item.id
                 ? 'border-[#18181B] bg-[#18181B] text-white'
                 : 'border-[#E4E1DA] bg-white text-[#3F3F46] hover:bg-[#F2F0EB]'
@@ -508,7 +508,7 @@ export function ThemeCustomizer({
       {activePanel === 'banner' && currentSlide && (
         <div className="space-y-6">
           {/* Slide Selector & Reorder Strip */}
-          <div className="rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-4">
+          <div className="border border-[#E4E1DA] bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-[#18181B]">Hero Slides (Drag to Reorder, Show/Hide)</h2>
@@ -532,7 +532,7 @@ export function ThemeCustomizer({
                   syncHeroIntoSections(next, sliderSettings);
                 }}
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5"/>
                 <span>Add Slide</span>
               </Button>
             </div>
@@ -559,14 +559,14 @@ export function ThemeCustomizer({
                     setActiveSlideIdx(idx);
                     setPreviewSlideIdx(idx);
                   }}
-                  className={`flex items-center gap-2.5 rounded-md border p-2 cursor-pointer transition-all ${
+                  className={`flex items-center gap-2.5 border p-2 cursor-pointer transition-all ${
                     activeSlideIdx === idx
                       ? 'border-[#14452F] bg-[#14452F]/5 ring-1 ring-[#14452F]'
                       : 'border-[#E4E1DA] bg-[#FAF9F6] hover:border-[#71717A]'
                   } ${sl.visible === false ? 'opacity-60' : ''}`}
                 >
-                  <GripVertical className="h-3.5 w-3.5 text-[#71717A] shrink-0" />
-                  <img src={sl.desktopImage} alt={sl.heading} className="h-10 w-16 rounded object-cover border border-[#E4E1DA]" />
+                  <GripVertical className="h-3.5 w-3.5 text-[#71717A] shrink-0"/>
+                  <img src={sl.desktopImage} alt={sl.heading} className="h-10 w-16 object-cover border border-[#E4E1DA]"/>
                   <div className="min-w-0 max-w-[140px]">
                     <p className="text-xs font-semibold text-[#18181B] truncate">Slide {idx + 1}</p>
                     <p className="text-[10px] text-[#71717A] truncate">{sl.heading || 'Untitled'}</p>
@@ -582,7 +582,7 @@ export function ThemeCustomizer({
                     }}
                     className="p-1 text-[#52525B] hover:text-[#18181B] cursor-pointer"
                   >
-                    {sl.visible === false ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    {sl.visible === false ? <EyeOff className="h-3.5 w-3.5"/> : <Eye className="h-3.5 w-3.5"/>}
                   </button>
                   {slides.length > 1 && (
                     <button
@@ -597,7 +597,7 @@ export function ThemeCustomizer({
                       }}
                       className="p-1 text-[#B91C1C] hover:opacity-80 cursor-pointer"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5"/>
                     </button>
                   )}
                 </div>
@@ -608,15 +608,15 @@ export function ThemeCustomizer({
           {/* Active Slide Controls */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Images + Focal Point + Overlay */}
-            <div className="lg:col-span-6 rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-5">
+            <div className="lg:col-span-6 border border-[#E4E1DA] bg-white p-5 space-y-5">
               <h3 className="text-sm font-semibold text-[#18181B]">Slide {activeSlideIdx + 1} Images & Framing</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Desktop Image */}
-                <div className="rounded border border-[#E4E1DA] bg-[#FAF9F6] p-3 space-y-2">
+                <div className="border border-[#E4E1DA] bg-[#FAF9F6] p-3 space-y-2">
                   <p className="text-xs font-semibold text-[#18181B]">Desktop Image</p>
                   <p className="text-[10px] text-[#71717A]">Recommended: 1920×700 px (landscape)</p>
-                  <div className="aspect-[16/9] w-full overflow-hidden rounded border border-[#E4E1DA] bg-[#18181B]">
+                  <div className="aspect-[16/9] w-full overflow-hidden border border-[#E4E1DA] bg-[#18181B]">
                     <img
                       src={currentSlide.desktopImage}
                       alt="Desktop banner"
@@ -643,16 +643,16 @@ export function ThemeCustomizer({
                     disabled={uploadingTarget !== null}
                     onClick={() => desktopInputRef.current?.click()}
                   >
-                    <Upload className="h-3.5 w-3.5" />
+                    <Upload className="h-3.5 w-3.5"/>
                     <span>{uploadingTarget === 'desktop' ? 'Uploading...' : 'Upload Desktop'}</span>
                   </Button>
                 </div>
 
                 {/* Mobile Image */}
-                <div className="rounded border border-[#E4E1DA] bg-[#FAF9F6] p-3 space-y-2">
+                <div className="border border-[#E4E1DA] bg-[#FAF9F6] p-3 space-y-2">
                   <p className="text-xs font-semibold text-[#18181B]">Mobile Image</p>
                   <p className="text-[10px] text-[#71717A]">Recommended: 800×1000 px (portrait)</p>
-                  <div className="aspect-[4/5] max-h-36 mx-auto overflow-hidden rounded border border-[#E4E1DA] bg-[#18181B]">
+                  <div className="aspect-[4/5] max-h-36 mx-auto overflow-hidden border border-[#E4E1DA] bg-[#18181B]">
                     <img
                       src={currentSlide.mobileImage || currentSlide.desktopImage}
                       alt="Mobile banner"
@@ -679,7 +679,7 @@ export function ThemeCustomizer({
                     disabled={uploadingTarget !== null}
                     onClick={() => mobileInputRef.current?.click()}
                   >
-                    <Upload className="h-3.5 w-3.5" />
+                    <Upload className="h-3.5 w-3.5"/>
                     <span>{uploadingTarget === 'mobile' ? 'Uploading...' : 'Upload Mobile'}</span>
                   </Button>
                 </div>
@@ -695,7 +695,7 @@ export function ThemeCustomizer({
                         key={mode}
                         type="button"
                         onClick={() => updateSlide({ fit: mode })}
-                        className={`rounded border px-3 py-2 text-xs font-medium capitalize cursor-pointer ${
+                        className={` border px-3 py-2 text-xs font-medium capitalize cursor-pointer ${
                           currentSlide.fit === mode
                             ? 'border-[#14452F] bg-[#14452F] text-white'
                             : 'border-[#D6D2C9] bg-[#FAF9F6] text-[#3F3F46]'
@@ -715,7 +715,7 @@ export function ThemeCustomizer({
                         type="color"
                         value={currentSlide.overlayColor}
                         onChange={(e) => updateSlide({ overlayColor: e.target.value })}
-                        className="h-8 w-10 rounded border border-[#D6D2C9] cursor-pointer"
+                        className="h-8 w-10 border border-[#D6D2C9] cursor-pointer"
                       />
                       <input
                         type="range"
@@ -733,7 +733,7 @@ export function ThemeCustomizer({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium text-[#3F3F46] inline-flex items-center gap-1">
-                      <Crosshair className="h-3.5 w-3.5 text-[#14452F]" /> Click Focal Point
+                      <Crosshair className="h-3.5 w-3.5 text-[#14452F]"/> Click Focal Point
                     </span>
                     <span className="font-mono text-[11px] text-[#71717A]">
                       {currentSlide.focalX}% {currentSlide.focalY}%
@@ -746,11 +746,11 @@ export function ThemeCustomizer({
                       const fy = Math.max(0, Math.min(100, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
                       updateSlide({ focalX: fx, focalY: fy });
                     }}
-                    className="relative aspect-[16/10] w-full overflow-hidden rounded border border-[#D6D2C9] bg-[#18181B] cursor-crosshair"
+                    className="relative aspect-[16/10] w-full overflow-hidden border border-[#D6D2C9] bg-[#18181B] cursor-crosshair"
                   >
-                    <img src={currentSlide.desktopImage} alt="Focal target" className="h-full w-full object-contain" />
+                    <img src={currentSlide.desktopImage} alt="Focal target"className="h-full w-full object-contain"/>
                     <span
-                      className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#14452F] shadow"
+                      className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 border-2 border-white bg-[#14452F] shadow"
                       style={{ left: `${currentSlide.focalX}%`, top: `${currentSlide.focalY}%` }}
                     />
                   </div>
@@ -759,7 +759,7 @@ export function ThemeCustomizer({
             </div>
 
             {/* Text Content, Typography & Positioning */}
-            <div className="lg:col-span-6 rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-4">
+            <div className="lg:col-span-6 border border-[#E4E1DA] bg-white p-5 space-y-4">
               <h3 className="text-sm font-semibold text-[#18181B]">Slide {activeSlideIdx + 1} Text & Placement</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Input
@@ -780,7 +780,7 @@ export function ThemeCustomizer({
                   rows={2}
                   value={currentSlide.subheading}
                   onChange={(e) => updateSlide({ subheading: e.target.value })}
-                  className="w-full rounded-md border border-[#D6D2C9] bg-[#FAF9F6] px-3 py-2 text-xs text-[#18181B] focus:border-[#14452F] focus:bg-white focus:outline-none"
+                  className="w-full border border-[#D6D2C9] bg-[#FAF9F6] px-3 py-2 text-xs text-[#18181B] focus:border-[#14452F] focus:bg-white focus:outline-none"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -818,7 +818,7 @@ export function ThemeCustomizer({
                   <select
                     value={currentSlide.textAlign}
                     onChange={(e) => updateSlide({ textAlign: e.target.value as any })}
-                    className="w-full rounded border border-[#D6D2C9] bg-white px-2 py-1.5 text-xs"
+                    className="w-full border border-[#D6D2C9] bg-white px-2 py-1.5 text-xs"
                   >
                     <option value="left">Left</option>
                     <option value="center">Center</option>
@@ -830,7 +830,7 @@ export function ThemeCustomizer({
                   <select
                     value={currentSlide.verticalAlign}
                     onChange={(e) => updateSlide({ verticalAlign: e.target.value as any })}
-                    className="w-full rounded border border-[#D6D2C9] bg-white px-2 py-1.5 text-xs"
+                    className="w-full border border-[#D6D2C9] bg-white px-2 py-1.5 text-xs"
                   >
                     <option value="top">Top</option>
                     <option value="middle">Middle</option>
@@ -842,7 +842,7 @@ export function ThemeCustomizer({
                   <select
                     value={currentSlide.fontSize}
                     onChange={(e) => updateSlide({ fontSize: e.target.value as any })}
-                    className="w-full rounded border border-[#D6D2C9] bg-white px-2 py-1.5 text-xs"
+                    className="w-full border border-[#D6D2C9] bg-white px-2 py-1.5 text-xs"
                   >
                     <option value="sm">Small</option>
                     <option value="md">Medium</option>
@@ -856,7 +856,7 @@ export function ThemeCustomizer({
                     type="color"
                     value={currentSlide.textColor}
                     onChange={(e) => updateSlide({ textColor: e.target.value })}
-                    className="h-8 w-full rounded border border-[#D6D2C9] cursor-pointer"
+                    className="h-8 w-full border border-[#D6D2C9] cursor-pointer"
                   />
                 </div>
               </div>
@@ -864,7 +864,7 @@ export function ThemeCustomizer({
           </div>
 
           {/* Global Hero Height Sliders & Slider Controls */}
-          <div className="rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-4">
+          <div className="border border-[#E4E1DA] bg-white p-5 space-y-4">
             <h3 className="text-sm font-semibold text-[#18181B]">Banner Height & Slider Playback Settings</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               <div className="space-y-1">
@@ -960,7 +960,7 @@ export function ThemeCustomizer({
       {/* PANEL 2: ANNOUNCEMENT BAR & THEME BACKGROUND */}
       {activePanel === 'announcement' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-4">
+          <div className="border border-[#E4E1DA] bg-white p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-semibold text-[#18181B]">Announcement Bar</h2>
@@ -985,7 +985,7 @@ export function ThemeCustomizer({
                     type="color"
                     value={annConfig.bg_color}
                     onChange={(e) => setAnnConfig({ ...annConfig, bg_color: e.target.value })}
-                    className="h-9 w-12 rounded border border-[#D6D2C9] cursor-pointer"
+                    className="h-9 w-12 border border-[#D6D2C9] cursor-pointer"
                   />
                   <span className="font-mono text-xs text-[#52525B]">{annConfig.bg_color}</span>
                 </div>
@@ -997,7 +997,7 @@ export function ThemeCustomizer({
                     type="color"
                     value={annConfig.text_color}
                     onChange={(e) => setAnnConfig({ ...annConfig, text_color: e.target.value })}
-                    className="h-9 w-12 rounded border border-[#D6D2C9] cursor-pointer"
+                    className="h-9 w-12 border border-[#D6D2C9] cursor-pointer"
                   />
                   <span className="font-mono text-xs text-[#52525B]">{annConfig.text_color}</span>
                 </div>
@@ -1013,7 +1013,7 @@ export function ThemeCustomizer({
                   variant="outline"
                   onClick={() => setAnnMessages([...annMessages, 'New seasonal offer available across Pakistan'])}
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus className="h-3.5 w-3.5"/>
                   <span>Add Message</span>
                 </Button>
               </div>
@@ -1028,7 +1028,7 @@ export function ThemeCustomizer({
                         next[idx] = e.target.value;
                         setAnnMessages(next);
                       }}
-                      className="flex-1 rounded border border-[#D6D2C9] bg-[#FAF9F6] px-3 py-1.5 text-xs focus:border-[#14452F] focus:bg-white focus:outline-none"
+                      className="flex-1 border border-[#D6D2C9] bg-[#FAF9F6] px-3 py-1.5 text-xs focus:border-[#14452F] focus:bg-white focus:outline-none"
                     />
                     <button
                       type="button"
@@ -1036,7 +1036,7 @@ export function ThemeCustomizer({
                       onClick={() => setAnnMessages(annMessages.filter((_, i) => i !== idx))}
                       className="p-1.5 text-[#B91C1C] disabled:opacity-30 cursor-pointer"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5"/>
                     </button>
                   </div>
                 ))}
@@ -1045,7 +1045,7 @@ export function ThemeCustomizer({
           </div>
 
           {/* Storefront Background Theme Photo */}
-          <div className="rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-3">
+          <div className="border border-[#E4E1DA] bg-white p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-semibold text-[#18181B]">Storefront Theme Background Photo</h2>
@@ -1069,15 +1069,15 @@ export function ThemeCustomizer({
                 </button>
               )}
             </div>
-            <div className="h-44 w-full overflow-hidden rounded border border-[#E4E1DA] bg-[#FAF9F6] flex items-center justify-center">
+            <div className="h-44 w-full overflow-hidden border border-[#E4E1DA] bg-[#FAF9F6] flex items-center justify-center">
               {settings?.bg_image ? (
-                <img src={settings.bg_image} alt="Storefront background preview" className="h-full w-full object-cover" />
+                <img src={settings.bg_image} alt="Storefront background preview"className="h-full w-full object-cover"/>
               ) : (
                 <span className="text-xs text-[#71717A]">Default Studio Ivory (#FAF9F6)</span>
               )}
             </div>
-            <label className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#14452F] px-3.5 py-2.5 text-xs font-medium text-white hover:bg-[#0F3624] cursor-pointer">
-              <Upload className="h-3.5 w-3.5" />
+            <label className="inline-flex w-full items-center justify-center gap-2 bg-[#14452F] px-3.5 py-2.5 text-xs font-medium text-white hover:bg-[#0F3624] cursor-pointer">
+              <Upload className="h-3.5 w-3.5"/>
               <span>{uploadingTarget === 'bg' ? 'Uploading photo...' : 'Upload Background Photo'}</span>
               <input
                 type="file"
@@ -1113,7 +1113,7 @@ export function ThemeCustomizer({
       {/* PANEL 3: HOMEPAGE SECTIONS (DRAG/REORDER, SHOW/HIDE, EDIT TITLES) */}
       {activePanel === 'sections' && (
         <div className="space-y-6">
-          <div className="rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-3">
+          <div className="border border-[#E4E1DA] bg-white p-5 space-y-3">
             <div>
               <h2 className="text-sm font-semibold text-[#18181B]">Homepage Sections (Featured Collections, New Arrivals, Best Sellers & More)</h2>
               <p className="text-xs text-[#71717A]">Drag rows or use arrows to reorder homepage sections, toggle visibility, or edit section headings.</p>
@@ -1134,12 +1134,12 @@ export function ThemeCustomizer({
                     }
                     setDragSectionIdx(null);
                   }}
-                  className={`rounded-md border border-[#E4E1DA] p-3.5 flex flex-col sm:flex-row sm:items-center gap-3 ${
+                  className={` border border-[#E4E1DA] p-3.5 flex flex-col sm:flex-row sm:items-center gap-3 ${
                     sec.is_visible ? 'bg-[#FAF9F6]' : 'bg-[#F4F4F5] opacity-70'
                   }`}
                 >
                   <div className="flex items-center gap-1.5">
-                    <GripVertical className="h-4 w-4 text-[#71717A] cursor-grab" />
+                    <GripVertical className="h-4 w-4 text-[#71717A] cursor-grab"/>
                     <button
                       type="button"
                       disabled={idx === 0}
@@ -1148,9 +1148,9 @@ export function ThemeCustomizer({
                         [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
                         setContentData({ ...contentData, sections: copy });
                       }}
-                      className="p-1 rounded border border-[#D6D2C9] bg-white disabled:opacity-30 cursor-pointer"
+                      className="p-1 border border-[#D6D2C9] bg-white disabled:opacity-30 cursor-pointer"
                     >
-                      <ArrowUp className="h-3.5 w-3.5" />
+                      <ArrowUp className="h-3.5 w-3.5"/>
                     </button>
                     <button
                       type="button"
@@ -1160,11 +1160,11 @@ export function ThemeCustomizer({
                         [copy[idx + 1], copy[idx]] = [copy[idx], copy[idx + 1]];
                         setContentData({ ...contentData, sections: copy });
                       }}
-                      className="p-1 rounded border border-[#D6D2C9] bg-white disabled:opacity-30 cursor-pointer"
+                      className="p-1 border border-[#D6D2C9] bg-white disabled:opacity-30 cursor-pointer"
                     >
-                      <ArrowDown className="h-3.5 w-3.5" />
+                      <ArrowDown className="h-3.5 w-3.5"/>
                     </button>
-                    <span className="ml-1 rounded bg-white border border-[#E4E1DA] px-2 py-0.5 text-[10px] font-mono text-[#52525B] whitespace-nowrap">
+                    <span className="ml-1 bg-white border border-[#E4E1DA] px-2 py-0.5 text-[10px] font-mono text-[#52525B] whitespace-nowrap">
                       {SECTION_LABELS[sec.type] || sec.type}
                     </span>
                   </div>
@@ -1177,7 +1177,7 @@ export function ThemeCustomizer({
                         copy[idx].title = e.target.value;
                         setContentData({ ...contentData, sections: copy });
                       }}
-                      className="rounded border border-[#D6D2C9] bg-white px-2.5 py-1.5 text-xs font-medium"
+                      className="border border-[#D6D2C9] bg-white px-2.5 py-1.5 text-xs font-medium"
                     />
                     <input
                       type="text"
@@ -1187,7 +1187,7 @@ export function ThemeCustomizer({
                         copy[idx].subtitle = e.target.value;
                         setContentData({ ...contentData, sections: copy });
                       }}
-                      className="rounded border border-[#D6D2C9] bg-white px-2.5 py-1.5 text-xs"
+                      className="border border-[#D6D2C9] bg-white px-2.5 py-1.5 text-xs"
                     />
                   </div>
                   <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer shrink-0">
@@ -1209,7 +1209,7 @@ export function ThemeCustomizer({
           </div>
 
           {/* Journal Article Publisher */}
-          <div className="rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-4">
+          <div className="border border-[#E4E1DA] bg-white p-5 space-y-4">
             <h2 className="text-sm font-semibold">Publish Journal Article</h2>
             <form
               onSubmit={async (e) => {
@@ -1221,17 +1221,17 @@ export function ThemeCustomizer({
               }}
               className="space-y-3"
             >
-              <Input label="Article Title" required value={newPost.title} onChange={(e) => setNewPost({ ...newPost, title: e.target.value })} />
-              <Input label="Excerpt" value={newPost.excerpt} onChange={(e) => setNewPost({ ...newPost, excerpt: e.target.value })} />
+              <Input label="Article Title"required value={newPost.title} onChange={(e) => setNewPost({ ...newPost, title: e.target.value })} />
+              <Input label="Excerpt"value={newPost.excerpt} onChange={(e) => setNewPost({ ...newPost, excerpt: e.target.value })} />
               <textarea
                 required
                 rows={3}
                 value={newPost.content}
                 onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
                 placeholder="Article body..."
-                className="w-full rounded border border-[#D6D2C9] px-3 py-2 text-xs"
+                className="w-full border border-[#D6D2C9] px-3 py-2 text-xs"
               />
-              <Button type="submit" size="sm">
+              <Button type="submit"size="sm">
                 Publish Article
               </Button>
             </form>
@@ -1241,17 +1241,17 @@ export function ThemeCustomizer({
 
       {/* PANEL 4: FOOTER LINKS CUSTOMIZER */}
       {activePanel === 'footer' && (
-        <div className="rounded-lg border border-[#E4E1DA] bg-white p-5 space-y-4">
+        <div className="border border-[#E4E1DA] bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-[#18181B]">Footer Links (Show/Hide, Reorder & Edit)</h2>
               <p className="text-xs text-[#71717A]">Customize the links shown under Shop and Help & Company columns in the store footer.</p>
             </div>
-            <div className="inline-flex rounded border border-[#D6D2C9] bg-[#F2F0EB] p-0.5 text-xs">
+            <div className="inline-flex border border-[#D6D2C9] bg-[#F2F0EB] p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setSelectedFooterHandle('footer_shop')}
-                className={`px-3 py-1.5 rounded-sm cursor-pointer ${
+                className={`px-3 py-1.5 cursor-pointer ${
                   selectedFooterHandle === 'footer_shop' ? 'bg-[#18181B] text-white font-medium' : 'text-[#52525B]'
                 }`}
               >
@@ -1260,7 +1260,7 @@ export function ThemeCustomizer({
               <button
                 type="button"
                 onClick={() => setSelectedFooterHandle('footer_help')}
-                className={`px-3 py-1.5 rounded-sm cursor-pointer ${
+                className={`px-3 py-1.5 cursor-pointer ${
                   selectedFooterHandle === 'footer_help' ? 'bg-[#18181B] text-white font-medium' : 'text-[#52525B]'
                 }`}
               >
@@ -1286,11 +1286,11 @@ export function ThemeCustomizer({
                     }
                     setDragMenuIdx(null);
                   }}
-                  className={`flex flex-wrap sm:flex-nowrap items-center gap-2 rounded border border-[#E4E1DA] p-2.5 ${
+                  className={`flex flex-wrap sm:flex-nowrap items-center gap-2 border border-[#E4E1DA] p-2.5 ${
                     item.is_visible === 0 ? 'bg-[#F4F4F5] opacity-70' : 'bg-[#FAF9F6]'
                   }`}
                 >
-                  <GripVertical className="h-4 w-4 text-[#71717A] cursor-grab shrink-0" />
+                  <GripVertical className="h-4 w-4 text-[#71717A] cursor-grab shrink-0"/>
                   <button
                     type="button"
                     disabled={idx === 0}
@@ -1299,9 +1299,9 @@ export function ThemeCustomizer({
                       [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
                       updateFooterItemsForMenu(activeFooterMenu.id, copy);
                     }}
-                    className="p-1 rounded border border-[#D6D2C9] bg-white disabled:opacity-30 cursor-pointer"
+                    className="p-1 border border-[#D6D2C9] bg-white disabled:opacity-30 cursor-pointer"
                   >
-                    <ArrowUp className="h-3 w-3" />
+                    <ArrowUp className="h-3 w-3"/>
                   </button>
                   <button
                     type="button"
@@ -1311,9 +1311,9 @@ export function ThemeCustomizer({
                       [copy[idx + 1], copy[idx]] = [copy[idx], copy[idx + 1]];
                       updateFooterItemsForMenu(activeFooterMenu.id, copy);
                     }}
-                    className="p-1 rounded border border-[#D6D2C9] bg-white disabled:opacity-30 cursor-pointer"
+                    className="p-1 border border-[#D6D2C9] bg-white disabled:opacity-30 cursor-pointer"
                   >
-                    <ArrowDown className="h-3 w-3" />
+                    <ArrowDown className="h-3 w-3"/>
                   </button>
                   <input
                     type="text"
@@ -1324,7 +1324,7 @@ export function ThemeCustomizer({
                       copy[idx] = { ...copy[idx], label: e.target.value };
                       updateFooterItemsForMenu(activeFooterMenu.id, copy);
                     }}
-                    className="flex-1 min-w-[120px] rounded border border-[#D6D2C9] bg-white px-2.5 py-1.5 text-xs font-medium"
+                    className="flex-1 min-w-[120px] border border-[#D6D2C9] bg-white px-2.5 py-1.5 text-xs font-medium"
                   />
                   <input
                     type="text"
@@ -1335,7 +1335,7 @@ export function ThemeCustomizer({
                       copy[idx] = { ...copy[idx], url: e.target.value };
                       updateFooterItemsForMenu(activeFooterMenu.id, copy);
                     }}
-                    className="flex-1 min-w-[140px] rounded border border-[#D6D2C9] bg-white px-2.5 py-1.5 text-xs font-mono"
+                    className="flex-1 min-w-[140px] border border-[#D6D2C9] bg-white px-2.5 py-1.5 text-xs font-mono"
                   />
                   <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer shrink-0">
                     <input
@@ -1359,7 +1359,7 @@ export function ThemeCustomizer({
                     className="p-1.5 text-[#B91C1C] cursor-pointer"
                     title="Delete link"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5"/>
                   </button>
                 </div>
               ))}
@@ -1384,7 +1384,7 @@ export function ThemeCustomizer({
                   updateFooterItemsForMenu(activeFooterMenu.id, next);
                 }}
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5"/>
                 <span>Add Footer Link</span>
               </Button>
             </div>

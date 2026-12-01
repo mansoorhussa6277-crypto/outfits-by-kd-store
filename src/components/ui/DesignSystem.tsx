@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, Eye, Heart, Plus, Star, X } from 'lucide-react';
+import { ChevronDown, Heart, MessageCircle, Plus, Star, X } from 'lucide-react';
 import type { Product } from '../../types/store';
 import { useStore } from '../../context/StoreContext';
 import { formatMoney } from '../../utils/format';
@@ -17,18 +17,18 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 font-medium transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14452F] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+    'inline-flex items-center justify-center gap-2 font-medium transition-colors duration-200 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C6A66B] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
   const sizes = {
-    sm: 'px-3.5 py-2 text-xs min-h-[36px] rounded-md',
-    md: 'px-5 py-2.5 text-sm min-h-[42px] rounded-md',
-    lg: 'px-7 py-3.5 text-sm min-h-[48px] rounded-md',
+    sm: 'px-3.5 py-2 text-xs min-h-[36px]',
+    md: 'px-5 py-2.5 text-xs sm:text-sm min-h-[42px]',
+    lg: 'px-7 py-3.5 text-xs sm:text-sm min-h-[48px] uppercase tracking-[0.12em]',
   };
   const variants = {
-    primary: 'bg-[#14452F] text-white hover:bg-[#0F3624]',
-    secondary: 'bg-[#18181B] text-white hover:bg-[#27272A]',
-    outline: 'border border-[#D6D2C9] bg-transparent text-[#18181B] hover:border-[#18181B] hover:bg-[#F2F0EB]/60',
-    ghost: 'bg-transparent text-[#18181B] hover:bg-[#F2F0EB]',
-    danger: 'bg-[#B91C1C] text-white hover:bg-[#991B1B]',
+    primary: 'border border-[#C6A66B] bg-[#C6A66B] text-[#0B0B0B] hover:bg-[#121212] hover:text-[#C6A66B]',
+    secondary: 'border border-[#2A2A2A] bg-[#161616] text-[#F5F5F5] hover:border-[#C6A66B] hover:text-[#C6A66B]',
+    outline: 'border border-[#2E2E2E] bg-[#121212] text-[#F5F5F5] hover:border-[#C6A66B] hover:text-[#C6A66B]',
+    ghost: 'bg-transparent text-[#9A9A9A] hover:bg-[#161616] hover:text-[#F5F5F5]',
+    danger: 'border border-[#991B1B] bg-[#991B1B] text-[#F5F5F5] hover:bg-[#7F1D1D]',
   };
   return (
     <button className={`${base} ${sizes[size]} ${variants[variant]} ${className}`} {...rest}>
@@ -48,18 +48,18 @@ export function Input({ label, error, className = '', labelClassName = '', id, .
   return (
     <div className="w-full space-y-1.5">
       {label && (
-        <label htmlFor={inputId} className={`block text-xs font-medium text-[#3F3F46] ${labelClassName}`.trim()}>
+        <label htmlFor={inputId} className={`block text-xs font-medium text-[#9A9A9A] ${labelClassName}`.trim()}>
           {label}
         </label>
       )}
       <input
         id={inputId}
-        className={`w-full rounded-md border border-[#D6D2C9] bg-white px-3.5 py-2.5 text-sm text-[#18181B] placeholder:text-[#A1A1AA] focus:border-[#14452F] focus:outline-none focus:ring-1 focus:ring-[#14452F] min-h-[42px] ${
-          error ? 'border-[#B91C1C]' : ''
+        className={`w-full border border-[#242424] bg-[#121212] px-3.5 py-2.5 text-sm text-[#F5F5F5] placeholder:text-[#6E6E6E] focus:border-[#C6A66B] focus:outline-none min-h-[42px] ${
+          error ? 'border-[#EF4444]' : ''
         } ${className}`}
         {...rest}
       />
-      {error && <p className="text-xs text-[#B91C1C]">{error}</p>}
+      {error && <p className="text-xs text-[#EF4444]">{error}</p>}
     </div>
   );
 }
@@ -72,14 +72,14 @@ export function Badge({
   tone?: 'neutral' | 'accent' | 'warning' | 'danger' | 'success';
 }) {
   const tones = {
-    neutral: 'text-[#52525B] border-[#E4E1DA] bg-[#F2F0EB]',
-    accent: 'text-[#14452F] border-[#14452F]/25 bg-[#14452F]/5',
-    warning: 'text-[#92400E] border-[#F59E0B]/30 bg-[#FEF3C7]',
-    danger: 'text-[#991B1B] border-[#EF4444]/30 bg-[#FEE2E2]',
-    success: 'text-[#166534] border-[#16A34A]/30 bg-[#DCFCE7]',
+    neutral: 'text-[#9A9A9A] border-[#242424] bg-[#141414]',
+    accent: 'text-[#C6A66B] border-[#C6A66B]/40 bg-[#C6A66B]/10',
+    warning: 'text-[#EAB308] border-[#EAB308]/35 bg-[#EAB308]/10',
+    danger: 'text-[#F87171] border-[#EF4444]/35 bg-[#EF4444]/10',
+    success: 'text-[#4ADE80] border-[#22C55E]/35 bg-[#22C55E]/10',
   };
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 text-[11px] font-medium border rounded ${tones[tone]}`}>
+    <span className={`inline-flex items-center px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider border ${tones[tone]}`}>
       {children}
     </span>
   );
@@ -87,17 +87,17 @@ export function Badge({
 
 export function RatingStars({ rating, count }: { rating: number; count?: number }) {
   return (
-    <div className="inline-flex items-center gap-1.5 text-xs text-[#52525B]">
-      <div className="flex items-center gap-0.5 text-[#18181B]" aria-label={`Rated ${rating} out of 5`}>
+    <div className="inline-flex items-center gap-1.5 text-xs text-[#9A9A9A]">
+      <div className="flex items-center gap-0.5 text-[#C6A66B]" aria-label={`Rated ${rating} out of 5`}>
         {[1, 2, 3, 4, 5].map((n) => (
           <Star
             key={n}
-            className={`h-3.5 w-3.5 ${n <= Math.round(rating) ? 'fill-[#18181B] text-[#18181B]' : 'text-[#D6D2C9]'}`}
+            className={`h-3.5 w-3.5 ${n <= Math.round(rating) ? 'fill-[#C6A66B] text-[#C6A66B]' : 'text-[#2E2E2E]'}`}
           />
         ))}
       </div>
-      <span className="tabular-nums font-medium text-[#18181B]">{rating > 0 ? rating.toFixed(1) : 'New'}</span>
-      {count !== undefined && count > 0 && <span className="text-[#71717A] tabular-nums">({count})</span>}
+      <span className="tabular-nums font-medium text-[#F5F5F5]">{rating > 0 ? rating.toFixed(1) : 'New'}</span>
+      {count !== undefined && count > 0 && <span className="text-[#9A9A9A] tabular-nums">({count})</span>}
     </div>
   );
 }
@@ -107,24 +107,37 @@ export function Modal({
   onClose,
   title,
   maxWidth = 'max-w-2xl',
+  surface = 'dark',
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title?: string;
   maxWidth?: string;
+  surface?: 'dark' | 'light';
   children: React.ReactNode;
 }) {
   if (!open) return null;
+  const isLight = surface === 'light';
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]" role="dialog" aria-modal="true">
-      <div className={`relative w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-lg bg-[#FAF9F6] border border-[#E4E1DA] shadow-xl`}>
-        <div className="flex items-center justify-between border-b border-[#E4E1DA] px-6 py-4 sticky top-0 bg-[#FAF9F6] z-10">
-          <h3 className="font-display text-lg font-semibold text-[#18181B]">{title || ''}</h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-[2px]" role="dialog" aria-modal="true">
+      <div
+        className={`relative w-full ${maxWidth} max-h-[90vh] overflow-y-auto border ${
+          isLight ? 'bg-white border-[#E4E1DA] text-[#18181B]' : 'bg-[#121212] border-[#242424] text-[#F5F5F5]'
+        }`}
+      >
+        <div
+          className={`flex items-center justify-between border-b px-6 py-4 sticky top-0 z-10 ${
+            isLight ? 'border-[#E4E1DA] bg-white' : 'border-[#242424] bg-[#121212]'
+          }`}
+        >
+          <h3 className={`font-display text-lg font-semibold ${isLight ? 'text-[#18181B]' : 'text-[#F5F5F5]'}`}>{title || ''}</h3>
           <button
             onClick={onClose}
             aria-label="Close modal"
-            className="p-2 rounded-md text-[#52525B] hover:text-[#18181B] hover:bg-[#F2F0EB] cursor-pointer"
+            className={`p-2 cursor-pointer ${
+              isLight ? 'text-[#71717A] hover:text-[#18181B] hover:bg-[#F2F0EB]' : 'text-[#9A9A9A] hover:text-[#F5F5F5] hover:bg-[#1C1C1C]'
+            }`}
           >
             <X className="h-4 w-4" />
           </button>
@@ -150,19 +163,19 @@ export function Drawer({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex bg-black/45 backdrop-blur-[1px]" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex bg-black/70 backdrop-blur-[1px]" role="dialog" aria-modal="true">
       {side === 'right' && <div className="flex-1" onClick={onClose} />}
       <div
-        className={`relative w-full max-w-md bg-[#FAF9F6] h-full flex flex-col border-[#E4E1DA] shadow-2xl ${
+        className={`relative w-full max-w-md bg-[#0B0B0B] text-[#F5F5F5] h-full flex flex-col border-[#242424] ${
           side === 'right' ? 'border-l' : 'border-r'
         }`}
       >
-        <div className="flex items-center justify-between border-b border-[#E4E1DA] px-6 py-4">
-          <h3 className="font-display text-lg font-semibold text-[#18181B]">{title}</h3>
+        <div className="flex items-center justify-between border-b border-[#242424] px-6 py-4">
+          <h3 className="font-display text-lg font-semibold text-[#F5F5F5]">{title}</h3>
           <button
             onClick={onClose}
             aria-label="Close drawer"
-            className="p-2 rounded-md text-[#52525B] hover:text-[#18181B] hover:bg-[#F2F0EB] cursor-pointer"
+            className="p-2 text-[#9A9A9A] hover:text-[#F5F5F5] hover:bg-[#161616] cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -177,7 +190,7 @@ export function Drawer({
 export function Accordion({ items }: { items: Array<{ title: string; content: React.ReactNode }> }) {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
   return (
-    <div className="divide-y divide-[#E4E1DA] border-y border-[#E4E1DA]">
+    <div className="divide-y divide-[#242424] border-y border-[#242424]">
       {items.map((item, idx) => {
         const isOpen = openIdx === idx;
         return (
@@ -185,12 +198,12 @@ export function Accordion({ items }: { items: Array<{ title: string; content: Re
             <button
               type="button"
               onClick={() => setOpenIdx(isOpen ? null : idx)}
-              className="flex w-full items-center justify-between py-4 text-left text-sm font-medium text-[#18181B] hover:text-[#14452F] cursor-pointer"
+              className="flex w-full items-center justify-between py-4 text-left text-sm font-medium text-[#F5F5F5] hover:text-[#C6A66B] cursor-pointer"
             >
               <span>{item.title}</span>
-              <ChevronDown className={`h-4 w-4 transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`h-4 w-4 transition-transform duration-150 ${isOpen ? 'rotate-180 text-[#C6A66B]' : ''}`} />
             </button>
-            {isOpen && <div className="pb-4 text-sm leading-relaxed text-[#52525B]">{item.content}</div>}
+            {isOpen && <div className="pb-4 text-sm leading-relaxed text-[#9A9A9A]">{item.content}</div>}
           </div>
         );
       })}
@@ -208,14 +221,14 @@ export function Tabs({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="inline-flex items-center gap-1 p-1 bg-[#F2F0EB] rounded-lg border border-[#E4E1DA]">
+    <div className="inline-flex items-center gap-1 p-1 bg-[#121212] border border-[#242424]">
       {tabs.map((tab) => (
         <button
           key={tab.id}
           type="button"
           onClick={() => onChange(tab.id)}
-          className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-            active === tab.id ? 'bg-white text-[#18181B] shadow-sm' : 'text-[#52525B] hover:text-[#18181B]'
+          className={`px-4 py-1.5 text-xs font-medium uppercase tracking-[0.08em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            active === tab.id ? 'bg-[#C6A66B] text-[#0B0B0B]' : 'text-[#9A9A9A] hover:text-[#F5F5F5]'
           }`}
         >
           {tab.label}
@@ -226,7 +239,7 @@ export function Tabs({
 }
 
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <div className={`animate-pulse rounded bg-[#ECE9E2] ${className}`} />;
+  return <div className={`animate-pulse bg-[#181818] ${className}`} />;
 }
 
 /**
@@ -265,11 +278,11 @@ export function ProductImage({
   if (src && src.startsWith('svg:')) {
     const kind = src.replace('svg:', '');
     return (
-      <div className={`relative flex flex-col items-center justify-center bg-[#F2F0EB] text-[#18181B] overflow-hidden ${className}`}>
-        <svg viewBox="0 0 240 180" className="w-3/4 h-3/4 text-[#27272A]" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <div className={`relative flex flex-col items-center justify-center bg-[#141414] text-[#F5F5F5] overflow-hidden ${className}`}>
+        <svg viewBox="0 0 240 180" className="w-3/4 h-3/4 text-[#C6A66B]" fill="none" stroke="currentColor" strokeWidth="1.5">
           {kind === 'wool-waistcoat' ? (
             <>
-              <path d="M80 28 L104 22 L120 46 L136 22 L160 28 L174 62 L162 146 L120 156 L78 146 L66 62 Z" fill="#E6E2D8" />
+              <path d="M80 28 L104 22 L120 46 L136 22 L160 28 L174 62 L162 146 L120 156 L78 146 L66 62 Z" fill="#1C1C1C" />
               <path d="M120 46 L120 156" />
               <circle cx="120" cy="72" r="2" fill="currentColor" />
               <circle cx="120" cy="94" r="2" fill="currentColor" />
@@ -279,15 +292,15 @@ export function ProductImage({
             </>
           ) : kind === 'studio-tote' ? (
             <>
-              <path d="M96 58 C96 28 144 28 144 58" stroke="#78350F" strokeWidth="2.5" />
-              <path d="M72 58 H168 L176 150 H64 Z" fill="#EFECE4" />
-              <path d="M64 82 H176" strokeDasharray="3 3" stroke="#14452F" />
-              <rect x="104" y="98" width="32" height="22" stroke="#14452F" />
+              <path d="M96 58 C96 28 144 28 144 58" stroke="#C6A66B" strokeWidth="2.5" />
+              <path d="M72 58 H168 L176 150 H64 Z" fill="#1C1C1C" />
+              <path d="M64 82 H176" strokeDasharray="3 3" stroke="#C6A66B" />
+              <rect x="104" y="98" width="32" height="22" stroke="#C6A66B" />
             </>
           ) : (
             <>
-              <path d="M92 28 L120 38 L148 28 L184 52 L170 86 L154 78 L154 152 L86 152 L86 78 L70 86 L56 52 Z" fill="#FAF9F6" />
-              <path d="M104 26 Q120 34 136 26 L136 36 Q120 44 104 36 Z" fill="#E4E1DA" />
+              <path d="M92 28 L120 38 L148 28 L184 52 L170 86 L154 78 L154 152 L86 152 L86 78 L70 86 L56 52 Z" fill="#1C1C1C" />
+              <path d="M104 26 Q120 34 136 26 L136 36 Q120 44 104 36 Z" fill="#262626" />
               <path d="M120 38 V96" />
               <circle cx="120" cy="54" r="1.8" fill="currentColor" />
               <circle cx="120" cy="72" r="1.8" fill="currentColor" />
@@ -295,22 +308,22 @@ export function ProductImage({
             </>
           )}
         </svg>
-        <span className="mt-1 text-[10px] uppercase tracking-[0.16em] text-[#71717A] font-mono">Atelier Pattern Edition</span>
+        <span className="mt-1 text-[10px] uppercase tracking-[0.16em] text-[#9A9A9A] font-mono">Atelier Pattern Edition</span>
       </div>
     );
   }
 
   if (!src || failed) {
     return (
-      <div className={`flex flex-col items-center justify-center bg-[#F2F0EB] p-4 text-center ${className}`}>
-        <span className="font-display text-sm text-[#52525B]">{alt}</span>
+      <div className={`flex flex-col items-center justify-center bg-[#141414] p-4 text-center ${className}`}>
+        <span className="font-display text-sm text-[#9A9A9A]">{alt}</span>
       </div>
     );
   }
 
   return (
-    <div className={`relative overflow-hidden ${fit === 'contain' ? 'bg-[#F2F0EB]' : 'bg-[#ECE9E2]'} ${className}`}>
-      {!loaded && <div className="absolute inset-0 animate-pulse bg-[#ECE9E2]" aria-hidden="true" />}
+    <div className={`relative overflow-hidden bg-[#141414] ${className}`}>
+      {!loaded && <div className="absolute inset-0 animate-pulse bg-[#181818]" aria-hidden="true" />}
       <img
         ref={(el) => {
           if (el && el.complete && el.naturalWidth > 0 && !loaded) {
@@ -339,7 +352,7 @@ export function ProductImage({
 }
 
 export function ProductCard({ product }: { product: Product }) {
-  const { navigate, currency, wishlistIds, toggleWishlist, setQuickViewProduct, addToCart, t } = useStore();
+  const { navigate, currency, wishlistIds, toggleWishlist, addToCart, settings } = useStore();
   const [hovered, setHovered] = useState(false);
 
   const primaryVariant = product.variants.find((v) => v.stock_quantity > 0) || product.variants[0];
@@ -356,15 +369,19 @@ export function ProductCard({ product }: { product: Product }) {
   const cardFit = product.image_fit === 'contain' ? 'contain' : 'cover';
   const objectPosition = `${activeImgObj?.focal_x ?? 50}% ${activeImgObj?.focal_y ?? 0}%`;
 
-  const statusTag = !inStock ? 'Sold Out' : discountPct > 0 ? `Save ${discountPct}%` : product.is_new ? 'New Arrival' : null;
+  const statusTag = !inStock ? 'SOLD OUT' : discountPct > 0 ? 'SALE' : product.is_new ? 'NEW' : null;
+  const whatsappNumber = settings?.whatsapp_number || '923709317114';
+  const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
+    `Assalam-o-Alaikum, I want to order ${product.title} - ${formatMoney(price, 'PKR')}.`
+  )}`;
 
   return (
     <article
-      className="group flex flex-col transition-transform duration-200 hover:-translate-y-0.5"
+      className="group flex flex-col transition-transform duration-200 md:hover:-translate-y-0.5"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <div className="relative aspect-[3/4] w-full overflow-hidden rounded-md bg-[#F2F0EB] border border-[#E4E1DA]">
+      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#121212] border border-[#242424] group-hover:border-[#3A3A3A] transition-colors duration-200">
         <button
           type="button"
           onClick={() => navigate(`/products/${product.slug}`)}
@@ -379,71 +396,80 @@ export function ProductCard({ product }: { product: Product }) {
             width={600}
             height={800}
             className="h-full w-full"
-            imgClassName="transition-transform duration-300 group-hover:scale-105"
+            imgClassName="transition-transform duration-500 ease-out group-hover:scale-[1.03]"
           />
         </button>
 
-        {/* Top-left subtle single text status marker */}
+        {/* Top-left thin sharp rectangle badge only if NEW / SALE / SOLD OUT */}
         {statusTag && (
-          <span className="pointer-events-none absolute top-3 left-3 bg-[#FAF9F6]/92 px-2 py-0.5 text-[11px] font-medium tracking-wide text-[#18181B] border border-[#E4E1DA] rounded">
+          <span
+            className={`pointer-events-none absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] border ${
+              statusTag === 'SALE'
+                ? 'border-[#C6A66B] bg-[#0B0B0B]/90 text-[#C6A66B]'
+                : statusTag === 'SOLD OUT'
+                ? 'border-[#3A3A3A] bg-[#0B0B0B]/90 text-[#9A9A9A]'
+                : 'border-[#F5F5F5]/40 bg-[#0B0B0B]/90 text-[#F5F5F5]'
+            }`}
+          >
             {statusTag}
           </span>
         )}
 
-        {/* Top-right wishlist toggle */}
+        {/* Top-right sharp wishlist toggle */}
         <button
           type="button"
           onClick={() => toggleWishlist(product.id)}
           aria-label={isSaved ? 'Remove from wishlist' : 'Save to wishlist'}
-          className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#FAF9F6]/90 border border-[#E4E1DA] text-[#18181B] hover:bg-white transition-colors cursor-pointer"
+          className="absolute top-2.5 right-2.5 flex h-8 w-8 items-center justify-center bg-[#0B0B0B]/85 border border-[#242424] text-[#F5F5F5] hover:border-[#C6A66B] hover:text-[#C6A66B] transition-colors cursor-pointer"
         >
-          <Heart className={`h-4 w-4 ${isSaved ? 'fill-[#B91C1C] text-[#B91C1C]' : ''}`} />
+          <Heart className={`h-3.5 w-3.5 ${isSaved ? 'fill-[#C6A66B] text-[#C6A66B]' : ''}`} />
         </button>
 
-        {/* Hover Quick View & Quick Add bar */}
-        <div className="absolute inset-x-3 bottom-3 flex items-center gap-2 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-150">
-          <button
-            type="button"
-            onClick={() => setQuickViewProduct(product)}
-            className="flex-1 flex items-center justify-center gap-1.5 rounded bg-[#FAF9F6]/95 border border-[#E4E1DA] py-2 text-xs font-medium text-[#18181B] hover:bg-white cursor-pointer"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            <span>{t('quickView')}</span>
-          </button>
-          {primaryVariant && inStock && (
+        {/* Slide-up Quick Add & WhatsApp Order strip on desktop/tablet hover (hidden on mobile) */}
+        <div className="hidden md:grid grid-cols-2 absolute inset-x-0 bottom-0 z-10 translate-y-full group-hover:translate-y-0 transition-transform duration-200 ease-out border-t border-[#242424] bg-[#0B0B0B]/95">
+          {primaryVariant && inStock ? (
             <button
               type="button"
               onClick={() => addToCart(product, primaryVariant, 1, true)}
-              className="flex-1 flex items-center justify-center gap-1.5 rounded bg-[#14452F] py-2 text-xs font-medium text-white hover:bg-[#0F3624] cursor-pointer"
+              className="flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[#F5F5F5] hover:bg-[#C6A66B] hover:text-[#0B0B0B] border-r border-[#242424] transition-colors cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>{t('quickAdd')}</span>
+              <span>Quick Add</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate(`/products/${product.slug}`)}
+              className="flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[#9A9A9A] hover:text-[#F5F5F5] border-r border-[#242424] transition-colors cursor-pointer"
+            >
+              <span>View Piece</span>
             </button>
           )}
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#C6A66B] hover:bg-[#C6A66B] hover:text-[#0B0B0B] transition-colors"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            <span>WhatsApp</span>
+          </a>
         </div>
       </div>
 
-      {/* Clean unboxed metadata */}
-      <div className="mt-3 flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-2 text-[11px] uppercase tracking-[0.08em] text-[#71717A]">
-          <span>{product.vendor} · {product.product_type}</span>
-          {(product.review_count || 0) > 0 && (
-            <span className="inline-flex items-center gap-1 text-[#18181B] font-medium normal-case tracking-normal tabular-nums">
-              ★ {product.avg_rating?.toFixed(1)}
-            </span>
-          )}
-        </div>
+      {/* Clean unboxed metadata: small uppercase product name + bold price below */}
+      <div className="mt-2.5 flex flex-col gap-1">
         <button
           type="button"
           onClick={() => navigate(`/products/${product.slug}`)}
-          className="text-left text-base font-semibold text-[#18181B] hover:text-[#14452F] transition-colors line-clamp-1 cursor-pointer"
+          className="text-left text-xs font-medium uppercase tracking-[0.08em] text-[#F5F5F5] hover:text-[#C6A66B] transition-colors line-clamp-1 cursor-pointer"
         >
           {product.title}
         </button>
         <div className="flex items-baseline gap-2 tabular-nums">
-          <span className="text-[15px] font-semibold text-[#18181B]">{formatMoney(price, currency)}</span>
+          <span className="text-sm font-bold text-[#F5F5F5]">{formatMoney(price, currency)}</span>
           {Boolean(compareAt && compareAt > price) && (
-            <span className="text-xs text-[#71717A] line-through">{formatMoney(compareAt!, currency)}</span>
+            <span className="text-xs text-[#9A9A9A] line-through">{formatMoney(compareAt!, currency)}</span>
           )}
         </div>
       </div>

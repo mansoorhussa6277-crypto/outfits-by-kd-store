@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Mail, MessageCircle } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { apiFetch } from '../../utils/api';
 import { Button } from '../ui/DesignSystem';
@@ -26,51 +27,54 @@ export function StoreFooter() {
     }
   };
 
-  return (
-    <footer className="border-t border-[#E4E1DA] bg-[#F2F0EB] text-[#18181B] no-print">
-      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
-          {/* Brand & Studio Contact */}
-          <div className="md:col-span-4 space-y-4">
-            <h3 className="font-display text-xl font-semibold tracking-wider">{settings?.logo_text || 'OUTFITS BY KD'}</h3>
-            <p className="text-sm leading-relaxed text-[#52525B] max-w-sm">
-              Contemporary Pakistani tailoring, handwoven shawls, and full-grain leather footwear. Delivery all over Pakistan.
-            </p>
-            <div className="space-y-1 text-xs text-[#52525B]">
-              <p>{settings?.address}</p>
-              <p>{settings?.contact_phone} · {settings?.contact_email}</p>
-            </div>
+  const whatsappNumber = settings?.whatsapp_number || '923709317114';
 
-            {/* Language (RTL Urdu) & Currency Switcher */}
-            <div className="flex flex-wrap items-center gap-2 pt-2">
-              <div className="inline-flex rounded border border-[#D6D2C9] bg-[#FAF9F6] p-0.5 text-xs">
+  return (
+    <footer className="border-t border-[#242424] bg-[#0B0B0B] text-[#F5F5F5] no-print">
+      <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] py-14 space-y-12">
+        {/* Top Brand & Dispatch Row */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8 border-b border-[#242424] pb-10">
+          <div className="space-y-3 max-w-md">
+            <div className="flex items-center gap-3">
+              <span className="keep-round flex h-9 w-9 shrink-0 items-center justify-center border border-[#C6A66B] bg-[#121212] font-display text-xs font-semibold tracking-wider text-[#C6A66B]">
+                KD
+              </span>
+              <h3 className="font-display text-xl font-semibold tracking-[0.1em] text-[#F5F5F5]">
+                {settings?.logo_text || 'OUTFITS BY KD'}
+              </h3>
+            </div>
+            <p className="text-xs leading-relaxed text-[#9A9A9A]">
+              Quality fabric, careful stitching, and a comfortable fit for every day. Delivery all over Pakistan.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="inline-flex border border-[#242424] bg-[#121212] p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setLang('en')}
-                  className={`px-2.5 py-1 rounded-sm cursor-pointer ${lang === 'en' ? 'bg-[#18181B] text-white' : 'text-[#52525B]'}`}
+                  className={`px-2.5 py-1 cursor-pointer transition-colors ${lang === 'en' ? 'bg-[#C6A66B] text-[#0B0B0B] font-medium' : 'text-[#9A9A9A]'}`}
                 >
                   EN
                 </button>
                 <button
                   type="button"
                   onClick={() => setLang('ur')}
-                  className={`px-2.5 py-1 rounded-sm cursor-pointer ${lang === 'ur' ? 'bg-[#18181B] text-white' : 'text-[#52525B]'}`}
+                  className={`px-2.5 py-1 cursor-pointer transition-colors ${lang === 'ur' ? 'bg-[#C6A66B] text-[#0B0B0B] font-medium' : 'text-[#9A9A9A]'}`}
                 >
                   اردو
                 </button>
               </div>
-              <div className="inline-flex rounded border border-[#D6D2C9] bg-[#FAF9F6] p-0.5 text-xs">
+              <div className="inline-flex border border-[#242424] bg-[#121212] p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setCurrency('PKR')}
-                  className={`px-2.5 py-1 rounded-sm cursor-pointer ${currency === 'PKR' ? 'bg-[#18181B] text-white' : 'text-[#52525B]'}`}
+                  className={`px-2.5 py-1 cursor-pointer transition-colors ${currency === 'PKR' ? 'bg-[#C6A66B] text-[#0B0B0B] font-medium' : 'text-[#9A9A9A]'}`}
                 >
                   PKR
                 </button>
                 <button
                   type="button"
                   onClick={() => setCurrency('USD')}
-                  className={`px-2.5 py-1 rounded-sm cursor-pointer ${currency === 'USD' ? 'bg-[#18181B] text-white' : 'text-[#52525B]'}`}
+                  className={`px-2.5 py-1 cursor-pointer transition-colors ${currency === 'USD' ? 'bg-[#C6A66B] text-[#0B0B0B] font-medium' : 'text-[#9A9A9A]'}`}
                 >
                   USD
                 </button>
@@ -78,16 +82,36 @@ export function StoreFooter() {
             </div>
           </div>
 
-          {/* Shop Links */}
-          <div className="md:col-span-2 space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#71717A]">Shop</h4>
+          <form onSubmit={handleSubscribe} className="w-full max-w-md space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C6A66B]">Atelier Dispatch</p>
+            <div className="flex gap-0">
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter your email for private releases"
+                className="flex-1 border border-[#242424] bg-[#121212] px-3.5 py-2.5 text-sm text-[#F5F5F5] placeholder:text-[#6E6E6E] focus:border-[#C6A66B] focus:outline-none"
+              />
+              <Button type="submit" size="md" disabled={submitting}>
+                {submitting ? 'Joining...' : 'Subscribe'}
+              </Button>
+            </div>
+          </form>
+        </div>
+
+        {/* Clean 4-Column Navigation Grid: Shop | Help | Policies | Contact */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-8">
+          {/* Column 1: Shop */}
+          <div className="space-y-3">
+            <h4 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C6A66B]">Shop</h4>
             <ul className="space-y-2 text-sm">
               {menus.footerShop.map((item) => (
                 <li key={item.id}>
                   <button
                     type="button"
                     onClick={() => navigate(item.url)}
-                    className="text-[#3F3F46] hover:text-[#18181B] hover:underline underline-offset-4 cursor-pointer"
+                    className="text-[#9A9A9A] hover:text-[#F5F5F5] hover:underline decoration-[#C6A66B] underline-offset-4 cursor-pointer transition-colors"
                   >
                     {item.label}
                   </button>
@@ -96,16 +120,16 @@ export function StoreFooter() {
             </ul>
           </div>
 
-          {/* Customer Care Links */}
-          <div className="md:col-span-3 space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#71717A]">Help & Company</h4>
+          {/* Column 2: Help */}
+          <div className="space-y-3">
+            <h4 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C6A66B]">Help</h4>
             <ul className="space-y-2 text-sm">
               {menus.footerHelp.map((item) => (
                 <li key={item.id}>
                   <button
                     type="button"
                     onClick={() => navigate(item.url)}
-                    className="text-[#3F3F46] hover:text-[#18181B] hover:underline underline-offset-4 cursor-pointer"
+                    className="text-[#9A9A9A] hover:text-[#F5F5F5] hover:underline decoration-[#C6A66B] underline-offset-4 cursor-pointer transition-colors"
                   >
                     {item.label}
                   </button>
@@ -114,8 +138,42 @@ export function StoreFooter() {
               <li>
                 <button
                   type="button"
+                  onClick={() => navigate('/admin')}
+                  className="text-[#C6A66B] font-medium hover:underline underline-offset-4 cursor-pointer"
+                >
+                  {t('adminPortal')}
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* Column 3: Policies */}
+          <div className="space-y-3">
+            <h4 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C6A66B]">Policies</h4>
+            <ul className="space-y-2 text-sm">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => navigate('/pages/return-policy')}
+                  className="text-[#9A9A9A] hover:text-[#F5F5F5] hover:underline decoration-[#C6A66B] underline-offset-4 cursor-pointer transition-colors"
+                >
+                  7-Day Return & Exchange
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => navigate('/pages/shipping-policy')}
+                  className="text-[#9A9A9A] hover:text-[#F5F5F5] hover:underline decoration-[#C6A66B] underline-offset-4 cursor-pointer transition-colors"
+                >
+                  Shipping Policy
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
                   onClick={() => navigate('/pages/privacy-policy')}
-                  className="text-[#3F3F46] hover:text-[#18181B] hover:underline underline-offset-4 cursor-pointer"
+                  className="text-[#9A9A9A] hover:text-[#F5F5F5] hover:underline decoration-[#C6A66B] underline-offset-4 cursor-pointer transition-colors"
                 >
                   Privacy Policy
                 </button>
@@ -124,46 +182,68 @@ export function StoreFooter() {
                 <button
                   type="button"
                   onClick={() => navigate('/pages/terms')}
-                  className="text-[#3F3F46] hover:text-[#18181B] hover:underline underline-offset-4 cursor-pointer"
+                  className="text-[#9A9A9A] hover:text-[#F5F5F5] hover:underline decoration-[#C6A66B] underline-offset-4 cursor-pointer transition-colors"
                 >
                   Terms of Service
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => navigate('/admin')}
-                  className="text-[#14452F] font-medium hover:underline underline-offset-4 cursor-pointer"
-                >
-                  {t('adminPortal')}
                 </button>
               </li>
             </ul>
           </div>
 
-          {/* Newsletter */}
-          <div className="md:col-span-3 space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#71717A]">Atelier Dispatch</h4>
-            <p className="text-xs text-[#52525B] leading-relaxed">
-              Receive private access to new fabric batches and seasonal releases.
-            </p>
-            <form onSubmit={handleSubscribe} className="flex flex-col gap-2">
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.pk"
-                className="w-full rounded-md border border-[#D6D2C9] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#14452F] focus:outline-none"
-              />
-              <Button type="submit" size="sm" disabled={submitting}>
-                {submitting ? 'Joining...' : 'Subscribe'}
-              </Button>
-            </form>
+          {/* Column 4: Contact & Social Icons */}
+          <div className="space-y-3">
+            <h4 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C6A66B]">Contact</h4>
+            <div className="space-y-2 text-xs text-[#9A9A9A] leading-relaxed">
+              <p>{settings?.address || 'Malikpur, Main Chakri Road Rawalpindi, Pakistan'}</p>
+              <p>{settings?.contact_phone || '+923709317114'}</p>
+              <p className="break-all">{settings?.contact_email || 'mansoorbalti112@gmail.com'}</p>
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <a
+                href={`https://wa.me/${whatsappNumber}`}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="WhatsApp"
+                className="flex h-8 w-8 items-center justify-center border border-[#242424] bg-[#121212] text-[#9A9A9A] hover:border-[#C6A66B] hover:text-[#C6A66B] transition-colors"
+              >
+                <MessageCircle className="h-4 w-4" strokeWidth={1.5} />
+              </a>
+              <a
+                href={settings?.social_links?.instagram || 'https://instagram.com'}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Instagram"
+                className="flex h-8 w-8 items-center justify-center border border-[#242424] bg-[#121212] text-[#9A9A9A] hover:border-[#C6A66B] hover:text-[#C6A66B] transition-colors"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <rect x="3" y="3" width="18" height="18" />
+                  <circle cx="12" cy="12" r="4" />
+                  <circle cx="17.5" cy="6.5" r="0.8" fill="currentColor" />
+                </svg>
+              </a>
+              <a
+                href={settings?.social_links?.facebook || 'https://facebook.com'}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Facebook"
+                className="flex h-8 w-8 items-center justify-center border border-[#242424] bg-[#121212] text-[#9A9A9A] hover:border-[#C6A66B] hover:text-[#C6A66B] transition-colors"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <path d="M15 3h-3a4 4 0 0 0-4 4v3H5v4h3v7h4v-7h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+                </svg>
+              </a>
+              <a
+                href={`mailto:${settings?.contact_email || 'mansoorbalti112@gmail.com'}`}
+                aria-label="Email"
+                className="flex h-8 w-8 items-center justify-center border border-[#242424] bg-[#121212] text-[#9A9A9A] hover:border-[#C6A66B] hover:text-[#C6A66B] transition-colors"
+              >
+                <Mail className="h-4 w-4" strokeWidth={1.5} />
+              </a>
+            </div>
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-[#E4E1DA] pt-6 text-xs text-[#71717A]">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-[#242424] pt-6 text-xs text-[#9A9A9A]">
           <p>© {new Date().getFullYear()} {settings?.store_name || 'Outfits By KD'}. All rights reserved.</p>
           <div className="flex flex-wrap items-center gap-4">
             <span>JazzCash</span>
@@ -172,7 +252,7 @@ export function StoreFooter() {
             <span>·</span>
             <span>Bank Transfer</span>
             <span>·</span>
-            <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="hover:text-[#18181B]">
+            <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="hover:text-[#F5F5F5]">
               Sitemap
             </a>
           </div>

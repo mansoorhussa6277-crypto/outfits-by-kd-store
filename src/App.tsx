@@ -75,11 +75,11 @@ function StoreRouter() {
   const themeBgImage = settings?.bg_image?.trim() || '';
 
   return (
-    <div className={`relative min-h-[100svh] flex flex-col overflow-x-clip text-[#18181B] ${themeBgImage ? '' : 'bg-[#FAF9F6]'}`}>
+    <div className={`relative min-h-[100svh] flex flex-col overflow-x-clip text-[#F5F5F5] ${themeBgImage ? '' : 'bg-[#0B0B0B]'}`}>
       {themeBgImage && (
         <div className="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
           <img src={themeBgImage} alt="" className="h-full w-full object-cover object-center" />
-          <div className="absolute inset-0 bg-[#FAF9F6]/78" />
+          <div className="absolute inset-0 bg-[#0B0B0B]/85" />
         </div>
       )}
       <StoreHeader />
