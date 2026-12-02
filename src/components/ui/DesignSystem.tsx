@@ -28,7 +28,7 @@ export function Button({
     secondary: 'border border-[#262626] bg-[#1a1a1a] text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c]',
     outline: 'border border-[#262626] bg-[#131313] text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c]',
     ghost: 'bg-transparent text-[#8a8a8a] hover:bg-[#1a1a1a] hover:text-[#f2efe9]',
-    danger: 'border border-[#e5534b] bg-[#e5534b] text-[#0a0a0a] hover:bg-[#131313] hover:text-[#e5534b]',
+    danger: 'border border-[#991B1B] bg-[#991B1B] text-[#f2efe9] hover:bg-[#7F1D1D]',
   };
   return (
     <button className={`${base} ${sizes[size]} ${variants[variant]} ${className}`} {...rest}>
@@ -72,11 +72,11 @@ export function Badge({
   tone?: 'neutral' | 'accent' | 'warning' | 'danger' | 'success';
 }) {
   const tones = {
-    neutral: 'text-[#8a8a8a] border-[#262626] bg-[#131313]',
-    accent: 'text-[#c9a45c] border-[#c9a45c]/40 bg-[#c9a45c]/10',
-    warning: 'text-[#EAB308] border-[#EAB308]/35 bg-[#EAB308]/10',
-    danger: 'text-[#e5534b] border-[#e5534b]/35 bg-[#e5534b]/10',
-    success: 'text-[#3fb97a] border-[#3fb97a]/35 bg-[#3fb97a]/10',
+    neutral: 'text-[#8a8a8a] border-[#262626] bg-[#1a1a1a]',
+    accent: 'text-[#c9a45c] border-[#c9a45c]/30 bg-[#c9a45c]/12',
+    warning: 'text-[#e0a43a] border-[#e0a43a]/30 bg-[#e0a43a]/12',
+    danger: 'text-[#e5534b] border-[#e5534b]/30 bg-[#e5534b]/12',
+    success: 'text-[#3fb97a] border-[#3fb97a]/30 bg-[#3fb97a]/12',
   };
   return (
     <span className={`inline-flex items-center px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider border ${tones[tone]}`}>
@@ -239,7 +239,7 @@ export function Tabs({
 }
 
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <div className={`animate-pulse bg-[#1a1a1a] ${className}`} />;
+  return <div className={`bg-[#141414] ${className}`} />;
 }
 
 /**
@@ -267,13 +267,8 @@ export function ProductImage({
   width?: number;
   height?: number;
 }) {
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-
-  React.useEffect(() => {
-    setFailed(false);
-    setLoaded(false);
-  }, [src]);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = Boolean(src && failedSrc === src);
 
   if (src && src.startsWith('svg:')) {
     const kind = src.replace('svg:', '');
@@ -323,13 +318,7 @@ export function ProductImage({
 
   return (
     <div className={`relative overflow-hidden bg-[#131313] ${className}`}>
-      {!loaded && <div className="absolute inset-0 animate-pulse bg-[#1a1a1a]" aria-hidden="true" />}
       <img
-        ref={(el) => {
-          if (el && el.complete && el.naturalWidth > 0 && !loaded) {
-            setLoaded(true);
-          }
-        }}
         src={src}
         alt={alt}
         width={width}
@@ -337,15 +326,9 @@ export function ProductImage({
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
         referrerPolicy="no-referrer"
-        onLoad={() => setLoaded(true)}
-        onError={() => {
-          setFailed(true);
-          setLoaded(true);
-        }}
+        onError={() => setFailedSrc(src)}
         style={fit === 'cover' ? { objectPosition } : undefined}
-        className={`h-full w-full ${fit === 'contain' ? 'object-contain p-1.5' : 'object-cover'} ${imgClassName} transition-opacity duration-300 ${
-          loaded ? 'opacity-100' : 'opacity-0'
-        }`}
+        className={`h-full w-full ${fit === 'contain' ? 'object-contain p-1.5' : 'object-cover'} ${imgClassName}`}
       />
     </div>
   );

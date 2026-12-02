@@ -103,26 +103,28 @@ export function StoreHeader() {
         }`}
         onMouseLeave={() => setMegaOpenId(null)}
       >
-        <div className="mx-auto grid h-16 max-w-[1440px] grid-cols-[44px_1fr_auto] items-center gap-[10px] px-[14px] md:flex md:h-14 md:items-center md:justify-between md:gap-4 lg:gap-7 md:px-[24px]">
-          {/* Mobile menu trigger + Brand Wordmark with Round KD Logo */}
-          <div className="contents md:flex md:items-center md:gap-2.5 md:min-w-0 md:shrink-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-              className="flex h-11 w-[44px] items-center justify-center text-[#f2efe9] hover:text-[#c9a45c] shrink-0 cursor-pointer md:hidden"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
+        <div className="mx-auto grid grid-cols-[44px_1fr_auto] items-center gap-[10px] px-[14px] h-[64px] md:flex md:h-14 md:max-w-[1440px] md:items-center md:justify-between md:gap-4 lg:gap-7 md:px-[24px]">
+          {/* Mobile menu trigger (44px column on mobile) */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation menu"
+            className="md:hidden flex h-[44px] w-[44px] items-center justify-center text-[#f2efe9] hover:text-[#c9a45c] cursor-pointer"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+
+          {/* Brand Wordmark with Round KD Logo */}
+          <div className="brand flex items-center gap-[8px] min-w-0 md:flex-initial md:shrink-0">
             <button
               type="button"
               onClick={() => handleLink('/')}
-              className="flex items-center gap-2 md:gap-2.5 min-w-0 text-left cursor-pointer group"
+              className="inline-flex items-center gap-[8px] md:gap-2.5 min-w-0 text-left cursor-pointer group"
             >
               <span className="keep-round flex h-8 w-8 shrink-0 items-center justify-center border border-[#c9a45c] bg-[#131313] font-display text-xs font-semibold tracking-wider text-[#c9a45c] group-hover:bg-[#c9a45c] group-hover:text-[#0a0a0a] transition-colors">
                 KD
               </span>
-              <span className="font-display text-[13px] tracking-[0.12em] max-[380px]:text-[11px] max-[380px]:tracking-[0.08em] sm:text-base lg:text-lg md:tracking-[0.1em] font-semibold text-[#f2efe9] whitespace-nowrap overflow-hidden text-ellipsis">
+              <span className="brand-name font-display text-[13px] tracking-[0.12em] whitespace-nowrap overflow-hidden text-ellipsis md:text-base lg:text-lg font-semibold md:tracking-[0.1em] text-[#f2efe9]">
                 {settings?.logo_text || 'OUTFITS BY KD'}
               </span>
             </button>
@@ -157,12 +159,12 @@ export function StoreHeader() {
           </nav>
 
           {/* Search, Wishlist, Round Profile Picture & Bag */}
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="header-actions flex items-center gap-[8px] sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search store"
-              className="flex h-10 w-10 md:h-9 md:w-9 items-center justify-center text-[#f2efe9] hover:text-[#c9a45c] shrink-0 cursor-pointer transition-colors"
+              className="search-btn flex h-[40px] w-[40px] items-center justify-center text-[#f2efe9] hover:text-[#c9a45c] shrink-0 cursor-pointer transition-colors"
             >
               <Search className="h-[17px] w-[17px]" />
             </button>
@@ -197,12 +199,11 @@ export function StoreHeader() {
             <button
               type="button"
               onClick={() => setCartDrawerOpen(true)}
-              className="inline-flex h-10 md:h-auto items-center justify-center gap-1.5 sm:gap-2 border border-[#c9a45c] bg-[#c9a45c] px-3 md:py-1.5 text-xs font-medium uppercase tracking-[0.08em] text-[#0a0a0a] hover:bg-transparent hover:text-[#f2efe9] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="bag-btn inline-flex items-center justify-center gap-1.5 sm:gap-2 border border-[#c9a45c] bg-[#c9a45c] px-[12px] h-[40px] md:h-auto md:py-1.5 text-[12px] font-medium uppercase tracking-[0.08em] text-[#0a0a0a] hover:bg-transparent hover:text-[#f2efe9] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
-              <span className="tabular-nums">
-                <span className="max-[380px]:hidden">Bag </span>({cartCount})
-              </span>
+              <span className="label">Bag</span>
+              <span className="tabular-nums">({cartCount})</span>
             </button>
           </div>
         </div>

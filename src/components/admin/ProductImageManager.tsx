@@ -285,7 +285,7 @@ export function ProductImageManager({
   };
 
   return (
-    <div className="border border-[#262626] bg-[#121212] p-4 space-y-4">
+    <div className="border border-[#262626] bg-[#1a1a1a] p-4 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#f2efe9] block">
@@ -315,6 +315,7 @@ export function ProductImageManager({
             variant="outline"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
+            className="uppercase tracking-[0.08em]"
           >
             <Upload className="h-3.5 w-3.5"/>
             <span>{uploading ? 'Processing WebP...' : 'Upload Photo(s)'}</span>
@@ -323,7 +324,7 @@ export function ProductImageManager({
       </div>
 
       {/* Card Fit Mode Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border border-[#262626] bg-[#1a1a1a] px-3 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border border-[#262626] bg-[#121212] px-3 py-2.5">
         <div>
           <p className="text-xs font-medium text-[#f2efe9]">Storefront Card Fit Mode (3:4)</p>
           <p className="text-[11px] text-[#8a8a8a]">
@@ -332,7 +333,7 @@ export function ProductImageManager({
               : 'Fill mode fills the 3:4 card edge-to-edge centered on your chosen focal point.'}
           </p>
         </div>
-        <div className="inline-flex border border-[#262626] bg-[#121212] p-0.5 text-xs">
+        <div className="inline-flex border border-[#262626] bg-[#0a0a0a] p-0.5 text-xs">
           <button
             type="button"
             onClick={() => onChangeImageFit('cover')}
@@ -444,7 +445,7 @@ export function ProductImageManager({
                 onTouchEnd={() => {
                   cropDragRef.current = null;
                 }}
-                className="relative w-full max-w-[260px] aspect-[3/4] overflow-hidden bg-[#1a1a1a] border border-[#f2efe9]/30 cursor-grab active:cursor-grabbing select-none touch-none flex items-center justify-center"
+                className="relative w-full max-w-[260px] aspect-[3/4] overflow-hidden bg-[#121212] border border-[#262626] cursor-grab active:cursor-grabbing select-none touch-none flex items-center justify-center"
               >
                 <img
                   src={cropSession.src}
@@ -459,7 +460,7 @@ export function ProductImageManager({
                 />
                 {cropSession.aspectMode === 'free' && (
                   <div
-                    className="pointer-events-none absolute border-2 border-dashed border-[#f2efe9] shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]"
+                    className="pointer-events-none absolute border-2 border-dashed border-[#c9a45c]"
                     style={{
                       width: `${cropSession.freeWidthPct}%`,
                       height: `${cropSession.freeHeightPct}%`,
@@ -469,12 +470,12 @@ export function ProductImageManager({
               </div>
             </div>
 
-            <div className="md:col-span-5 space-y-3 text-xs text-[#f2efe9]">
+            <div className="md:col-span-5 space-y-3 text-xs">
               <p className="text-[11px] text-[#8a8a8a]">
                 Drag the photo inside the frame to reposition. Use zoom to frame the garment cleanly.
               </p>
               <div className="space-y-1">
-                <div className="flex justify-between font-medium">
+                <div className="flex justify-between font-medium text-[#f2efe9]">
                   <span className="inline-flex items-center gap-1">
                     <ZoomIn className="h-3.5 w-3.5 text-[#c9a45c]"/> Zoom
                   </span>
@@ -494,9 +495,9 @@ export function ProductImageManager({
               {cropSession.aspectMode === 'free' && (
                 <>
                   <div className="space-y-1">
-                    <div className="flex justify-between font-medium">
+                    <div className="flex justify-between font-medium text-[#f2efe9]">
                       <span>Crop Width</span>
-                      <span className="font-mono">{cropSession.freeWidthPct}%</span>
+                      <span className="font-mono text-[#c9a45c]">{cropSession.freeWidthPct}%</span>
                     </div>
                     <input
                       type="range"
@@ -508,9 +509,9 @@ export function ProductImageManager({
                     />
                   </div>
                   <div className="space-y-1">
-                    <div className="flex justify-between font-medium">
+                    <div className="flex justify-between font-medium text-[#f2efe9]">
                       <span>Crop Height</span>
-                      <span className="font-mono">{cropSession.freeHeightPct}%</span>
+                      <span className="font-mono text-[#c9a45c]">{cropSession.freeHeightPct}%</span>
                     </div>
                     <input
                       type="range"
@@ -525,7 +526,7 @@ export function ProductImageManager({
               )}
 
               <div className="flex flex-wrap gap-2 pt-2">
-                <Button type="button" size="sm" disabled={uploading} onClick={applyCropAndUpload} className="flex-1">
+                <Button type="button" size="sm" disabled={uploading} onClick={applyCropAndUpload} className="flex-1 uppercase tracking-[0.08em]">
                   <Check className="h-3.5 w-3.5"/>
                   <span>{uploading ? 'Optimizing...' : 'Apply & Save WebP'}</span>
                 </Button>
@@ -561,8 +562,8 @@ export function ProductImageManager({
                   setDragIdx(null);
                 }}
                 onClick={() => setSelectedIdx(i)}
-                className={`group relative w-24 border bg-[#1a1a1a] p-1 transition-all cursor-pointer ${
-                  selectedIdx === i ? 'border-[#c9a45c] ring-1 ring-[#c9a45c]/40' : 'border-[#262626] hover:border-[#8a8a8a]'
+                className={`group relative w-24 border bg-[#121212] p-1 transition-all cursor-pointer ${
+                  selectedIdx === i ? 'border-[#c9a45c]' : 'border-[#262626] hover:border-[#8a8a8a]'
                 }`}
               >
                 <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#0a0a0a]">
@@ -573,7 +574,7 @@ export function ProductImageManager({
                     objectPosition={`${im.focal_x ?? 50}% ${im.focal_y ?? 0}%`}
                     className="h-full w-full"
                   />
-                  <span className="absolute top-1 left-1 bg-[#0a0a0a]/75 p-0.5 text-[#f2efe9]" title="Drag to reorder">
+                  <span className="absolute top-1 left-1 bg-[#0a0a0a]/80 p-0.5 text-[#f2efe9]" title="Drag to reorder">
                     <GripVertical className="h-3 w-3"/>
                   </span>
                   {i === 0 && (
@@ -589,7 +590,7 @@ export function ProductImageManager({
                       const next = images.filter((_, idx) => idx !== i);
                       onChangeImages(next);
                     }}
-                    className="absolute top-1 right-1 bg-[#0a0a0a]/80 p-0.5 text-[#f2efe9] hover:bg-[#e5534b] hover:text-[#0a0a0a] cursor-pointer"
+                    className="absolute top-1 right-1 bg-[#0a0a0a]/85 p-0.5 text-[#f2efe9] hover:bg-[#e5534b] cursor-pointer"
                   >
                     <Trash2 className="h-3 w-3"/>
                   </button>
@@ -604,7 +605,7 @@ export function ProductImageManager({
                         e.stopPropagation();
                         moveImage(i, i - 1);
                       }}
-                      className="border border-[#262626] bg-[#121212] p-0.5 text-[#8a8a8a] hover:text-[#f2efe9] disabled:opacity-30 cursor-pointer"
+                      className="border border-[#262626] bg-[#1a1a1a] p-0.5 text-[#8a8a8a] hover:text-[#f2efe9] disabled:opacity-30 cursor-pointer"
                       title="Move left"
                     >
                       <ArrowLeft className="h-2.5 w-2.5"/>
@@ -616,7 +617,7 @@ export function ProductImageManager({
                         e.stopPropagation();
                         moveImage(i, i + 1);
                       }}
-                      className="border border-[#262626] bg-[#121212] p-0.5 text-[#8a8a8a] hover:text-[#f2efe9] disabled:opacity-30 cursor-pointer"
+                      className="border border-[#262626] bg-[#1a1a1a] p-0.5 text-[#8a8a8a] hover:text-[#f2efe9] disabled:opacity-30 cursor-pointer"
                       title="Move right"
                     >
                       <ArrowRight className="h-2.5 w-2.5"/>
@@ -630,7 +631,7 @@ export function ProductImageManager({
                           e.stopPropagation();
                           handleSetMain(i);
                         }}
-                        className="border border-[#262626] bg-[#121212] px-1 py-0.5 text-[9px] font-medium text-[#c9a45c] hover:bg-[#c9a45c] hover:text-[#0a0a0a] cursor-pointer"
+                        className="border border-[#262626] bg-[#1a1a1a] px-1 py-0.5 text-[9px] font-medium text-[#c9a45c] hover:bg-[#c9a45c] hover:text-[#0a0a0a] cursor-pointer"
                         title="Set as Main Image"
                       >
                         <Star className="h-2.5 w-2.5 inline"/>
@@ -642,7 +643,7 @@ export function ProductImageManager({
                         e.stopPropagation();
                         openCropForSrc(im.url, i);
                       }}
-                      className="border border-[#262626] bg-[#121212] px-1 py-0.5 text-[9px] font-medium text-[#8a8a8a] hover:border-[#c9a45c] hover:text-[#f2efe9] cursor-pointer"
+                      className="border border-[#262626] bg-[#1a1a1a] px-1 py-0.5 text-[9px] font-medium text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] cursor-pointer"
                       title="Crop this photo"
                     >
                       <Crop className="h-2.5 w-2.5 inline"/>
@@ -655,7 +656,7 @@ export function ProductImageManager({
 
           {/* Focal Point Selector + Live Card & Detail Page Previews */}
           {activeImg && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 border border-[#262626] bg-[#1a1a1a] p-3.5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 border border-[#262626] bg-[#121212] p-3.5">
               {/* Focal Point Click Picker */}
               <div className="lg:col-span-4 space-y-2">
                 <div className="flex items-center justify-between">
@@ -676,7 +677,7 @@ export function ProductImageManager({
                     className="h-full w-full object-contain"
                   />
                   <span
-                    className="pointer-events-none absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2 border-2 border-[#f2efe9] bg-[#c9a45c]/85 ring-2 ring-[#c9a45c]/45"
+                    className="pointer-events-none absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2 border-2 border-[#f2efe9] bg-[#c9a45c]/90"
                     style={{ left: `${focalX}%`, top: `${focalY}%` }}
                   />
                 </div>
@@ -695,7 +696,7 @@ export function ProductImageManager({
                         next[targetIdx] = { ...next[targetIdx], focal_x: preset.x, focal_y: preset.y };
                         onChangeImages(next);
                       }}
-                      className="border border-[#262626] bg-[#121212] px-2 py-0.5 text-[10px] text-[#8a8a8a] hover:border-[#c9a45c] hover:text-[#f2efe9] cursor-pointer"
+                      className="border border-[#262626] bg-[#1a1a1a] px-2 py-0.5 text-[10px] text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] cursor-pointer"
                     >
                       {preset.label}
                     </button>
@@ -706,7 +707,7 @@ export function ProductImageManager({
               {/* Live Card Preview (3:4) */}
               <div className="lg:col-span-4 space-y-2">
                 <p className="text-[11px] font-semibold text-[#f2efe9]">Live Card Preview (3:4 Grid)</p>
-                <div className="max-w-[175px] border border-[#262626] bg-[#121212] p-2 space-y-1.5">
+                <div className="max-w-[175px] border border-[#262626] bg-[#1a1a1a] p-2 space-y-1.5">
                   <div className="aspect-[3/4] w-full overflow-hidden border border-[#262626] bg-[#0a0a0a]">
                     <ProductImage
                       src={activeImg.url}
@@ -726,7 +727,7 @@ export function ProductImageManager({
               {/* Live Detail Page Preview (Uncropped Contain) */}
               <div className="lg:col-span-4 space-y-2">
                 <p className="text-[11px] font-semibold text-[#f2efe9]">Live Detail Page Preview (Full)</p>
-                <div className="max-w-[175px] border border-[#262626] bg-[#121212] p-2 space-y-1.5">
+                <div className="max-w-[175px] border border-[#262626] bg-[#1a1a1a] p-2 space-y-1.5">
                   <div className="aspect-[3/4] w-full overflow-hidden border border-[#262626] bg-[#0a0a0a]">
                     <ProductImage
                       src={activeImg.url}
@@ -744,7 +745,7 @@ export function ProductImageManager({
       ) : (
         <div
           onClick={() => fileInputRef.current?.click()}
-          className="flex flex-col items-center justify-center border border-dashed border-[#262626] bg-[#1a1a1a] py-8 text-center cursor-pointer hover:border-[#c9a45c]"
+          className="flex flex-col items-center justify-center border border-dashed border-[#262626] bg-[#121212] py-8 text-center cursor-pointer hover:border-[#c9a45c] transition-colors"
         >
           <ImageIcon className="h-7 w-7 text-[#8a8a8a] mb-2"/>
           <p className="text-xs font-medium text-[#f2efe9]">Click to upload & crop your product photos</p>

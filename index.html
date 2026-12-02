@@ -14,6 +14,29 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet" />
+    <style>
+      html, body {
+        background-color: #0a0a0a;
+        color: #f2efe9;
+        margin: 0;
+      }
+    </style>
+    <script>
+      (function () {
+        try {
+          var p = window.location.pathname || '/';
+          if (p !== '/admin' && p.indexOf('/admin/') !== 0) {
+            var opts = { credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' } };
+            window.__OBKD_PREFETCH__ = {
+              bootstrap: fetch('/api/bootstrap', opts).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+              home: (p === '/' || p === '' || p === '/index.html')
+                ? fetch('/api/home', opts).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+                : null
+            };
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="bg-[#0a0a0a] text-[#f2efe9] antialiased selection:bg-[#c9a45c] selection:text-[#0a0a0a]">
     <div id="root"></div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { StoreHeader } from './components/layout/StoreHeader';
 import { StoreFooter } from './components/layout/StoreFooter';
@@ -9,18 +9,23 @@ import {
   QuickViewModal,
 } from './components/storefront/Overlays';
 import { HomePage } from './pages/HomePage';
-import { CollectionPage } from './pages/CollectionPage';
-import { ProductPage } from './pages/ProductPage';
-import { CartPage, CheckoutPage, ThankYouPage } from './pages/CartAndCheckoutPages';
-import {
-  AccountPage,
-  BlogListPage,
-  NotFoundPage,
-  StaticContentPage,
-  TrackOrderPage,
-  WishlistPage,
-} from './pages/AccountAndTrackPages';
-import { AdminPage } from './pages/AdminPage';
+
+const CollectionPage = lazy(() => import('./pages/CollectionPage').then((m) => ({ default: m.CollectionPage })));
+const ProductPage = lazy(() => import('./pages/ProductPage').then((m) => ({ default: m.ProductPage })));
+const CartPage = lazy(() => import('./pages/CartAndCheckoutPages').then((m) => ({ default: m.CartPage })));
+const CheckoutPage = lazy(() => import('./pages/CartAndCheckoutPages').then((m) => ({ default: m.CheckoutPage })));
+const ThankYouPage = lazy(() => import('./pages/CartAndCheckoutPages').then((m) => ({ default: m.ThankYouPage })));
+const AccountPage = lazy(() => import('./pages/AccountAndTrackPages').then((m) => ({ default: m.AccountPage })));
+const BlogListPage = lazy(() => import('./pages/AccountAndTrackPages').then((m) => ({ default: m.BlogListPage })));
+const NotFoundPage = lazy(() => import('./pages/AccountAndTrackPages').then((m) => ({ default: m.NotFoundPage })));
+const StaticContentPage = lazy(() => import('./pages/AccountAndTrackPages').then((m) => ({ default: m.StaticContentPage })));
+const TrackOrderPage = lazy(() => import('./pages/AccountAndTrackPages').then((m) => ({ default: m.TrackOrderPage })));
+const WishlistPage = lazy(() => import('./pages/AccountAndTrackPages').then((m) => ({ default: m.WishlistPage })));
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+
+function RouteFallback() {
+  return <div className="min-h-[75svh] bg-[#0a0a0a]" aria-hidden="true" />;
+}
 
 function StoreRouter() {
   const { routePath, settings } = useStore();
@@ -30,10 +35,10 @@ function StoreRouter() {
 
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     return (
-      <>
+      <Suspense fallback={<div className="min-h-screen bg-[#0a0a0a]" />}>
         <AdminPage />
         <GlobalExtras />
-      </>
+      </Suspense>
     );
   }
 
@@ -83,7 +88,9 @@ function StoreRouter() {
         </div>
       )}
       <StoreHeader />
-      <main className="relative z-10 flex-1">{content}</main>
+      <main className="relative z-10 flex-1">
+        <Suspense fallback={<RouteFallback />}>{content}</Suspense>
+      </main>
       <div className="relative z-10">
         <StoreFooter />
       </div>

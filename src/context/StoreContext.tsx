@@ -71,6 +71,37 @@ const CART_STORAGE_KEY = 'zayr_cart_v1';
 const WISHLIST_STORAGE_KEY = 'zayr_wishlist_v1';
 const RECENT_STORAGE_KEY = 'zayr_recent_v1';
 const SESSION_ID_KEY = 'zayr_guest_sid';
+const BOOT_CACHE_KEY = 'obkd_boot_cache_v1';
+
+interface CachedBootstrap {
+  settings: SiteSettings | null;
+  menus: { header: MenuItem[]; footerShop: MenuItem[]; footerHelp: MenuItem[] };
+  homepageSections: HomepageSection[];
+  collections: Collection[];
+  shippingZones: ShippingZone[];
+}
+
+function readBootCache(): CachedBootstrap | null {
+  try {
+    const raw = localStorage.getItem(BOOT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.settings && Array.isArray(parsed.homepageSections)) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeBootCache(data: CachedBootstrap) {
+  try {
+    localStorage.setItem(BOOT_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore quota errors
+  }
+}
 
 function getOrCreateSessionId(): string {
   try {
@@ -86,6 +117,7 @@ function getOrCreateSessionId(): string {
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [initialBoot] = useState<CachedBootstrap | null>(() => readBootCache());
   const [routePath, setRoutePath] = useState<string>(() => {
     const pathname = window.location.pathname || '/';
     if (window.location.hash) {
@@ -93,16 +125,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     return pathname + window.location.search;
   });
-  const [loadingBootstrap, setLoadingBootstrap] = useState(true);
-  const [settings, setSettings] = useState<SiteSettings | null>(null);
-  const [menus, setMenus] = useState<{ header: MenuItem[]; footerShop: MenuItem[]; footerHelp: MenuItem[] }>({
-    header: [],
-    footerShop: [],
-    footerHelp: [],
-  });
-  const [homepageSections, setHomepageSections] = useState<HomepageSection[]>([]);
-  const [collections, setCollections] = useState<Collection[]>([]);
-  const [shippingZones, setShippingZones] = useState<ShippingZone[]>([]);
+  const [loadingBootstrap, setLoadingBootstrap] = useState(!initialBoot);
+  const [settings, setSettings] = useState<SiteSettings | null>(initialBoot?.settings ?? null);
+  const [menus, setMenus] = useState<{ header: MenuItem[]; footerShop: MenuItem[]; footerHelp: MenuItem[] }>(
+    initialBoot?.menus ?? {
+      header: [],
+      footerShop: [],
+      footerHelp: [],
+    }
+  );
+  const [homepageSections, setHomepageSections] = useState<HomepageSection[]>(initialBoot?.homepageSections ?? []);
+  const [collections, setCollections] = useState<Collection[]>(initialBoot?.collections ?? []);
+  const [shippingZones, setShippingZones] = useState<ShippingZone[]>(initialBoot?.shippingZones ?? []);
   const [customer, setCustomerState] = useState<CustomerUser | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -204,14 +238,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('popstate', onPop);
   }, [scrollToTopInstant]);
 
-  const refreshBootstrap = useCallback(async () => {
+  const refreshBootstrap = useCallback(async (usePrefetch = false) => {
     try {
-      const data = await apiFetch<any>('/api/bootstrap');
+      let data: any = null;
+      if (usePrefetch && (window as any).__OBKD_PREFETCH__?.bootstrap) {
+        const prefetchedPromise = (window as any).__OBKD_PREFETCH__.bootstrap;
+        (window as any).__OBKD_PREFETCH__.bootstrap = null;
+        data = await prefetchedPromise;
+      }
+      if (!data) {
+        data = await apiFetch<any>('/api/bootstrap');
+      }
       setSettings(data.settings);
       setMenus(data.menus);
       setHomepageSections(data.homepageSections);
       setCollections(data.collections);
       setShippingZones(data.shippingZones);
+      writeBootCache({
+        settings: data.settings,
+        menus: data.menus,
+        homepageSections: data.homepageSections,
+        collections: data.collections,
+        shippingZones: data.shippingZones,
+      });
       if (data.customer) {
         setCustomerState(data.customer);
         if (Array.isArray(data.wishlistIds) && data.wishlistIds.length > 0) {
@@ -226,7 +275,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshBootstrap();
+    refreshBootstrap(true);
   }, [refreshBootstrap]);
 
   // Verify cart prices & stock against server on mount and when opening bag/checkout

@@ -51,6 +51,29 @@
   border-radius: 9999px !important;
 }
 
+/* Dark thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #262626 #0a0a0a;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0a0a0a;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #262626;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #c9a45c;
+}
+
 @keyframes heroSlowZoom {
   0% {
     transform: scale(1);
@@ -69,6 +92,16 @@
   .collection-desktop-tablet-img {
     object-fit: cover !important;
     object-position: center top !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .brand-name {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+  }
+  .bag-btn span.label {
+    display: none;
   }
 }
 

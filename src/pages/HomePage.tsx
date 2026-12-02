@@ -9,40 +9,7 @@ import { Button, ProductCard, ProductImage, RatingStars, Skeleton, Tabs } from '
 import type { BlogPost, HeroSlide, HomepageSection, Product, Review } from '../types/store';
 
 function RevealSection({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.08 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div
-      ref={ref}
-      style={{ transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)' }}
-      className={`transition-all duration-500 ${
-        visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
-      } ${className}`}
-    >
-      {children}
-    </div>
-  );
+  return <div className={className}>{children}</div>;
 }
 
 function CountdownClock({ targetIso }: { targetIso: string }) {
@@ -93,7 +60,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
   const visibleSlides = slides.filter((s) => s.visible !== false);
   const activeSlides = visibleSlides.length > 0 ? visibleSlides : slides;
   const [slideIdx, setSlideIdx] = useState(0);
-  const [imgLoaded, setImgLoaded] = useState(false);
+  const hasInteractedRef = useRef(false);
   const touchStartX = useRef<number | null>(null);
 
   useEffect(() => {
@@ -105,16 +72,13 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
   useEffect(() => {
     if (!slider.autoplay || activeSlides.length <= 1) return;
     const timer = setInterval(() => {
+      hasInteractedRef.current = true;
       setSlideIdx((prev) => (prev + 1) % activeSlides.length);
     }, Math.max(2000, slider.speedMs));
     return () => clearInterval(timer);
   }, [slider.autoplay, slider.speedMs, activeSlides.length]);
 
   const current = activeSlides[slideIdx] || activeSlides[0];
-  useEffect(() => {
-    setImgLoaded(false);
-  }, [current?.desktopImage, current?.mobileImage]);
-
   if (!current) return null;
 
   const verticalClass =
@@ -160,28 +124,22 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
         const delta = endX - touchStartX.current;
         touchStartX.current = null;
         if (Math.abs(delta) > 40) {
+          hasInteractedRef.current = true;
           setSlideIdx((prev) => (delta < 0 ? (prev + 1) % activeSlides.length : (prev - 1 + activeSlides.length) % activeSlides.length));
         }
       }}
     >
-      {!imgLoaded && <div className="absolute inset-0 bg-[#131313] animate-pulse" aria-hidden="true" />}
-      <picture key={current.id} className="absolute inset-0 h-full w-full overflow-hidden">
+      <picture key={current.id} className="absolute inset-0 h-full w-full overflow-hidden bg-[#0a0a0a]">
         <source media="(max-width: 767px)" srcSet={mobileSrc} />
         <img
-          ref={(el) => {
-            if (el && el.complete && el.naturalWidth > 0 && !imgLoaded) {
-              setImgLoaded(true);
-            }
-          }}
           src={desktopSrc}
           alt={current.heading || section.title}
+          loading="eager"
+          decoding="sync"
+          fetchPriority="high"
           referrerPolicy="no-referrer"
-          onLoad={() => setImgLoaded(true)}
-          onError={() => setImgLoaded(true)}
           style={current.fit === 'cover' ? { objectPosition: `${current.focalX}% ${current.focalY}%` } : undefined}
-          className={`h-full w-full hero-slow-zoom ${current.fit === 'contain' ? 'object-contain bg-[#0a0a0a]' : 'object-cover'} transition-opacity duration-500 ${
-            imgLoaded ? 'opacity-100' : 'opacity-0'
-          }`}
+          className={`h-full w-full hero-slow-zoom ${current.fit === 'contain' ? 'object-contain bg-[#0a0a0a]' : 'object-cover'}`}
         />
       </picture>
 
@@ -196,9 +154,9 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
       <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 md:px-[24px] lg:px-12">
         <motion.div
           key={current.id}
-          initial={{ opacity: 0, y: 16 }}
+          initial={hasInteractedRef.current ? { opacity: 0, y: 12 } : false}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: 'easeOut' }}
+          transition={{ duration: 0.4, ease: 'easeOut' }}
           className={`flex flex-col gap-4 max-w-2xl ${alignWrapperClass}`}
           style={{ color: current.textColor || '#f2efe9' }}
         >
@@ -238,7 +196,10 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
           <button
             type="button"
             aria-label="Previous banner slide"
-            onClick={() => setSlideIdx((prev) => (prev - 1 + activeSlides.length) % activeSlides.length)}
+            onClick={() => {
+              hasInteractedRef.current = true;
+              setSlideIdx((prev) => (prev - 1 + activeSlides.length) % activeSlides.length);
+            }}
             className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center border border-[#262626] bg-[#0a0a0a]/75 text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -246,7 +207,10 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
           <button
             type="button"
             aria-label="Next banner slide"
-            onClick={() => setSlideIdx((prev) => (prev + 1) % activeSlides.length)}
+            onClick={() => {
+              hasInteractedRef.current = true;
+              setSlideIdx((prev) => (prev + 1) % activeSlides.length);
+            }}
             className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center border border-[#262626] bg-[#0a0a0a]/75 text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer"
           >
             <ChevronRight className="h-5 w-5" />
@@ -262,7 +226,10 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
               key={s.id}
               type="button"
               aria-label={`Go to slide ${idx + 1}`}
-              onClick={() => setSlideIdx(idx)}
+              onClick={() => {
+                hasInteractedRef.current = true;
+                setSlideIdx(idx);
+              }}
               className={`h-1 transition-all cursor-pointer ${
                 idx === slideIdx ? 'w-8 bg-[#c9a45c]' : 'w-3 bg-white/35 hover:bg-white/75'
               }`}
@@ -274,30 +241,76 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
   );
 }
 
+const HOME_CACHE_KEY = 'obkd_home_cache_v1';
+
+type HomeDataPayload = {
+  featuredProducts: Product[];
+  newArrivals: Product[];
+  bestSellers: Product[];
+  reviews: Array<Review & { product_slug?: string }>;
+  blogPosts: BlogPost[];
+};
+
+function readHomeCache(): HomeDataPayload | null {
+  try {
+    const raw = localStorage.getItem(HOME_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.featuredProducts)) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function HomePage() {
-  const { homepageSections, collections, settings, navigate, showToast } = useStore();
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<{
-    featuredProducts: Product[];
-    newArrivals: Product[];
-    bestSellers: Product[];
-    reviews: Array<Review & { product_slug?: string }>;
-    blogPosts: BlogPost[];
-  }>({
-    featuredProducts: [],
-    newArrivals: [],
-    bestSellers: [],
-    reviews: [],
-    blogPosts: [],
-  });
+  const { homepageSections, loadingBootstrap, collections, settings, navigate, showToast } = useStore();
+  const [initialHome] = useState<HomeDataPayload | null>(() => readHomeCache());
+  const [loading, setLoading] = useState(!initialHome);
+  const [data, setData] = useState<HomeDataPayload>(
+    initialHome || {
+      featuredProducts: [],
+      newArrivals: [],
+      bestSellers: [],
+      reviews: [],
+      blogPosts: [],
+    }
+  );
   const [catalogTab, setCatalogTab] = useState<'new' | 'best'>('new');
   const [newsletterEmail, setNewsletterEmail] = useState('');
 
   useEffect(() => {
-    apiFetch<any>('/api/home')
-      .then((res) => setData(res))
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    (async () => {
+      try {
+        let res: any = null;
+        if ((window as any).__OBKD_PREFETCH__?.home) {
+          const prefetchedPromise = (window as any).__OBKD_PREFETCH__.home;
+          (window as any).__OBKD_PREFETCH__.home = null;
+          res = await prefetchedPromise;
+        }
+        if (!res) {
+          res = await apiFetch<any>('/api/home');
+        }
+        if (!cancelled && res) {
+          setData(res);
+          try {
+            localStorage.setItem(HOME_CACHE_KEY, JSON.stringify(res));
+          } catch {
+            // ignore quota errors
+          }
+        }
+      } catch {
+        // keep cached or empty fallback
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleNewsletter = async (e: React.FormEvent) => {
@@ -315,13 +328,13 @@ export function HomePage() {
     }
   };
 
-  if (loading) {
+  if (loading || (loadingBootstrap && homepageSections.length === 0)) {
     return (
       <div className="space-y-[40px] md:space-y-[56px] lg:space-y-[80px] pb-16">
-        <Skeleton className="min-h-[70svh] lg:min-h-[86svh] w-full" />
+        <Skeleton className="min-h-[70svh] lg:min-h-[86svh] w-full bg-[#0f0f0f] border-b border-[#1c1c1c]" />
         <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] grid grid-cols-2 lg:grid-cols-4 gap-[12px] md:gap-[20px]">
           {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="aspect-[3/4] w-full" />
+            <Skeleton key={i} className="aspect-[3/4] w-full bg-[#121212]" />
           ))}
         </div>
       </div>

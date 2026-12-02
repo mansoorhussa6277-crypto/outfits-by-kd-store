@@ -31,12 +31,12 @@ import { useStore } from '../context/StoreContext';
 import { apiFetch, setAdminMemoryToken } from '../utils/api';
 import { formatMoney } from '../utils/format';
 import { RETURN_DAYS } from '../utils/returnPolicy';
-import { Button, Input, Modal, ProductImage, Skeleton, Tabs } from '../components/ui/DesignSystem';
+import { Badge, Button, Input, Modal, ProductImage, Skeleton, Tabs } from '../components/ui/DesignSystem';
 import { ProductImageManager } from '../components/admin/ProductImageManager';
 import { ThemeCustomizer } from '../components/admin/ThemeCustomizer';
 import type { Collection, Order, Product, Review, ShippingZone, StaffUser } from '../types/store';
 
-function AdminPageHeader({
+function AdminSectionHeading({
   eyebrow,
   title,
   right,
@@ -46,35 +46,14 @@ function AdminPageHeader({
   right?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#262626] pb-5">
+    <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#8a8a8a]">{eyebrow}</p>
-        <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#f2efe9] mt-1.5">{title}</h1>
-        <span className="block mt-3 h-[1px] w-[40px] bg-[#c9a45c]" aria-hidden="true" />
+        <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#8a8a8a]">{eyebrow}</p>
+        <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#f2efe9] mt-1">{title}</h1>
+        <span className="block mt-2.5 h-[1px] w-[40px] bg-[#c9a45c]" aria-hidden="true" />
       </div>
       {right && <div className="flex flex-wrap items-center gap-2">{right}</div>}
     </div>
-  );
-}
-
-function AdminBadge({
-  children,
-  tone = 'neutral',
-}: {
-  children: React.ReactNode;
-  tone?: 'neutral' | 'accent' | 'warning' | 'danger' | 'success';
-}) {
-  const tones = {
-    neutral: 'text-[#8a8a8a] border-[#262626] bg-[#8a8a8a]/12',
-    accent: 'text-[#c9a45c] border-[#c9a45c]/30 bg-[#c9a45c]/12',
-    warning: 'text-[#e0a43a] border-[#e0a43a]/30 bg-[#e0a43a]/12',
-    danger: 'text-[#e5534b] border-[#e5534b]/30 bg-[#e5534b]/12',
-    success: 'text-[#3fb97a] border-[#3fb97a]/30 bg-[#3fb97a]/12',
-  };
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.1em] border ${tones[tone]}`}>
-      {children}
-    </span>
   );
 }
 
@@ -112,6 +91,7 @@ export function AdminPage() {
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
   const [dateRange, setDateRange] = useState<'today' | '7d' | '30d' | 'all'>('30d');
+  const [topbarSearch, setTopbarSearch] = useState('');
 
   // Module data states
   const [dashData, setDashData] = useState<any>(null);
@@ -327,39 +307,37 @@ export function AdminPage() {
 
   if (authLoading) {
     return (
-      <div className="admin-theme min-h-screen flex bg-[#0a0a0a] text-[#f2efe9]">
-        <aside className="w-60 shrink-0 border-r border-[#262626] bg-[#121212] hidden md:flex flex-col justify-between p-4">
-          <div className="space-y-6">
-            <div className="flex items-center gap-2.5 px-2 pt-1">
-              <span className="keep-round flex h-8 w-8 shrink-0 items-center justify-center border border-[#c9a45c] bg-[#1a1a1a] font-display text-xs font-semibold text-[#c9a45c]">
-                KD
-              </span>
-              <div className="space-y-1.5 flex-1">
-                <Skeleton className="h-4 w-28" />
-                <Skeleton className="h-2.5 w-14" />
-              </div>
-            </div>
-            <div className="space-y-2">
-              {[1, 2, 3, 4, 5, 6].map((i) => (
-                <Skeleton key={i} className="h-9 w-full" />
-              ))}
+      <div className="min-h-screen flex bg-[#0a0a0a] text-[#f2efe9]">
+        <aside className="w-60 shrink-0 border-r border-[#262626] bg-[#121212] hidden md:flex flex-col p-4 space-y-6">
+          <div className="flex items-center gap-2.5 px-2 pt-1">
+            <Skeleton className="keep-round h-8 w-8 bg-[#1a1a1a]" />
+            <div className="space-y-1.5 flex-1">
+              <Skeleton className="h-4 w-28 bg-[#1a1a1a]" />
+              <Skeleton className="h-2.5 w-16 bg-[#1a1a1a]" />
             </div>
           </div>
-          <Skeleton className="h-9 w-full" />
+          <div className="space-y-2">
+            {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+              <Skeleton key={i} className="h-9 w-full bg-[#1a1a1a]" />
+            ))}
+          </div>
         </aside>
         <div className="flex-1 flex flex-col">
-          <div className="h-16 md:h-14 border-b border-[#262626] bg-[#0a0a0a] px-6 flex items-center justify-between">
-            <Skeleton className="h-4 w-36" />
-            <Skeleton className="h-8 w-44" />
+          <div className="h-[64px] md:h-14 border-b border-[#262626] bg-[#0a0a0a] px-6 flex items-center justify-between">
+            <Skeleton className="h-4 w-32 bg-[#1a1a1a]" />
+            <Skeleton className="h-8 w-44 bg-[#1a1a1a]" />
           </div>
           <div className="p-6 space-y-6 max-w-[1280px] w-full">
-            <Skeleton className="h-16 w-72" />
+            <div className="space-y-2">
+              <Skeleton className="h-3 w-28 bg-[#1a1a1a]" />
+              <Skeleton className="h-8 w-64 bg-[#1a1a1a]" />
+            </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               {[1, 2, 3, 4].map((i) => (
-                <Skeleton key={i} className="h-24 w-full" />
+                <Skeleton key={i} className="h-24 w-full bg-[#121212] border border-[#262626]" />
               ))}
             </div>
-            <Skeleton className="h-64 w-full" />
+            <Skeleton className="h-64 w-full bg-[#121212] border border-[#262626]" />
           </div>
         </div>
       </div>
@@ -368,24 +346,18 @@ export function AdminPage() {
 
   if (!staff) {
     return (
-      <div className="admin-theme min-h-screen flex items-center justify-center px-4 py-12 bg-[#0a0a0a] text-[#f2efe9]">
+      <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[#0a0a0a] text-[#f2efe9]">
         <div className="w-full max-w-md border border-[#262626] bg-[#121212] p-8 space-y-6">
-          <div className="flex items-center gap-2.5 pb-4 border-b border-[#262626]">
-            <span className="keep-round flex h-8 w-8 shrink-0 items-center justify-center border border-[#c9a45c] bg-[#1a1a1a] font-display text-xs font-semibold tracking-wider text-[#c9a45c]">
-              KD
-            </span>
-            <div>
-              <p className="font-display text-sm font-semibold tracking-[0.1em] text-[#f2efe9]">
-                {settings?.logo_text || 'OUTFITS BY KD'}
-              </p>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-[#8a8a8a]">Admin</p>
-            </div>
-          </div>
           <div className="space-y-2">
-            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#8a8a8a]">
-              {settings?.store_name || 'Outfits By KD'} Console
-            </p>
-            <h1 className="font-display text-2xl font-semibold text-[#f2efe9]">
+            <div className="flex items-center gap-2.5">
+              <span className="keep-round flex h-8 w-8 shrink-0 items-center justify-center border border-[#c9a45c] bg-[#1a1a1a] font-display text-xs font-semibold tracking-wider text-[#c9a45c]">
+                KD
+              </span>
+              <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#c9a45c]">
+                {settings?.store_name || 'Outfits By KD'} · Admin
+              </p>
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#f2efe9] pt-1">
               {isClaimMode ? 'Set Up Store Owner Access' : 'Merchant Admin Sign In'}
             </h1>
             <span className="block h-[1px] w-[40px] bg-[#c9a45c]" aria-hidden="true" />
@@ -402,7 +374,14 @@ export function AdminPage() {
           )}
           <form onSubmit={handleAuthSubmit} className="space-y-4">
             {isClaimMode && (
-              <Input label="Admin / Owner Name" required value={authName} onChange={(e) => setAuthName(e.target.value)} placeholder="e.g. KD Studio Owner" />
+              <Input
+                label="Admin / Owner Name"
+                required
+                value={authName}
+                onChange={(e) => setAuthName(e.target.value)}
+                placeholder="e.g. KD Studio Owner"
+                className="!bg-[#1a1a1a]"
+              />
             )}
             <Input
               label="Admin Email"
@@ -411,6 +390,7 @@ export function AdminPage() {
               value={authEmail}
               onChange={(e) => setAuthEmail(e.target.value)}
               placeholder="mansoorbalti112@gmail.com"
+              className="!bg-[#1a1a1a]"
             />
             <div className="space-y-1.5">
               <label className="block text-xs font-medium tracking-wide text-[#8a8a8a]">
@@ -424,7 +404,7 @@ export function AdminPage() {
                   value={authPassword}
                   onChange={(e) => setAuthPassword(e.target.value)}
                   placeholder={isClaimMode ? 'Create a strong password' : 'Enter password'}
-                  className="w-full border border-[#262626] bg-[#1a1a1a] px-3.5 py-2.5 pr-10 text-sm text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none"
+                  className="w-full border border-[#262626] bg-[#1a1a1a] px-3.5 py-2.5 pr-10 text-sm text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none min-h-[42px]"
                 />
                 <button
                   type="button"
@@ -432,11 +412,11 @@ export function AdminPage() {
                   aria-label={showAuthPassword ? 'Hide password' : 'Show password'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
                 >
-                  {showAuthPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showAuthPassword ? <EyeOff className="h-4 w-4"/> : <Eye className="h-4 w-4"/>}
                 </button>
               </div>
             </div>
-            <Button type="submit" className="w-full" disabled={authSubmitting}>
+            <Button type="submit" className="w-full uppercase tracking-[0.12em]" disabled={authSubmitting}>
               {authSubmitting ? 'Authenticating...' : isClaimMode ? 'Save & Open Admin Panel' : 'Enter Admin Console'}
             </Button>
           </form>
@@ -539,32 +519,28 @@ export function AdminPage() {
     setEditingProduct({ ...editingProduct, variants: matrix });
   };
 
-  const activeSearchVal = tab === 'orders' ? orderSearch : productSearch;
-  const activeTabDataLoading =
-    (tab === 'dashboard' && !dashData) ||
-    (tab === 'marketing' && !marketingData) ||
-    (tab === 'theme' && !contentData) ||
-    (tab === 'settings' && !settingsData);
+  const currentNavLabel = navItems.find((n) => n.id === tab)?.label || tab;
 
   return (
-    <div className="admin-theme min-h-screen flex bg-[#0a0a0a] text-[#f2efe9]">
+    <div className="min-h-screen flex bg-[#0a0a0a] text-[#f2efe9]">
       {/* Left Sidebar */}
       <aside className="w-60 shrink-0 border-r border-[#262626] bg-[#121212] hidden md:flex flex-col justify-between no-print">
-        <div className="p-4 space-y-6">
-          <div className="px-2 pt-1 flex items-center gap-2.5 border-b border-[#262626] pb-4">
-            <span className="keep-round flex h-8 w-8 shrink-0 items-center justify-center border border-[#c9a45c] bg-[#1a1a1a] font-display text-xs font-semibold tracking-wider text-[#c9a45c]">
-              KD
-            </span>
-            <div className="min-w-0">
-              <p className="font-display text-sm font-semibold tracking-[0.1em] text-[#f2efe9] truncate">
-                {settings?.logo_text || 'OUTFITS BY KD'}
-              </p>
-              <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-[#8a8a8a] mt-0.5">
-                ADMIN
-              </p>
+        <div className="py-5 space-y-6">
+          <div className="px-4 space-y-2 border-b border-[#262626] pb-4">
+            <div className="flex items-center gap-2.5">
+              <span className="keep-round flex h-8 w-8 shrink-0 items-center justify-center border border-[#c9a45c] bg-[#131313] font-display text-xs font-semibold tracking-wider text-[#c9a45c]">
+                KD
+              </span>
+              <div className="min-w-0">
+                <p className="font-display text-sm font-semibold tracking-[0.1em] text-[#f2efe9] truncate">
+                  {settings?.logo_text || 'OUTFITS BY KD'}
+                </p>
+                <p className="text-[10px] font-medium uppercase tracking-[0.24em] text-[#c9a45c]">ADMIN</p>
+              </div>
             </div>
+            <p className="text-[11px] text-[#8a8a8a] capitalize truncate pl-0.5">{staff.role} · {staff.name}</p>
           </div>
-          <nav className="space-y-0.5">
+          <nav className="space-y-0.5 px-2">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -573,13 +549,13 @@ export function AdminPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`flex w-full items-center gap-2.5 border-l-2 px-3 py-2.5 text-[11px] font-medium uppercase tracking-[0.12em] transition-colors cursor-pointer text-left ${
+                  className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-[11px] font-medium uppercase tracking-[0.12em] border-l-2 transition-colors cursor-pointer ${
                     active
                       ? 'border-[#c9a45c] bg-[#1a1a1a] text-[#c9a45c]'
                       : 'border-transparent text-[#8a8a8a] hover:bg-[#1a1a1a] hover:text-[#f2efe9]'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <Icon className="h-3.5 w-3.5 shrink-0"/>
                   <span className="truncate">{item.label}</span>
                 </button>
               );
@@ -593,7 +569,7 @@ export function AdminPage() {
             onClick={() => navigate('/')}
             className="flex w-full items-center justify-center gap-2 border border-[#262626] bg-transparent px-3 py-2 text-[11px] font-medium uppercase tracking-[0.1em] text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer"
           >
-            <Store className="h-3.5 w-3.5" />
+            <Store className="h-3.5 w-3.5"/>
             <span>View Live Store</span>
           </button>
           <button
@@ -603,9 +579,9 @@ export function AdminPage() {
               setAdminMemoryToken(null);
               setStaff(null);
             }}
-            className="flex w-full items-center justify-center gap-2 px-3 py-2 text-[11px] font-medium uppercase tracking-[0.1em] text-[#8a8a8a] hover:text-[#e5534b] hover:bg-[#e5534b]/10 transition-colors cursor-pointer"
+            className="flex w-full items-center justify-center gap-2 px-3 py-2 text-[11px] font-medium uppercase tracking-[0.1em] text-[#8a8a8a] hover:text-[#e5534b] hover:bg-[#e5534b]/12 transition-colors cursor-pointer"
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut className="h-3.5 w-3.5"/>
             <span>Sign Out</span>
           </button>
         </div>
@@ -613,14 +589,14 @@ export function AdminPage() {
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 flex flex-col bg-[#0a0a0a]">
-        {/* Top Mobile + Breadcrumb Header */}
-        <header className="h-16 md:h-14 flex items-center justify-between gap-4 border-b border-[#262626] bg-[#0a0a0a] px-4 md:px-6 no-print sticky top-0 z-30">
+        {/* Topbar matching Storefront Header Height */}
+        <header className="h-[64px] md:h-14 flex items-center justify-between gap-3 border-b border-[#262626] bg-[#0a0a0a] px-4 md:px-6 no-print sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <select
               value={tab}
               onChange={(e) => setTab(e.target.value as AdminTab)}
               aria-label="Admin section"
-              className="md:hidden border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs font-medium text-[#f2efe9]"
+              className="md:hidden border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs font-medium text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
             >
               {navItems.map((n) => (
                 <option key={n.id} value={n.id}>
@@ -628,34 +604,44 @@ export function AdminPage() {
                 </option>
               ))}
             </select>
-            <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8a8a8a] truncate">
-              Admin <span className="mx-1 text-[#262626]">/</span>{' '}
-              <strong className="font-medium text-[#f2efe9]">{navItems.find((n) => n.id === tab)?.label || tab}</strong>
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#8a8a8a] truncate">
+              <span>Admin</span>
+              <span className="text-[#262626]">/</span>
+              <strong className="font-medium text-[#f2efe9]">{currentNavLabel}</strong>
             </span>
           </div>
+
           <div className="flex items-center gap-3 shrink-0">
-            <div className="relative hidden sm:block">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (tab === 'orders') {
+                  setOrderSearch(topbarSearch);
+                } else {
+                  setProductSearch(topbarSearch);
+                  if (tab !== 'products') setTab('products');
+                }
+              }}
+              className="relative hidden sm:block"
+            >
               <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8a8a8a]" />
               <input
                 type="search"
-                value={activeSearchVal}
+                value={tab === 'orders' ? orderSearch : tab === 'products' ? productSearch : topbarSearch}
                 onChange={(e) => {
                   const val = e.target.value;
-                  if (tab === 'orders') {
-                    setOrderSearch(val);
-                  } else {
-                    setProductSearch(val);
-                    if (tab !== 'products') setTab('products');
-                  }
+                  setTopbarSearch(val);
+                  if (tab === 'orders') setOrderSearch(val);
+                  if (tab === 'products') setProductSearch(val);
                 }}
                 placeholder={tab === 'orders' ? 'Search orders...' : 'Search products...'}
-                className="w-44 lg:w-56 border border-[#262626] bg-[#1a1a1a] pl-8 pr-2.5 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none"
+                className="w-44 lg:w-56 border border-[#262626] bg-[#1a1a1a] pl-8 pr-3 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none"
               />
-            </div>
+            </form>
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#c9a45c] hover:text-[#f2efe9] transition-colors cursor-pointer"
+              className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8a8a8a] hover:text-[#c9a45c] transition-colors cursor-pointer"
             >
               Storefront ↗
             </button>
@@ -664,34 +650,29 @@ export function AdminPage() {
               onClick={() => setTab('settings')}
               title={`${staff.name} (${staff.role})`}
               aria-label="Admin profile settings"
-              className="keep-round flex h-8 w-8 shrink-0 items-center justify-center border border-[#c9a45c]/60 bg-[#121212] text-[11px] font-semibold uppercase text-[#c9a45c] hover:border-[#c9a45c] hover:bg-[#1a1a1a] transition-colors cursor-pointer"
+              className="keep-round flex h-8 w-8 shrink-0 items-center justify-center border border-[#c9a45c]/60 bg-[#1a1a1a] font-display text-xs font-semibold text-[#c9a45c] hover:bg-[#c9a45c] hover:text-[#0a0a0a] transition-colors cursor-pointer"
             >
-              {(staff.name || staff.email || 'A').trim().slice(0, 1).toUpperCase()}
+              {(staff.name || 'A').trim().slice(0, 1).toUpperCase()}
             </button>
           </div>
         </header>
 
         <div className="p-4 sm:p-6 space-y-6 max-w-[1280px] w-full">
-          {activeTabDataLoading && (
+          {/* 1. DASHBOARD & ANALYTICS */}
+          {tab === 'dashboard' && !dashData && (
             <div className="space-y-6">
-              <div className="space-y-2 border-b border-[#262626] pb-5">
-                <Skeleton className="h-3 w-28" />
-                <Skeleton className="h-8 w-64" />
-              </div>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[1, 2, 3, 4].map((i) => (
-                  <Skeleton key={i} className="h-24 w-full" />
+                  <Skeleton key={i} className="h-24 w-full bg-[#121212] border border-[#262626]" />
                 ))}
               </div>
-              <Skeleton className="h-64 w-full" />
+              <Skeleton className="h-64 w-full bg-[#121212] border border-[#262626]" />
             </div>
           )}
-
-          {/* 1. DASHBOARD & ANALYTICS */}
           {tab === 'dashboard' && dashData && (
             <div className="space-y-6">
-              <AdminPageHeader
-                eyebrow="Merchant Analytics"
+              <AdminSectionHeading
+                eyebrow="Merchant Overview"
                 title="Store Overview & Analytics"
                 right={
                   <Tabs
@@ -724,8 +705,8 @@ export function AdminPage() {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 {/* Sales Over Time Chart */}
                 <div className="lg:col-span-7 border border-[#262626] bg-[#121212] p-5 space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Revenue Over Time</h2>
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-[#f2efe9]">Revenue Over Time</h2>
                     <span className="text-xs text-[#8a8a8a] tabular-nums">
                       New vs Returning: {dashData.metrics.newCustomers} / {dashData.metrics.returningCustomers}
                     </span>
@@ -739,7 +720,7 @@ export function AdminPage() {
                         return dashData.salesByDay.map((d: any) => (
                           <div key={d.day} className="flex-1 flex flex-col items-center gap-1.5 min-w-[28px]">
                             <div
-                              className="w-full bg-[#c9a45c] transition-opacity hover:opacity-85"
+                              className="w-full bg-[#c9a45c] hover:bg-[#f2efe9] transition-colors"
                               style={{ height: `${Math.max(10, Math.round((d.revenue / maxRev) * 130))}px` }}
                               title={`${d.day}: Rs. ${d.revenue.toLocaleString()}`}
                             />
@@ -753,11 +734,11 @@ export function AdminPage() {
 
                 {/* City-wise Pakistan Sales */}
                 <div className="lg:col-span-5 border border-[#262626] bg-[#121212] p-5 space-y-4">
-                  <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Sales by Pakistani City</h2>
+                  <h2 className="text-sm font-semibold text-[#f2efe9]">Sales by Pakistani City</h2>
                   <div className="space-y-2.5 text-xs">
                     {dashData.citySales.map((c: any) => (
                       <div key={c.city} className="flex items-center justify-between border-b border-[#262626] pb-2">
-                        <span className="font-medium text-[#f2efe9]">{c.city} <span className="text-[#8a8a8a]">({c.orders})</span></span>
+                        <span className="font-medium text-[#f2efe9]">{c.city} ({c.orders})</span>
                         <span className="font-mono tabular-nums text-[#c9a45c]">{formatMoney(c.revenue, 'PKR')}</span>
                       </div>
                     ))}
@@ -768,20 +749,20 @@ export function AdminPage() {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Low Stock Alerts */}
                 <div className="border border-[#262626] bg-[#121212] p-5 space-y-3">
-                  <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Low Stock Alerts</h2>
+                  <h2 className="text-sm font-semibold text-[#f2efe9]">Low Stock Alerts</h2>
                   {dashData.lowStockVariants.length === 0 ? (
                     <p className="text-xs text-[#8a8a8a]">All variants are well stocked.</p>
                   ) : (
                     <div className="divide-y divide-[#262626] text-xs">
                       {dashData.lowStockVariants.map((v: any) => (
-                        <div key={v.id} className="py-2.5 flex items-center justify-between">
+                        <div key={v.id} className="py-2 flex items-center justify-between">
                           <div>
                             <p className="font-medium text-[#f2efe9]">{v.product_title}</p>
                             <p className="text-[#8a8a8a] font-mono">{v.sku} · {v.option1} {v.option2}</p>
                           </div>
-                          <AdminBadge tone={v.stock_quantity === 0 ? 'danger' : 'warning'}>
+                          <Badge tone={v.stock_quantity === 0 ? 'danger' : 'warning'}>
                             {v.stock_quantity} left
-                          </AdminBadge>
+                          </Badge>
                         </div>
                       ))}
                     </div>
@@ -790,11 +771,11 @@ export function AdminPage() {
 
                 {/* Top Products */}
                 <div className="border border-[#262626] bg-[#121212] p-5 space-y-3">
-                  <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Top Selling Pieces</h2>
+                  <h2 className="text-sm font-semibold text-[#f2efe9]">Top Selling Pieces</h2>
                   <div className="divide-y divide-[#262626] text-xs">
                     {dashData.topProducts.map((tp: any) => (
-                      <div key={tp.product_id} className="py-2.5 flex items-center justify-between">
-                        <span className="text-[#f2efe9]">{tp.title} <span className="text-[#8a8a8a]">({tp.units_sold} sold)</span></span>
+                      <div key={tp.product_id} className="py-2 flex items-center justify-between">
+                        <span className="text-[#f2efe9]">{tp.title} ({tp.units_sold} sold)</span>
                         <span className="font-mono font-semibold tabular-nums text-[#c9a45c]">{formatMoney(tp.revenue, 'PKR')}</span>
                       </div>
                     ))}
@@ -807,8 +788,8 @@ export function AdminPage() {
           {/* 2. ORDERS & RETURNS */}
           {tab === 'orders' && (
             <div className="space-y-6">
-              <AdminPageHeader
-                eyebrow="Fulfillment & Dispatches"
+              <AdminSectionHeading
+                eyebrow="Fulfillment Desk"
                 title="Orders & Returns"
                 right={
                   <>
@@ -817,12 +798,12 @@ export function AdminPage() {
                       value={orderSearch}
                       onChange={(e) => setOrderSearch(e.target.value)}
                       placeholder="Search #, email, city..."
-                      className="border border-[#262626] bg-[#1a1a1a] px-3 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a]"
+                      className="border border-[#262626] bg-[#1a1a1a] px-3 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none min-h-[36px]"
                     />
                     <select
                       value={orderStatusFilter}
                       onChange={(e) => setOrderStatusFilter(e.target.value)}
-                      className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9]"
+                      className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none min-h-[36px]"
                     >
                       <option value="">All Statuses</option>
                       {['placed', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'].map((s) => (
@@ -833,9 +814,9 @@ export function AdminPage() {
                     </select>
                     <a
                       href="/api/admin/orders/export/csv"
-                      className="inline-flex items-center gap-1.5 border border-[#262626] bg-transparent px-3 py-1.5 text-xs font-medium text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors"
+                      className="inline-flex items-center gap-1.5 border border-[#262626] bg-transparent px-3 py-1.5 min-h-[36px] text-xs font-medium text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5"/>
                       Export CSV
                     </a>
                   </>
@@ -843,8 +824,8 @@ export function AdminPage() {
               />
 
               {selectedOrderIds.length > 0 && (
-                <div className="flex flex-wrap items-center gap-3 border border-[#262626] bg-[#1a1a1a] px-4 py-2.5 text-xs">
-                  <span className="text-[#c9a45c] font-medium">{selectedOrderIds.length} selected</span>
+                <div className="flex flex-wrap items-center gap-3 border border-[#262626] bg-[#1a1a1a] px-4 py-2.5 text-xs text-[#f2efe9]">
+                  <span className="font-medium text-[#c9a45c]">{selectedOrderIds.length} selected</span>
                   {['confirmed', 'packed', 'shipped', 'delivered'].map((st) => (
                     <Button
                       key={st}
@@ -869,7 +850,7 @@ export function AdminPage() {
 
               <div className="overflow-x-auto border border-[#262626] bg-[#121212]">
                 <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="border-b border-[#262626] bg-[#1a1a1a] text-[10px] font-medium uppercase tracking-[0.12em] text-[#8a8a8a]">
+                  <thead className="border-b border-[#262626] bg-[#1a1a1a] text-[11px] uppercase tracking-[0.1em] text-[#8a8a8a]">
                     <tr>
                       <th className="p-3 w-8">
                         <input
@@ -911,19 +892,9 @@ export function AdminPage() {
                         <td className="p-3 text-[#f2efe9]">{o.shipping_address?.city}</td>
                         <td className="p-3 uppercase text-[#8a8a8a]">{o.payment_method} ({o.payment_status})</td>
                         <td className="p-3">
-                          <AdminBadge
-                            tone={
-                              o.order_status === 'delivered'
-                                ? 'success'
-                                : o.order_status === 'cancelled'
-                                ? 'danger'
-                                : o.order_status === 'placed'
-                                ? 'warning'
-                                : 'accent'
-                            }
-                          >
+                          <Badge tone={o.order_status === 'delivered' ? 'success' : o.order_status === 'cancelled' ? 'danger' : 'accent'}>
                             {o.order_status}
-                          </AdminBadge>
+                          </Badge>
                         </td>
                         <td className="p-3 text-right font-semibold text-[#f2efe9]">{formatMoney(o.total, 'PKR')}</td>
                         <td className="p-3 text-right">
@@ -940,7 +911,7 @@ export function AdminPage() {
               {/* Returns Queue */}
               {returnsList.length > 0 && (
                 <div className="border border-[#262626] bg-[#121212] p-5 space-y-3">
-                  <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Return & Refund Requests</h2>
+                  <h2 className="text-sm font-semibold text-[#f2efe9]">Return & Refund Requests</h2>
                   <div className="divide-y divide-[#262626] text-xs">
                     {returnsList.map((r) => (
                       <div key={r.id} className="py-3 flex flex-wrap items-center justify-between gap-4">
@@ -948,10 +919,8 @@ export function AdminPage() {
                           <p className="font-mono font-semibold text-[#f2efe9]">{r.order_number} · {r.customer_email}</p>
                           <p className="text-[#8a8a8a]">{r.reason} · Refund Est: {formatMoney(r.refund_amount, 'PKR')}</p>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <AdminBadge tone={r.status === 'refunded' ? 'success' : r.status === 'approved' ? 'accent' : 'warning'}>
-                            {r.status}
-                          </AdminBadge>
+                        <div className="flex items-center gap-2">
+                          <Badge>{r.status}</Badge>
                           {r.status === 'requested' && (
                             <>
                               <Button
@@ -989,6 +958,7 @@ export function AdminPage() {
                               </Button>
                               <Button
                                 size="sm"
+                                className="uppercase tracking-[0.08em]"
                                 onClick={async () => {
                                   await apiFetch(`/api/admin/returns/${r.id}`, {
                                     method: 'PATCH',
@@ -1014,8 +984,8 @@ export function AdminPage() {
           {/* 3. PRODUCTS */}
           {tab === 'products' && (
             <div className="space-y-5">
-              <AdminPageHeader
-                eyebrow="Catalog Management"
+              <AdminSectionHeading
+                eyebrow="Catalog & Editions"
                 title={`Products (${products.length})`}
                 right={
                   <>
@@ -1024,21 +994,21 @@ export function AdminPage() {
                       value={productSearch}
                       onChange={(e) => setProductSearch(e.target.value)}
                       placeholder="Filter products..."
-                      className="border border-[#262626] bg-[#1a1a1a] px-3 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a]"
+                      className="border border-[#262626] bg-[#1a1a1a] px-3 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none min-h-[36px]"
                     />
                     <Button size="sm" variant="outline" onClick={() => setCsvImportOpen(true)}>
-                      <Upload className="h-3.5 w-3.5" />
+                      <Upload className="h-3.5 w-3.5"/>
                       Import CSV
                     </Button>
                     <a
                       href="/api/admin/products/export/csv"
-                      className="inline-flex items-center gap-1.5 border border-[#262626] bg-transparent px-3 py-2 text-xs font-medium text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors"
+                      className="inline-flex items-center gap-1.5 border border-[#262626] bg-transparent px-3 py-1.5 min-h-[36px] text-xs font-medium text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5"/>
                       Export
                     </a>
-                    <Button size="sm" onClick={openNewProduct}>
-                      <Plus className="h-3.5 w-3.5" />
+                    <Button size="sm" className="uppercase tracking-[0.08em]" onClick={openNewProduct}>
+                      <Plus className="h-3.5 w-3.5"/>
                       Add Product
                     </Button>
                   </>
@@ -1046,7 +1016,7 @@ export function AdminPage() {
               />
 
               {selectedProductIds.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 border border-[#262626] bg-[#1a1a1a] px-4 py-2.5 text-xs">
+                <div className="flex items-center gap-2 border border-[#262626] bg-[#1a1a1a] px-4 py-2 text-xs text-[#f2efe9]">
                   <span className="text-[#c9a45c] font-medium">{selectedProductIds.length} selected</span>
                   {(['active', 'draft', 'archived'] as const).map((act) => (
                     <Button
@@ -1071,7 +1041,7 @@ export function AdminPage() {
 
               <div className="overflow-x-auto border border-[#262626] bg-[#121212]">
                 <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="border-b border-[#262626] bg-[#1a1a1a] text-[10px] font-medium uppercase tracking-[0.12em] text-[#8a8a8a]">
+                  <thead className="border-b border-[#262626] bg-[#1a1a1a] text-[11px] uppercase tracking-[0.1em] text-[#8a8a8a]">
                     <tr>
                       <th className="p-3 w-8">
                         <input
@@ -1108,19 +1078,17 @@ export function AdminPage() {
                               />
                             </td>
                             <td className="p-3 flex items-center gap-3">
-                              <ProductImage src={p.images[0]?.url} alt={p.title} className="h-10 w-10 border border-[#262626] shrink-0" />
+                              <ProductImage src={p.images[0]?.url} alt={p.title} className="h-10 w-10 border border-[#262626] shrink-0"/>
                               <div>
                                 <p className="font-semibold text-[#f2efe9]">{p.title}</p>
                                 <p className="text-[#8a8a8a]">{p.vendor} · {p.variants.length} variant(s)</p>
                               </div>
                             </td>
                             <td className="p-3">
-                              <AdminBadge tone={p.status === 'active' ? 'success' : p.status === 'draft' ? 'warning' : 'neutral'}>
-                                {p.status}
-                              </AdminBadge>
+                              <Badge tone={p.status === 'active' ? 'success' : p.status === 'draft' ? 'warning' : 'neutral'}>{p.status}</Badge>
                             </td>
                             <td className="p-3 text-[#f2efe9]">{totalStock} in stock</td>
-                            <td className="p-3 font-medium text-[#f2efe9]">{formatMoney(p.variants[0]?.price || 0, 'PKR')}</td>
+                            <td className="p-3 font-medium text-[#c9a45c]">{formatMoney(p.variants[0]?.price || 0, 'PKR')}</td>
                             <td className="p-3 text-right space-x-2.5">
                               <button
                                 type="button"
@@ -1147,7 +1115,7 @@ export function AdminPage() {
                                   });
                                   setEditingProduct(cloned);
                                 }}
-                                className="text-[#c9a45c] font-medium hover:underline cursor-pointer"
+                                className="text-[#c9a45c] font-medium uppercase tracking-[0.08em] hover:underline cursor-pointer"
                               >
                                 Edit
                               </button>
@@ -1161,7 +1129,7 @@ export function AdminPage() {
                                 className="text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
                                 title="Duplicate"
                               >
-                                <Copy className="h-3.5 w-3.5 inline" />
+                                <Copy className="h-3.5 w-3.5 inline"/>
                               </button>
                               <button
                                 type="button"
@@ -1170,7 +1138,7 @@ export function AdminPage() {
                                 title="Delete"
                                 aria-label={`Delete ${p.title}`}
                               >
-                                <Trash2 className="h-3.5 w-3.5 inline" />
+                                <Trash2 className="h-3.5 w-3.5 inline"/>
                               </button>
                             </td>
                           </tr>
@@ -1185,10 +1153,10 @@ export function AdminPage() {
           {/* 4. INVENTORY */}
           {tab === 'inventory' && (
             <div className="space-y-6">
-              <AdminPageHeader eyebrow="Stock Control" title="Inventory Matrix" />
+              <AdminSectionHeading eyebrow="Stock Control" title="Inventory Matrix" />
               <div className="overflow-x-auto border border-[#262626] bg-[#121212]">
                 <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="border-b border-[#262626] bg-[#1a1a1a] text-[10px] font-medium uppercase tracking-[0.12em] text-[#8a8a8a]">
+                  <thead className="border-b border-[#262626] bg-[#1a1a1a] text-[11px] uppercase tracking-[0.1em] text-[#8a8a8a]">
                     <tr>
                       <th className="p-3">SKU</th>
                       <th className="p-3">Product & Variant</th>
@@ -1201,13 +1169,10 @@ export function AdminPage() {
                       <tr key={it.id} className="hover:bg-[#1a1a1a] transition-colors">
                         <td className="p-3 font-mono text-[#c9a45c]">{it.sku}</td>
                         <td className="p-3 text-[#f2efe9]">
-                          <span className="font-medium">{it.product_title}</span>{' '}
-                          <span className="text-[#8a8a8a]">· {it.option1} {it.option2}</span>
+                          <span className="font-medium">{it.product_title}</span> · <span className="text-[#8a8a8a]">{it.option1} {it.option2}</span>
                         </td>
                         <td className="p-3">
-                          <AdminBadge tone={it.stock_quantity === 0 ? 'danger' : it.stock_quantity <= 5 ? 'warning' : 'success'}>
-                            {it.stock_quantity}
-                          </AdminBadge>
+                          <Badge tone={it.stock_quantity === 0 ? 'danger' : it.stock_quantity <= 5 ? 'warning' : 'success'}>{it.stock_quantity}</Badge>
                         </td>
                         <td className="p-3">
                           <input
@@ -1225,7 +1190,7 @@ export function AdminPage() {
                               showToast(`Updated ${it.sku} stock to ${next}`, 'success');
                               loadTab();
                             }}
-                            className="w-20 border border-[#262626] bg-[#1a1a1a] px-2 py-1 text-xs text-[#f2efe9]"
+                            className="w-20 border border-[#262626] bg-[#1a1a1a] px-2 py-1 text-xs text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
                           />
                         </td>
                       </tr>
@@ -1235,14 +1200,12 @@ export function AdminPage() {
               </div>
 
               <div className="border border-[#262626] bg-[#121212] p-5 space-y-3">
-                <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Recent Stock History</h2>
+                <h2 className="text-sm font-semibold text-[#f2efe9]">Recent Stock History</h2>
                 <div className="divide-y divide-[#262626] text-xs tabular-nums">
                   {stockHistory.map((h) => (
-                    <div key={h.id} className="py-2.5 flex justify-between gap-4">
-                      <span className="text-[#f2efe9]">
-                        {h.product_title} <span className="text-[#8a8a8a]">({h.sku}) · {h.reason}</span>
-                      </span>
-                      <span className="font-mono text-[#c9a45c] shrink-0">
+                    <div key={h.id} className="py-2 flex justify-between">
+                      <span className="text-[#f2efe9]">{h.product_title} ({h.sku}) · <span className="text-[#8a8a8a]">{h.reason}</span></span>
+                      <span className="font-mono text-[#c9a45c]">
                         {h.previous_qty} → {h.new_qty} ({h.delta > 0 ? `+${h.delta}` : h.delta})
                       </span>
                     </div>
@@ -1255,12 +1218,13 @@ export function AdminPage() {
           {/* 5. COLLECTIONS */}
           {tab === 'collections' && (
             <div className="space-y-5">
-              <AdminPageHeader
-                eyebrow="Merchandising"
+              <AdminSectionHeading
+                eyebrow="Curated Editions"
                 title="Collections (Manual & Automatic)"
                 right={
                   <Button
                     size="sm"
+                    className="uppercase tracking-[0.08em]"
                     onClick={() =>
                       setEditingCollection({
                         title: '',
@@ -1273,21 +1237,21 @@ export function AdminPage() {
                       })
                     }
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-3.5 w-3.5"/>
                     New Collection
                   </Button>
                 }
               />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {collectionsList.map((c) => (
-                  <div key={c.id} className="border border-[#262626] bg-[#121212] p-5 flex items-start justify-between gap-4 hover:border-[#c9a45c]/60 transition-colors">
-                    <div className="space-y-1.5">
+                  <div key={c.id} className="border border-[#262626] bg-[#121212] p-5 flex items-start justify-between gap-4 hover:border-[#3A3A3A] transition-colors">
+                    <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <h3 className="font-semibold text-sm text-[#f2efe9]">{c.title}</h3>
-                        <AdminBadge tone="accent">{c.type}</AdminBadge>
+                        <Badge tone="accent">{c.type}</Badge>
                       </div>
                       <p className="text-xs text-[#8a8a8a]">{c.description}</p>
-                      <p className="text-[11px] font-mono text-[#8a8a8a]">/collections/{c.slug}</p>
+                      <p className="text-[11px] font-mono text-[#c9a45c]">/collections/{c.slug}</p>
                     </div>
                     <Button size="sm" variant="outline" onClick={() => setEditingCollection(c)}>
                       Edit
@@ -1301,8 +1265,8 @@ export function AdminPage() {
           {/* 6. CUSTOMERS */}
           {tab === 'customers' && (
             <div className="space-y-5">
-              <AdminPageHeader
-                eyebrow="Clientele"
+              <AdminSectionHeading
+                eyebrow="Client Directory"
                 title="Customers & Segments"
                 right={
                   <Tabs
@@ -1319,7 +1283,7 @@ export function AdminPage() {
               />
               <div className="overflow-x-auto border border-[#262626] bg-[#121212]">
                 <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="border-b border-[#262626] bg-[#1a1a1a] text-[10px] font-medium uppercase tracking-[0.12em] text-[#8a8a8a]">
+                  <thead className="border-b border-[#262626] bg-[#1a1a1a] text-[11px] uppercase tracking-[0.1em] text-[#8a8a8a]">
                     <tr>
                       <th className="p-3">Customer</th>
                       <th className="p-3">Phone</th>
@@ -1346,7 +1310,7 @@ export function AdminPage() {
                           <td className="p-3 text-[#f2efe9]">{c.phone}</td>
                           <td className="p-3 text-[#f2efe9]">{c.orders_count}</td>
                           <td className="p-3 font-semibold text-[#f2efe9]">{formatMoney(c.total_spent, 'PKR')}</td>
-                          <td className="p-3 font-mono text-[#c9a45c]">{formatMoney(c.store_credit || 0, 'PKR')}</td>
+                          <td className="p-3 font-mono text-[#3fb97a]">{formatMoney(c.store_credit || 0, 'PKR')}</td>
                           <td className="p-3 text-[#8a8a8a]">{(c.tags || []).join(', ') || '—'}</td>
                         </tr>
                       ))}
@@ -1359,7 +1323,7 @@ export function AdminPage() {
           {/* 7. DISCOUNTS & GIFT CARDS */}
           {tab === 'discounts' && (
             <div className="space-y-6">
-              <AdminPageHeader eyebrow="Promotions & Wallets" title="Discounts & Gift Cards" />
+              <AdminSectionHeading eyebrow="Promotions & Vouchers" title="Discounts & Gift Cards" />
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <form
                   onSubmit={async (e) => {
@@ -1375,13 +1339,14 @@ export function AdminPage() {
                   }}
                   className="lg:col-span-4 border border-[#262626] bg-[#121212] p-5 space-y-3"
                 >
-                  <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Create Discount Code</h2>
+                  <h2 className="text-sm font-semibold text-[#f2efe9]">Create Discount Code</h2>
                   <Input
                     label="Code"
                     required
                     value={newDiscount.code}
                     onChange={(e) => setNewDiscount({ ...newDiscount, code: e.target.value.toUpperCase() })}
                     placeholder="SUMMER20"
+                    className="!bg-[#1a1a1a]"
                   />
                   <div className="grid grid-cols-2 gap-3 items-end">
                     <div className="w-full space-y-1.5">
@@ -1403,6 +1368,7 @@ export function AdminPage() {
                       type="number"
                       value={newDiscount.value}
                       onChange={(e) => setNewDiscount({ ...newDiscount, value: Number(e.target.value) })}
+                      className="!bg-[#1a1a1a]"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
@@ -1411,15 +1377,17 @@ export function AdminPage() {
                       type="number"
                       value={newDiscount.min_order}
                       onChange={(e) => setNewDiscount({ ...newDiscount, min_order: Number(e.target.value) })}
+                      className="!bg-[#1a1a1a]"
                     />
                     <Input
                       label="Usage Limit"
                       type="number"
                       value={newDiscount.usage_limit}
                       onChange={(e) => setNewDiscount({ ...newDiscount, usage_limit: Number(e.target.value) })}
+                      className="!bg-[#1a1a1a]"
                     />
                   </div>
-                  <Button type="submit" className="w-full" size="sm">
+                  <Button type="submit" className="w-full uppercase tracking-[0.1em]" size="sm">
                     Create Code
                   </Button>
                 </form>
@@ -1427,7 +1395,7 @@ export function AdminPage() {
                 <div className="lg:col-span-8 space-y-4">
                   <div className="border border-[#262626] bg-[#121212] overflow-hidden">
                     <table className="w-full text-left text-xs tabular-nums">
-                      <thead className="border-b border-[#262626] bg-[#1a1a1a] text-[10px] font-medium uppercase tracking-[0.12em] text-[#8a8a8a]">
+                      <thead className="border-b border-[#262626] bg-[#1a1a1a] text-[11px] uppercase tracking-[0.1em] text-[#8a8a8a]">
                         <tr>
                           <th className="p-3">Code</th>
                           <th className="p-3">Type</th>
@@ -1456,7 +1424,7 @@ export function AdminPage() {
                                 }}
                                 className="cursor-pointer"
                               >
-                                <AdminBadge tone={d.is_active ? 'success' : 'neutral'}>{d.is_active ? 'Active' : 'Paused'}</AdminBadge>
+                                <Badge tone={d.is_active ? 'success' : 'neutral'}>{d.is_active ? 'Active' : 'Paused'}</Badge>
                               </button>
                             </td>
                           </tr>
@@ -1467,17 +1435,18 @@ export function AdminPage() {
 
                   {/* Gift Cards */}
                   <div className="border border-[#262626] bg-[#121212] p-5 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Gift Cards</h3>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-semibold text-[#f2efe9]">Gift Cards</h3>
                       <div className="flex items-center gap-2">
                         <input
                           type="number"
                           value={newGiftBalance}
                           onChange={(e) => setNewGiftBalance(Number(e.target.value))}
-                          className="w-24 border border-[#262626] bg-[#1a1a1a] px-2 py-1 text-xs text-[#f2efe9]"
+                          className="w-24 border border-[#262626] bg-[#1a1a1a] px-2 py-1 text-xs text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none min-h-[36px]"
                         />
                         <Button
                           size="sm"
+                          className="uppercase tracking-[0.08em]"
                           onClick={async () => {
                             await apiFetch('/api/admin/gift-cards', {
                               method: 'POST',
@@ -1493,9 +1462,9 @@ export function AdminPage() {
                     </div>
                     <div className="divide-y divide-[#262626] text-xs tabular-nums">
                       {giftCards.map((g) => (
-                        <div key={g.id} className="py-2.5 flex justify-between">
+                        <div key={g.id} className="py-2 flex justify-between">
                           <span className="font-mono font-semibold text-[#c9a45c]">{g.code}</span>
-                          <span className="text-[#f2efe9]">Balance: {formatMoney(g.balance, 'PKR')} / <span className="text-[#8a8a8a]">{formatMoney(g.initial_balance, 'PKR')}</span></span>
+                          <span className="text-[#f2efe9]">Balance: {formatMoney(g.balance, 'PKR')} / {formatMoney(g.initial_balance, 'PKR')}</span>
                         </div>
                       ))}
                     </div>
@@ -1508,7 +1477,7 @@ export function AdminPage() {
           {/* 8. REVIEWS MODERATION */}
           {tab === 'reviews' && (
             <div className="space-y-5">
-              <AdminPageHeader eyebrow="Customer Feedback" title="Reviews Moderation" />
+              <AdminSectionHeading eyebrow="Customer Feedback" title="Reviews Moderation" />
               <div className="space-y-3">
                 {reviewsList.map((r) => (
                   <div key={r.id} className="border border-[#262626] bg-[#121212] p-5 space-y-3">
@@ -1519,14 +1488,15 @@ export function AdminPage() {
                         </p>
                         <p className="text-xs text-[#8a8a8a]">By {r.author_name}</p>
                       </div>
-                      <AdminBadge tone={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'}>
+                      <Badge tone={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'}>
                         {r.status}
-                      </AdminBadge>
+                      </Badge>
                     </div>
-                    <p className="text-sm text-[#f2efe9]/90 leading-relaxed">{r.body}</p>
+                    <p className="text-sm text-[#f2efe9]/90">{r.body}</p>
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <Button
                         size="sm"
+                        className="uppercase tracking-[0.08em]"
                         onClick={async () => {
                           await apiFetch(`/api/admin/reviews/${r.id}`, {
                             method: 'PATCH',
@@ -1560,14 +1530,21 @@ export function AdminPage() {
           )}
 
           {/* 9. MARKETING & ABANDONED CARTS */}
+          {tab === 'marketing' && !marketingData && (
+            <div className="space-y-4">
+              <Skeleton className="h-44 w-full bg-[#121212] border border-[#262626]" />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <Skeleton className="h-56 w-full bg-[#121212] border border-[#262626]" />
+                <Skeleton className="h-56 w-full bg-[#121212] border border-[#262626]" />
+              </div>
+            </div>
+          )}
           {tab === 'marketing' && marketingData && (
             <div className="space-y-6">
-              <AdminPageHeader eyebrow="Retention & Dispatch" title="Marketing, Abandoned Carts & Email Logs" />
+              <AdminSectionHeading eyebrow="Retention & Dispatch" title="Marketing, Abandoned Carts & Email Logs" />
 
               <div className="border border-[#262626] bg-[#121212] p-5 space-y-3">
-                <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">
-                  Abandoned Carts ({marketingData.abandonedCarts.length})
-                </h2>
+                <h2 className="text-sm font-semibold text-[#f2efe9]">Abandoned Carts ({marketingData.abandonedCarts.length})</h2>
                 {marketingData.abandonedCarts.length === 0 ? (
                   <p className="text-xs text-[#8a8a8a]">No abandoned checkouts recorded yet.</p>
                 ) : (
@@ -1581,7 +1558,7 @@ export function AdminPage() {
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <AdminBadge tone={c.recovered ? 'success' : 'warning'}>{c.recovered ? 'Recovered' : 'Pending'}</AdminBadge>
+                          <Badge tone={c.recovered ? 'success' : 'warning'}>{c.recovered ? 'Recovered' : 'Pending'}</Badge>
                           {!c.recovered && (
                             <Button
                               size="sm"
@@ -1604,12 +1581,10 @@ export function AdminPage() {
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="border border-[#262626] bg-[#121212] p-5 space-y-3">
-                  <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">
-                    Newsletter Subscribers ({marketingData.subscribers.length})
-                  </h2>
+                  <h2 className="text-sm font-semibold text-[#f2efe9]">Newsletter Subscribers ({marketingData.subscribers.length})</h2>
                   <div className="divide-y divide-[#262626] text-xs max-h-64 overflow-y-auto">
                     {marketingData.subscribers.map((s: any) => (
-                      <div key={s.id} className="py-2.5 flex justify-between">
+                      <div key={s.id} className="py-2 flex justify-between">
                         <span className="text-[#f2efe9]">{s.email}</span>
                         <span className="text-[#8a8a8a]">{new Date(s.subscribed_at).toLocaleDateString()}</span>
                       </div>
@@ -1618,10 +1593,10 @@ export function AdminPage() {
                 </div>
 
                 <div className="border border-[#262626] bg-[#121212] p-5 space-y-3">
-                  <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Outbound Email Dispatch Log</h2>
+                  <h2 className="text-sm font-semibold text-[#f2efe9]">Outbound Email Dispatch Log</h2>
                   <div className="divide-y divide-[#262626] text-xs max-h-64 overflow-y-auto">
                     {marketingData.emailLogs.map((l: any) => (
-                      <div key={l.id} className="py-2.5 space-y-0.5">
+                      <div key={l.id} className="py-2 space-y-0.5">
                         <p className="font-medium text-[#f2efe9]">{l.subject}</p>
                         <p className="text-[#8a8a8a]">To: {l.recipient} · {l.body_preview}</p>
                       </div>
@@ -1633,6 +1608,12 @@ export function AdminPage() {
           )}
 
           {/* 10. THEME CUSTOMIZER */}
+          {tab === 'theme' && !contentData && (
+            <div className="space-y-4">
+              <Skeleton className="h-24 w-full bg-[#121212] border border-[#262626]" />
+              <Skeleton className="h-80 w-full bg-[#121212] border border-[#262626]" />
+            </div>
+          )}
           {tab === 'theme' && contentData && (
             <ThemeCustomizer
               contentData={contentData}
@@ -1647,9 +1628,15 @@ export function AdminPage() {
           )}
 
           {/* 11. SETTINGS */}
+          {tab === 'settings' && !settingsData && (
+            <div className="space-y-4">
+              <Skeleton className="h-44 w-full bg-[#121212] border border-[#262626]" />
+              <Skeleton className="h-56 w-full bg-[#121212] border border-[#262626]" />
+            </div>
+          )}
           {tab === 'settings' && settingsData && (
             <div className="space-y-8">
-              <AdminPageHeader eyebrow="Configuration & Access" title="Store Settings, Shipping Zones & Staff" />
+              <AdminSectionHeading eyebrow="System Configuration" title="Store Settings, Shipping Zones & Staff" />
 
               {/* Admin Account Profile & Password */}
               <form
@@ -1676,8 +1663,8 @@ export function AdminPage() {
                 className="border border-[#262626] bg-[#121212] p-6 space-y-4"
               >
                 <div>
-                  <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Admin Account & Login Credentials</h2>
-                  <p className="text-xs text-[#8a8a8a] mt-0.5">Edit your admin display name, sign-in email, or update your password.</p>
+                  <h2 className="text-sm font-semibold text-[#f2efe9]">Admin Account & Login Credentials</h2>
+                  <p className="text-xs text-[#8a8a8a]">Edit your admin display name, sign-in email, or update your password.</p>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-end">
                   <Input
@@ -1686,6 +1673,7 @@ export function AdminPage() {
                     required
                     value={adminProfile.name}
                     onChange={(e) => setAdminProfile({ ...adminProfile, name: e.target.value })}
+                    className="!bg-[#1a1a1a]"
                   />
                   <Input
                     label="Admin Email"
@@ -1694,6 +1682,7 @@ export function AdminPage() {
                     required
                     value={adminProfile.email}
                     onChange={(e) => setAdminProfile({ ...adminProfile, email: e.target.value })}
+                    className="!bg-[#1a1a1a]"
                   />
                   <Input
                     label="New Password (optional, 8+ characters)"
@@ -1703,9 +1692,10 @@ export function AdminPage() {
                     value={adminProfile.new_password}
                     onChange={(e) => setAdminProfile({ ...adminProfile, new_password: e.target.value })}
                     placeholder="Leave blank to keep current"
+                    className="!bg-[#1a1a1a]"
                   />
                 </div>
-                <Button type="submit" size="sm" disabled={savingProfile}>
+                <Button type="submit" size="sm" disabled={savingProfile} className="uppercase tracking-[0.08em]">
                   {savingProfile ? 'Saving...' : 'Update Admin Credentials'}
                 </Button>
               </form>
@@ -1729,18 +1719,21 @@ export function AdminPage() {
                     labelClassName="leading-5 whitespace-nowrap"
                     value={settingsData.settings.store_name}
                     onChange={(e) => setSettingsData({ ...settingsData, settings: { ...settingsData.settings, store_name: e.target.value } })}
+                    className="!bg-[#1a1a1a]"
                   />
                   <Input
                     label="Brand Logo Text"
                     labelClassName="leading-5 whitespace-nowrap"
                     value={settingsData.settings.logo_text}
                     onChange={(e) => setSettingsData({ ...settingsData, settings: { ...settingsData.settings, logo_text: e.target.value } })}
+                    className="!bg-[#1a1a1a]"
                   />
                   <Input
                     label="WhatsApp Number"
                     labelClassName="leading-5 whitespace-nowrap"
                     value={settingsData.settings.whatsapp_number}
                     onChange={(e) => setSettingsData({ ...settingsData, settings: { ...settingsData.settings, whatsapp_number: e.target.value } })}
+                    className="!bg-[#1a1a1a]"
                   />
                   <Input
                     label="Free Shipping Threshold (Rs.)"
@@ -1753,6 +1746,7 @@ export function AdminPage() {
                         settings: { ...settingsData.settings, free_shipping_threshold: Number(e.target.value) },
                       })
                     }
+                    className="!bg-[#1a1a1a]"
                   />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
@@ -1772,6 +1766,7 @@ export function AdminPage() {
                         },
                       })
                     }
+                    className="!bg-[#1a1a1a]"
                   />
                   <Input
                     label="GA4 Measurement ID"
@@ -1779,12 +1774,14 @@ export function AdminPage() {
                     value={settingsData.settings.ga4_id}
                     onChange={(e) => setSettingsData({ ...settingsData, settings: { ...settingsData.settings, ga4_id: e.target.value } })}
                     placeholder="G-XXXXXXXXXX"
+                    className="!bg-[#1a1a1a]"
                   />
                   <Input
                     label="Meta Pixel ID"
                     labelClassName="leading-5 whitespace-nowrap"
                     value={settingsData.settings.meta_pixel_id}
                     onChange={(e) => setSettingsData({ ...settingsData, settings: { ...settingsData.settings, meta_pixel_id: e.target.value } })}
+                    className="!bg-[#1a1a1a]"
                   />
                 </div>
                 <div className="flex flex-wrap gap-4 pt-2 text-xs text-[#f2efe9]">
@@ -1808,42 +1805,43 @@ export function AdminPage() {
                     </label>
                   ))}
                 </div>
-                <Button type="submit" size="sm">
+                <Button type="submit" size="sm" className="uppercase tracking-[0.08em]">
                   Save Store Settings
                 </Button>
               </form>
 
               {/* Shipping Zones */}
               <div className="border border-[#262626] bg-[#121212] p-6 space-y-4">
-                <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Pakistan City Shipping Zones</h2>
+                <h2 className="text-sm font-semibold text-[#f2efe9]">Pakistan City Shipping Zones</h2>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   <input
                     placeholder="City"
                     value={newZone.city}
                     onChange={(e) => setNewZone({ ...newZone, city: e.target.value })}
-                    className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9]"
+                    className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none"
                   />
                   <input
                     placeholder="Province"
                     value={newZone.province}
                     onChange={(e) => setNewZone({ ...newZone, province: e.target.value })}
-                    className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9]"
+                    className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none"
                   />
                   <input
                     type="number"
                     placeholder="Rate (Rs.)"
                     value={newZone.base_rate}
                     onChange={(e) => setNewZone({ ...newZone, base_rate: Number(e.target.value) })}
-                    className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9]"
+                    className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none"
                   />
                   <input
                     placeholder="Est Days"
                     value={newZone.estimated_days}
                     onChange={(e) => setNewZone({ ...newZone, estimated_days: e.target.value })}
-                    className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9]"
+                    className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none"
                   />
                   <Button
                     size="sm"
+                    className="uppercase tracking-[0.08em]"
                     onClick={async () => {
                       if (!newZone.city) return;
                       await apiFetch('/api/admin/shipping-zones', {
@@ -1860,8 +1858,8 @@ export function AdminPage() {
                 </div>
                 <div className="divide-y divide-[#262626] text-xs tabular-nums">
                   {settingsData.shippingZones.map((z: ShippingZone) => (
-                    <div key={z.id} className="py-2.5 flex justify-between">
-                      <span className="text-[#f2efe9]">{z.city} <span className="text-[#8a8a8a]">({z.province}) · {z.estimated_days}</span></span>
+                    <div key={z.id} className="py-2 flex justify-between">
+                      <span className="text-[#f2efe9]">{z.city} ({z.province}) · <span className="text-[#8a8a8a]">{z.estimated_days}</span></span>
                       <span className="font-mono text-[#c9a45c]">Rs. {z.base_rate} (Free ≥ Rs. {z.free_shipping_above})</span>
                     </div>
                   ))}
@@ -1871,7 +1869,7 @@ export function AdminPage() {
               {/* Staff & Audit Log */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="border border-[#262626] bg-[#121212] p-5 space-y-4">
-                  <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Staff Accounts & Roles</h2>
+                  <h2 className="text-sm font-semibold text-[#f2efe9]">Staff Accounts & Roles</h2>
                   {staff.role === 'owner' && (
                     <form
                       onSubmit={async (e) => {
@@ -1891,7 +1889,7 @@ export function AdminPage() {
                         required
                         value={newStaff.name}
                         onChange={(e) => setNewStaff({ ...newStaff, name: e.target.value })}
-                        className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9]"
+                        className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none"
                       />
                       <input
                         placeholder="Email"
@@ -1899,7 +1897,7 @@ export function AdminPage() {
                         required
                         value={newStaff.email}
                         onChange={(e) => setNewStaff({ ...newStaff, email: e.target.value })}
-                        className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9]"
+                        className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none"
                       />
                       <input
                         placeholder="Password (8+)"
@@ -1908,37 +1906,37 @@ export function AdminPage() {
                         minLength={8}
                         value={newStaff.password}
                         onChange={(e) => setNewStaff({ ...newStaff, password: e.target.value })}
-                        className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9]"
+                        className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none"
                       />
                       <select
                         value={newStaff.role}
                         onChange={(e) => setNewStaff({ ...newStaff, role: e.target.value as any })}
-                        className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9]"
+                        className="border border-[#262626] bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
                       >
                         <option value="manager">Manager</option>
                         <option value="staff">Staff</option>
                         <option value="owner">Owner</option>
                       </select>
-                      <Button type="submit" size="sm" className="col-span-2">
+                      <Button type="submit" size="sm" className="col-span-2 uppercase tracking-[0.08em]">
                         Add Staff Member
                       </Button>
                     </form>
                   )}
                   <div className="divide-y divide-[#262626] text-xs">
                     {settingsData.staff.map((st: StaffUser) => (
-                      <div key={st.id} className="py-2.5 flex justify-between items-center">
+                      <div key={st.id} className="py-2 flex justify-between items-center">
                         <span className="text-[#f2efe9]">{st.name} <span className="text-[#8a8a8a]">({st.email})</span></span>
-                        <AdminBadge tone={st.role === 'owner' ? 'accent' : 'neutral'}>{st.role}</AdminBadge>
+                        <Badge tone="accent">{st.role}</Badge>
                       </div>
                     ))}
                   </div>
                 </div>
 
                 <div className="border border-[#262626] bg-[#121212] p-5 space-y-3">
-                  <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Audit Log</h2>
+                  <h2 className="text-sm font-semibold text-[#f2efe9]">Audit Log</h2>
                   <div className="divide-y divide-[#262626] text-xs max-h-64 overflow-y-auto">
                     {settingsData.auditLogs.map((log: any) => (
-                      <div key={log.id} className="py-2.5">
+                      <div key={log.id} className="py-2">
                         <p className="font-medium text-[#f2efe9]">{log.action} · {log.entity_type} {log.entity_id || ''}</p>
                         <p className="text-[#8a8a8a]">{log.staff_email} · {new Date(log.created_at).toLocaleString()}</p>
                       </div>
@@ -1950,8 +1948,8 @@ export function AdminPage() {
               {staff.role === 'owner' && (
                 <div className="border border-[#262626] bg-[#121212] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-[#f2efe9]">Launch Readiness — Sample Demo Orders</h2>
-                    <p className="text-xs text-[#8a8a8a] mt-0.5">
+                    <h2 className="text-sm font-semibold text-[#f2efe9]">Launch Readiness — Sample Demo Orders</h2>
+                    <p className="text-xs text-[#8a8a8a]">
                       Remove seeded sample orders (#1001 & #1002) before going live with real customer dispatches.
                     </p>
                   </div>
@@ -1979,27 +1977,26 @@ export function AdminPage() {
         }}
         title={activeOrder ? `Order ${activeOrder.order_number}` : ''}
         maxWidth="max-w-3xl"
-        surface="dark"
       >
         {activeOrder && (
           <div className="space-y-6">
             {printMode === 'label' ? (
-              <div className="space-y-4 bg-[#1a1a1a] p-6 border border-[#262626] max-w-md mx-auto text-[#f2efe9] print:bg-white print:text-black print:border-black">
-                <div className="flex items-start justify-between border-b border-[#262626] pb-3 print:border-black">
+              <div className="space-y-4 bg-[#1a1a1a] text-[#f2efe9] print:bg-white print:text-black p-6 border border-[#262626] print:border-black max-w-md mx-auto">
+                <div className="flex items-start justify-between border-b border-[#262626] print:border-black pb-3">
                   <div>
-                    <p className="font-display text-lg font-semibold tracking-wider">OUTFITS BY KD</p>
+                    <p className="font-display text-lg font-semibold tracking-wider text-[#f2efe9] print:text-black">OUTFITS BY KD</p>
                     <p className="text-[11px] text-[#8a8a8a] print:text-black">{settings?.address || 'Lahore, Pakistan'} · {settings?.contact_phone || '+923709317114'}</p>
                   </div>
                   <div className="text-right">
-                    <span className="inline-block border border-[#c9a45c] bg-[#c9a45c]/12 text-[#c9a45c] px-2.5 py-1 font-mono text-xs font-semibold print:border-black print:bg-transparent print:text-black">
+                    <span className="inline-block bg-[#c9a45c] text-[#0a0a0a] px-2.5 py-1 font-mono text-xs font-semibold">
                       {activeOrder.payment_method === 'cod' && activeOrder.payment_status !== 'paid' ? 'COD PARCEL' : 'PREPAID'}
                     </span>
-                    <p className="font-mono text-xs mt-1 text-[#f2efe9] print:text-black">{activeOrder.order_number}</p>
+                    <p className="font-mono text-xs mt-1 text-[#c9a45c] print:text-black">{activeOrder.order_number}</p>
                   </div>
                 </div>
 
-                <div className="space-y-1 text-xs border-b border-[#262626] pb-3 print:border-black">
-                  <p className="text-[10px] uppercase tracking-wider text-[#8a8a8a] print:text-black">Deliver To</p>
+                <div className="space-y-1 text-xs border-b border-[#262626] print:border-black pb-3">
+                  <p className="text-[10px] uppercase tracking-wider text-[#8a8a8a]">Deliver To</p>
                   <p className="text-sm font-semibold text-[#f2efe9] print:text-black">{activeOrder.shipping_address?.name}</p>
                   <p>{activeOrder.shipping_address?.address_line}</p>
                   <p className="font-semibold">
@@ -2008,14 +2005,14 @@ export function AdminPage() {
                   <p className="font-mono font-medium">Tel: {activeOrder.phone}</p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 text-xs border-b border-[#262626] pb-3 tabular-nums print:border-black">
+                <div className="grid grid-cols-2 gap-3 text-xs border-b border-[#262626] print:border-black pb-3 tabular-nums">
                   <div>
-                    <p className="text-[10px] uppercase text-[#8a8a8a] print:text-black">Courier / Tracking</p>
+                    <p className="text-[10px] uppercase text-[#8a8a8a]">Courier / Tracking</p>
                     <p className="font-semibold">{activeOrder.courier || 'Unassigned'}</p>
-                    <p className="font-mono text-[11px] text-[#8a8a8a] print:text-black">{activeOrder.tracking_number || 'Assign tracking #'}</p>
+                    <p className="font-mono text-[11px] text-[#c9a45c] print:text-black">{activeOrder.tracking_number || 'Assign tracking #'}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-[10px] uppercase text-[#8a8a8a] print:text-black">COD Collect Amount</p>
+                    <p className="text-[10px] uppercase text-[#8a8a8a]">COD Collect Amount</p>
                     <p className="font-mono text-base font-bold text-[#c9a45c] print:text-black">
                       {activeOrder.payment_method === 'cod' && activeOrder.payment_status !== 'paid'
                         ? formatMoney(activeOrder.total, 'PKR')
@@ -2025,9 +2022,7 @@ export function AdminPage() {
                 </div>
 
                 <div className="text-[11px] text-[#8a8a8a] print:text-black">
-                  <p className="font-semibold text-[#f2efe9] mb-1 print:text-black">
-                    Contents ({(activeOrder.items || []).reduce((s, i) => s + i.quantity, 0)} piece(s)):
-                  </p>
+                  <p className="font-semibold text-[#f2efe9] print:text-black mb-1">Contents ({(activeOrder.items || []).reduce((s, i) => s + i.quantity, 0)} piece(s)):</p>
                   {(activeOrder.items || []).map((it) => (
                     <p key={it.id}>
                       • {it.title} ({it.variant_title}) × {it.quantity}
@@ -2036,8 +2031,8 @@ export function AdminPage() {
                 </div>
 
                 <div className="flex gap-2 no-print pt-2">
-                  <Button size="sm" onClick={() => window.print()}>
-                    <Printer className="h-3.5 w-3.5" />
+                  <Button size="sm" className="uppercase tracking-[0.08em]" onClick={() => window.print()}>
+                    <Printer className="h-3.5 w-3.5"/>
                     Print Shipping Label
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setPrintMode(null)}>
@@ -2046,55 +2041,55 @@ export function AdminPage() {
                 </div>
               </div>
             ) : printMode ? (
-              <div className="space-y-6 bg-[#1a1a1a] p-6 border border-[#262626] text-[#f2efe9] print:bg-white print:text-black print:border-black">
-                <div className="flex justify-between items-start border-b border-[#262626] pb-4 print:border-black">
+              <div className="space-y-6 bg-[#1a1a1a] text-[#f2efe9] print:bg-white print:text-black p-6 border border-[#262626] print:border-black">
+                <div className="flex justify-between items-start border-b border-[#262626] print:border-black pb-4">
                   <div>
-                    <h2 className="font-display text-xl font-semibold">OUTFITS BY KD</h2>
+                    <h2 className="font-display text-xl font-semibold text-[#f2efe9] print:text-black">OUTFITS BY KD</h2>
                     <p className="text-xs text-[#8a8a8a] print:text-black">{settings?.address || 'Lahore, Pakistan'} · {settings?.contact_email || 'mansoorbalti112@gmail.com'}</p>
                   </div>
                   <div className="text-right text-xs">
                     <p className="font-mono font-semibold text-sm text-[#c9a45c] print:text-black">{printMode === 'invoice' ? 'TAX INVOICE' : 'PACKING SLIP'}</p>
                     <p className="font-mono">{activeOrder.order_number}</p>
-                    <p className="text-[#8a8a8a] print:text-black">{new Date(activeOrder.created_at).toLocaleDateString()}</p>
+                    <p className="text-[#8a8a8a]">{new Date(activeOrder.created_at).toLocaleDateString()}</p>
                   </div>
                 </div>
                 <div className="text-xs space-y-1">
                   <p className="font-semibold">Ship To: {activeOrder.shipping_address?.name}</p>
-                  <p className="text-[#8a8a8a] print:text-black">{activeOrder.shipping_address?.address_line}</p>
-                  <p className="text-[#8a8a8a] print:text-black">{activeOrder.shipping_address?.city}, {activeOrder.shipping_address?.province}</p>
+                  <p>{activeOrder.shipping_address?.address_line}</p>
+                  <p>{activeOrder.shipping_address?.city}, {activeOrder.shipping_address?.province}</p>
                   <p className="text-[#8a8a8a] print:text-black">Phone: {activeOrder.phone}</p>
                 </div>
                 <table className="w-full text-left text-xs border-collapse tabular-nums">
-                  <thead className="bg-[#121212] text-[10px] uppercase tracking-[0.12em] text-[#8a8a8a] print:bg-transparent print:text-black">
-                    <tr className="border-b border-[#262626] print:border-black">
-                      <th className="py-2 px-2">Item</th>
-                      <th className="py-2 px-2">SKU</th>
-                      <th className="py-2 px-2">Qty</th>
-                      {printMode === 'invoice' && <th className="py-2 px-2 text-right">Amount</th>}
+                  <thead>
+                    <tr className="border-b border-[#262626] print:border-black text-[#8a8a8a] uppercase tracking-[0.08em] text-[11px]">
+                      <th className="py-2">Item</th>
+                      <th className="py-2">SKU</th>
+                      <th className="py-2">Qty</th>
+                      {printMode === 'invoice' && <th className="py-2 text-right">Amount</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#262626] print:divide-black">
                     {(activeOrder.items || []).map((it) => (
                       <tr key={it.id}>
-                        <td className="py-2 px-2">{it.title} ({it.variant_title})</td>
-                        <td className="py-2 px-2 font-mono text-[#8a8a8a] print:text-black">{it.sku}</td>
-                        <td className="py-2 px-2">{it.quantity}</td>
-                        {printMode === 'invoice' && <td className="py-2 px-2 text-right">{formatMoney(it.price * it.quantity, 'PKR')}</td>}
+                        <td className="py-2">{it.title} ({it.variant_title})</td>
+                        <td className="py-2 font-mono text-[#c9a45c] print:text-black">{it.sku}</td>
+                        <td className="py-2">{it.quantity}</td>
+                        {printMode === 'invoice' && <td className="py-2 text-right">{formatMoney(it.price * it.quantity, 'PKR')}</td>}
                       </tr>
                     ))}
                   </tbody>
                 </table>
                 {printMode === 'invoice' && (
-                  <div className="text-right text-xs space-y-1 border-t border-[#262626] pt-3 tabular-nums print:border-black">
-                    <p className="text-[#8a8a8a] print:text-black">Subtotal: {formatMoney(activeOrder.subtotal, 'PKR')}</p>
-                    <p className="text-[#8a8a8a] print:text-black">Shipping: {formatMoney(activeOrder.shipping_total, 'PKR')}</p>
-                    {(activeOrder.credit_used || 0) > 0 && <p className="text-[#c9a45c] print:text-black">Store Credit: -{formatMoney(activeOrder.credit_used || 0, 'PKR')}</p>}
-                    <p className="font-semibold text-sm text-[#f2efe9] print:text-black">Total ({activeOrder.payment_method.toUpperCase()}): {formatMoney(activeOrder.total, 'PKR')}</p>
+                  <div className="text-right text-xs space-y-1 border-t border-[#262626] print:border-black pt-3 tabular-nums">
+                    <p>Subtotal: {formatMoney(activeOrder.subtotal, 'PKR')}</p>
+                    <p>Shipping: {formatMoney(activeOrder.shipping_total, 'PKR')}</p>
+                    {(activeOrder.credit_used || 0) > 0 && <p>Store Credit: -{formatMoney(activeOrder.credit_used || 0, 'PKR')}</p>}
+                    <p className="font-semibold text-sm text-[#c9a45c] print:text-black">Total ({activeOrder.payment_method.toUpperCase()}): {formatMoney(activeOrder.total, 'PKR')}</p>
                   </div>
                 )}
                 <div className="flex gap-2 no-print">
-                  <Button size="sm" onClick={() => window.print()}>
-                    <Printer className="h-3.5 w-3.5" />
+                  <Button size="sm" className="uppercase tracking-[0.08em]" onClick={() => window.print()}>
+                    <Printer className="h-3.5 w-3.5"/>
                     Print / Save PDF
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setPrintMode(null)}>
@@ -2106,15 +2101,15 @@ export function AdminPage() {
               <>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => setPrintMode('invoice')}>
-                    <FileText className="h-3.5 w-3.5" />
+                    <FileText className="h-3.5 w-3.5"/>
                     Invoice PDF
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setPrintMode('packing')}>
-                    <Printer className="h-3.5 w-3.5" />
+                    <Printer className="h-3.5 w-3.5"/>
                     Packing Slip
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setPrintMode('label')}>
-                    <Truck className="h-3.5 w-3.5" />
+                    <Truck className="h-3.5 w-3.5"/>
                     Courier Label
                   </Button>
                   {(() => {
@@ -2129,7 +2124,7 @@ export function AdminPage() {
                         rel="noreferrer"
                         className="inline-flex items-center gap-1.5 border border-[#3fb97a]/35 bg-[#3fb97a]/12 px-3 py-1.5 text-xs font-medium text-[#3fb97a] hover:bg-[#3fb97a]/20 transition-colors"
                       >
-                        <MessageCircle className="h-3.5 w-3.5" />
+                        <MessageCircle className="h-3.5 w-3.5"/>
                         WhatsApp Customer
                       </a>
                     ) : null;
@@ -2137,17 +2132,17 @@ export function AdminPage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs border border-[#262626] bg-[#1a1a1a] p-4">
-                  <div className="space-y-1">
-                    <p className="font-semibold text-[#c9a45c] uppercase tracking-[0.1em] text-[10px]">Customer & Address</p>
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-[#c9a45c] uppercase tracking-[0.08em] text-[10px]">Customer & Address</p>
                     <p className="text-[#f2efe9] font-medium">{activeOrder.shipping_address?.name}</p>
                     <p className="text-[#8a8a8a]">{activeOrder.shipping_address?.address_line}, {activeOrder.shipping_address?.city}</p>
                     <p className="text-[#8a8a8a]">{activeOrder.email} · {activeOrder.phone}</p>
                   </div>
-                  <div className="space-y-1">
-                    <p className="font-semibold text-[#c9a45c] uppercase tracking-[0.1em] text-[10px]">Fulfillment</p>
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-[#c9a45c] uppercase tracking-[0.08em] text-[10px]">Fulfillment</p>
                     <p className="text-[#f2efe9]">Courier: {activeOrder.courier || 'Unassigned'}</p>
                     <p className="text-[#8a8a8a]">Tracking: {activeOrder.tracking_number || 'Pending'}</p>
-                    <p className="text-[#f2efe9]">Total: {formatMoney(activeOrder.total, 'PKR')} ({activeOrder.payment_method.toUpperCase()})</p>
+                    <p className="text-[#f2efe9] font-medium">Total: {formatMoney(activeOrder.total, 'PKR')} ({activeOrder.payment_method.toUpperCase()})</p>
                   </div>
                 </div>
 
@@ -2214,8 +2209,9 @@ export function AdminPage() {
                     value={activeOrder.tracking_number || ''}
                     onChange={(e) => setActiveOrder({ ...activeOrder, tracking_number: e.target.value })}
                     placeholder="LEP-88492011"
+                    className="!bg-[#1a1a1a]"
                   />
-                  <Button type="submit" className="sm:col-span-2">
+                  <Button type="submit" className="sm:col-span-2 uppercase tracking-[0.1em]">
                     Save Order Update & Send Email
                   </Button>
                 </form>
@@ -2231,7 +2227,6 @@ export function AdminPage() {
         onClose={() => setEditingProduct(null)}
         title={editingProduct?.id ? `Edit ${editingProduct.title}` : 'New Atelier Product'}
         maxWidth="max-w-4xl"
-        surface="dark"
       >
         {editingProduct && (
           <form
@@ -2293,29 +2288,33 @@ export function AdminPage() {
                 required
                 value={editingProduct.title}
                 onChange={(e) => setEditingProduct({ ...editingProduct, title: e.target.value })}
+                className="!bg-[#1a1a1a]"
               />
               <Input
                 label="URL Slug"
                 value={editingProduct.slug}
                 onChange={(e) => setEditingProduct({ ...editingProduct, slug: e.target.value })}
                 placeholder="auto-generated-from-title"
+                className="!bg-[#1a1a1a]"
               />
               <Input
                 label="Vendor / Brand"
                 value={editingProduct.vendor}
                 onChange={(e) => setEditingProduct({ ...editingProduct, vendor: e.target.value })}
+                className="!bg-[#1a1a1a]"
               />
               <Input
                 label="Product Type"
                 value={editingProduct.product_type}
                 onChange={(e) => setEditingProduct({ ...editingProduct, product_type: e.target.value })}
+                className="!bg-[#1a1a1a]"
               />
             </div>
 
             {/* Pricing Section */}
             <div className="border border-[#262626] bg-[#1a1a1a] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#f2efe9]">Product Pricing (PKR)</span>
+                <span className="text-xs font-semibold text-[#f2efe9]">Product Pricing (PKR)</span>
                 {Number(editingProduct.selling_price) > 0 && (
                   <span className="text-xs text-[#8a8a8a] tabular-nums">
                     Storefront displays:{' '}
@@ -2324,7 +2323,7 @@ export function AdminPage() {
                       <>
                         {' '}
                         <span className="line-through text-[#8a8a8a]">{formatMoney(Number(editingProduct.original_price), 'PKR')}</span>{' '}
-                        <span className="text-[#c9a45c] font-semibold">
+                        <span className="text-[#3fb97a] font-semibold">
                           (Save {Math.round(((Number(editingProduct.original_price) - Number(editingProduct.selling_price)) / Number(editingProduct.original_price)) * 100)}%)
                         </span>
                       </>
@@ -2352,6 +2351,7 @@ export function AdminPage() {
                     }));
                   }}
                   placeholder="e.g. 3000"
+                  className="!bg-[#121212]"
                 />
                 <Input
                   label="Original Price (Rs.) (optional, only for discount)"
@@ -2371,6 +2371,7 @@ export function AdminPage() {
                     }));
                   }}
                   placeholder="Leave empty for no discount badge"
+                  className="!bg-[#121212]"
                 />
               </div>
               <p className="text-[11px] text-[#8a8a8a]">
@@ -2384,7 +2385,7 @@ export function AdminPage() {
                 rows={3}
                 value={editingProduct.description}
                 onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value })}
-                className="w-full border border-[#262626] bg-[#1a1a1a] px-3 py-2 text-xs text-[#f2efe9]"
+                className="w-full border border-[#262626] bg-[#1a1a1a] px-3 py-2 text-xs text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
               />
             </div>
 
@@ -2394,12 +2395,14 @@ export function AdminPage() {
                 value={editingProduct.fit_note || ''}
                 onChange={(e) => setEditingProduct({ ...editingProduct, fit_note: e.target.value })}
                 placeholder="e.g. Tailored relaxed silhouette. True to size."
+                className="!bg-[#1a1a1a]"
               />
               <Input
                 label="Fabric Care Instructions"
                 value={editingProduct.care_instructions || ''}
                 onChange={(e) => setEditingProduct({ ...editingProduct, care_instructions: e.target.value })}
                 placeholder="e.g. Cold gentle wash; line dry in shade."
+                className="!bg-[#1a1a1a]"
               />
             </div>
 
@@ -2421,16 +2424,14 @@ export function AdminPage() {
             {/* Variants Matrix */}
             <div className="space-y-2 border-t border-[#262626] pt-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#f2efe9]">
-                  Variants Matrix ({editingProduct.variants?.length || 0})
-                </span>
+                <span className="text-xs font-semibold text-[#f2efe9]">Variants Matrix ({editingProduct.variants?.length || 0})</span>
                 <Button type="button" size="sm" variant="outline" onClick={regenerateVariantMatrix}>
                   Rebuild Matrix
                 </Button>
               </div>
-              <div className="max-h-56 overflow-y-auto border border-[#262626] bg-[#121212]">
+              <div className="max-h-56 overflow-y-auto border border-[#262626]">
                 <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="bg-[#1a1a1a] border-b border-[#262626] text-[10px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                  <thead className="bg-[#1a1a1a] border-b border-[#262626] text-[11px] uppercase tracking-[0.08em] text-[#8a8a8a]">
                     <tr>
                       <th className="p-2">Option</th>
                       <th className="p-2">SKU</th>
@@ -2441,7 +2442,7 @@ export function AdminPage() {
                   </thead>
                   <tbody className="divide-y divide-[#262626] bg-[#121212]">
                     {(editingProduct.variants || []).map((v: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-[#1a1a1a]">
+                      <tr key={idx}>
                         <td className="p-2 text-[#f2efe9]">{[v.option1, v.option2].filter(Boolean).join(' / ') || 'Default'}</td>
                         <td className="p-2">
                           <input
@@ -2451,7 +2452,7 @@ export function AdminPage() {
                               copy[idx].sku = e.target.value;
                               setEditingProduct({ ...editingProduct, variants: copy });
                             }}
-                            className="w-28 border border-[#262626] bg-[#1a1a1a] px-2 py-1 font-mono text-xs text-[#f2efe9]"
+                            className="w-28 border border-[#262626] bg-[#1a1a1a] px-2 py-1 font-mono text-xs text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
                           />
                         </td>
                         <td className="p-2">
@@ -2466,7 +2467,7 @@ export function AdminPage() {
                               setEditingProduct({ ...editingProduct, variants: copy });
                             }}
                             placeholder="3000"
-                            className="w-24 border border-[#262626] bg-[#1a1a1a] px-2 py-1 text-xs text-[#f2efe9]"
+                            className="w-24 border border-[#262626] bg-[#1a1a1a] px-2 py-1 text-xs text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
                           />
                         </td>
                         <td className="p-2">
@@ -2480,7 +2481,7 @@ export function AdminPage() {
                               setEditingProduct({ ...editingProduct, variants: copy });
                             }}
                             placeholder="Optional"
-                            className="w-24 border border-[#262626] bg-[#1a1a1a] px-2 py-1 text-xs text-[#f2efe9]"
+                            className="w-24 border border-[#262626] bg-[#1a1a1a] px-2 py-1 text-xs text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
                           />
                         </td>
                         <td className="p-2">
@@ -2492,7 +2493,7 @@ export function AdminPage() {
                               copy[idx].stock_quantity = Number(e.target.value);
                               setEditingProduct({ ...editingProduct, variants: copy });
                             }}
-                            className="w-20 border border-[#262626] bg-[#1a1a1a] px-2 py-1 text-xs text-[#f2efe9]"
+                            className="w-20 border border-[#262626] bg-[#1a1a1a] px-2 py-1 text-xs text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
                           />
                         </td>
                       </tr>
@@ -2506,23 +2507,24 @@ export function AdminPage() {
               <Button type="button" variant="outline" onClick={() => setEditingProduct(null)}>
                 Cancel
               </Button>
-              <Button type="submit">Save Product</Button>
+              <Button type="submit" className="uppercase tracking-[0.1em]">Save Product</Button>
             </div>
           </form>
         )}
       </Modal>
 
       {/* CSV IMPORT MODAL */}
-      <Modal open={csvImportOpen} onClose={() => setCsvImportOpen(false)} title="Import Products from CSV" surface="dark">
+      <Modal open={csvImportOpen} onClose={() => setCsvImportOpen(false)} title="Import Products from CSV">
         <div className="space-y-4">
           <p className="text-xs text-[#8a8a8a]">Paste CSV rows (Title, Slug, Vendor, Type, Price, Stock):</p>
           <textarea
             rows={6}
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
-            className="w-full border border-[#262626] bg-[#1a1a1a] p-3 font-mono text-xs text-[#f2efe9]"
+            className="w-full border border-[#262626] bg-[#1a1a1a] p-3 font-mono text-xs text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
           />
           <Button
+            className="uppercase tracking-[0.1em]"
             onClick={async () => {
               const res = await apiFetch<{ imported: number }>('/api/admin/products/import/csv', {
                 method: 'POST',
@@ -2544,7 +2546,6 @@ export function AdminPage() {
         open={Boolean(editingCollection)}
         onClose={() => setEditingCollection(null)}
         title={editingCollection?.id ? `Edit ${editingCollection.title}` : 'Create Collection'}
-        surface="dark"
       >
         {editingCollection && (
           <form
@@ -2579,22 +2580,25 @@ export function AdminPage() {
               required
               value={editingCollection.title}
               onChange={(e) => setEditingCollection({ ...editingCollection, title: e.target.value })}
+              className="!bg-[#1a1a1a]"
             />
             <Input
               label="Slug"
               value={editingCollection.slug}
               onChange={(e) => setEditingCollection({ ...editingCollection, slug: e.target.value })}
+              className="!bg-[#1a1a1a]"
             />
             <Input
               label="Description"
               value={editingCollection.description}
               onChange={(e) => setEditingCollection({ ...editingCollection, description: e.target.value })}
+              className="!bg-[#1a1a1a]"
             />
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-[#8a8a8a]">Collection Cover Photo</span>
-                <label className="inline-flex items-center gap-1.5 border border-[#262626] bg-transparent px-2.5 py-1 text-xs font-medium text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer">
-                  <Upload className="h-3.5 w-3.5" />
+                <label className="inline-flex items-center gap-1.5 border border-[#262626] bg-[#1a1a1a] px-2.5 py-1 text-xs font-medium text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer">
+                  <Upload className="h-3.5 w-3.5"/>
                   <span>{uploadingThemeTarget === 'collection' ? 'Uploading...' : 'Upload from Gallery'}</span>
                   <input
                     type="file"
@@ -2621,7 +2625,7 @@ export function AdminPage() {
               </div>
               {editingCollection.image && (
                 <div className="h-24 w-full overflow-hidden border border-[#262626] bg-[#1a1a1a]">
-                  <ProductImage src={editingCollection.image} alt={editingCollection.title || 'Collection'} className="h-full w-full" />
+                  <ProductImage src={editingCollection.image} alt={editingCollection.title || 'Collection'} className="h-full w-full"/>
                 </div>
               )}
             </div>
@@ -2630,7 +2634,7 @@ export function AdminPage() {
               <select
                 value={editingCollection.type}
                 onChange={(e) => setEditingCollection({ ...editingCollection, type: e.target.value })}
-                className="w-full border border-[#262626] bg-[#1a1a1a] px-3 py-2 text-xs text-[#f2efe9]"
+                className="w-full border border-[#262626] bg-[#1a1a1a] px-3 py-2 text-xs text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
               >
                 <option value="manual">Manual (Pick Products)</option>
                 <option value="automatic">Automatic (Rule Builder)</option>
@@ -2639,7 +2643,7 @@ export function AdminPage() {
 
             {editingCollection.type === 'automatic' ? (
               <div className="space-y-2 border border-[#262626] bg-[#1a1a1a] p-3 text-xs">
-                <p className="font-semibold text-[#f2efe9]">Automatic Rule</p>
+                <p className="font-semibold text-[#c9a45c]">Automatic Rule</p>
                 <div className="grid grid-cols-3 gap-2">
                   <select
                     value={editingCollection.rules?.[0]?.field || 'price'}
@@ -2707,7 +2711,7 @@ export function AdminPage() {
               </div>
             )}
 
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full uppercase tracking-[0.1em]">
               Save Collection
             </Button>
           </form>
@@ -2722,7 +2726,6 @@ export function AdminPage() {
         }}
         title="Delete Product"
         maxWidth="max-w-md"
-        surface="dark"
       >
         {deletingProduct && (
           <div className="space-y-4">
@@ -2780,7 +2783,6 @@ export function AdminPage() {
         }}
         title="Clear Sample Demo Orders"
         maxWidth="max-w-md"
-        surface="dark"
       >
         <div className="space-y-4">
           <p className="text-sm text-[#f2efe9]">
