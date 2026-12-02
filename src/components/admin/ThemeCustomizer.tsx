@@ -771,16 +771,16 @@ export function ThemeCustomizer({
                       if (f) handleSlideImageUpload(f, 'desktop');
                     }}
                   />
-                  <div className="grid grid-cols-2 gap-2 mt-auto pt-1">
+                  <div className="flex flex-wrap items-center gap-2 mt-auto pt-1">
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="w-full"
+                      className="flex-1 min-w-0 !px-2.5 !gap-1.5 !whitespace-normal text-center leading-tight"
                       disabled={uploadingTarget !== null}
                       onClick={() => desktopInputRef.current?.click()}
                     >
-                      <Upload className="h-3.5 w-3.5"/>
+                      <Upload className="h-3.5 w-3.5 shrink-0"/>
                       <span>
                         {uploadingTarget === 'desktop'
                           ? 'Uploading...'
@@ -793,11 +793,11 @@ export function ThemeCustomizer({
                       type="button"
                       size="sm"
                       variant="danger"
-                      className="w-full"
+                      className="shrink-0 !px-2.5 !gap-1.5"
                       disabled={!currentBannerSources.hasDesktopOwn || uploadingTarget !== null}
                       onClick={() => handleSlideImageDelete('desktop')}
                     >
-                      <Trash2 className="h-3.5 w-3.5"/>
+                      <Trash2 className="h-3.5 w-3.5 shrink-0"/>
                       <span>Delete</span>
                     </Button>
                   </div>
@@ -860,16 +860,16 @@ export function ThemeCustomizer({
                       if (f) handleSlideImageUpload(f, 'mobile');
                     }}
                   />
-                  <div className="grid grid-cols-2 gap-2 mt-auto pt-1">
+                  <div className="flex flex-wrap items-center gap-2 mt-auto pt-1">
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="w-full"
+                      className="flex-1 min-w-0 !px-2.5 !gap-1.5 !whitespace-normal text-center leading-tight"
                       disabled={uploadingTarget !== null}
                       onClick={() => mobileInputRef.current?.click()}
                     >
-                      <Upload className="h-3.5 w-3.5"/>
+                      <Upload className="h-3.5 w-3.5 shrink-0"/>
                       <span>
                         {uploadingTarget === 'mobile'
                           ? 'Uploading...'
@@ -882,11 +882,11 @@ export function ThemeCustomizer({
                       type="button"
                       size="sm"
                       variant="danger"
-                      className="w-full"
+                      className="shrink-0 !px-2.5 !gap-1.5"
                       disabled={!currentBannerSources.hasMobileOwn || uploadingTarget !== null}
                       onClick={() => handleSlideImageDelete('mobile')}
                     >
-                      <Trash2 className="h-3.5 w-3.5"/>
+                      <Trash2 className="h-3.5 w-3.5 shrink-0"/>
                       <span>Delete</span>
                     </Button>
                   </div>
