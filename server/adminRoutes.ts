@@ -16,6 +16,12 @@ import {
   verifyPassword,
 } from './auth.ts';
 import { hydrateProducts, safeJsonParse } from './catalog.ts';
+import {
+  getEffectiveGatewayMode,
+  getGatewayEnvStatus,
+  resolveBankDetails,
+  signProofAccess,
+} from './paymentGateways.ts';
 
 export const adminRouter = Router();
 
@@ -250,6 +256,13 @@ adminRouter.get('/dashboard', (req, res) => {
   const abandonedCount = (db.prepare('SELECT COUNT(*) as c FROM abandoned_carts WHERE recovered = 0').get() as { c: number }).c;
   const pendingReviews = (db.prepare("SELECT COUNT(*) as c FROM reviews WHERE status = 'pending'").get() as { c: number }).c;
   const pendingReturns = (db.prepare("SELECT COUNT(*) as c FROM returns WHERE status = 'requested'").get() as { c: number }).c;
+  const pendingPayments = (
+    db
+      .prepare(
+        "SELECT COUNT(*) as c FROM orders WHERE payment_method != 'cod' AND payment_status IN ('awaiting_verification', 'pending', 'failed') AND order_status != 'cancelled'"
+      )
+      .get() as { c: number }
+  ).c;
 
   const settings = db.prepare('SELECT low_stock_threshold FROM site_settings WHERE id = 1').get() as { low_stock_threshold: number } | undefined;
   const lowStockThreshold = settings?.low_stock_threshold ?? 5;
@@ -321,6 +334,7 @@ adminRouter.get('/dashboard', (req, res) => {
       abandonedCount,
       pendingReviews,
       pendingReturns,
+      pendingPayments,
       newCustomers,
       returningCustomers,
     },
@@ -354,15 +368,158 @@ adminRouter.get('/orders', (req, res) => {
   const enriched = rows.map((r) => {
     const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(r.id);
     const events = db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY created_at ASC, id ASC').all(r.id);
+    const { payment_token: _pt, gateway_raw_response: _grr, ...safeOrder } = r;
     return {
-      ...r,
+      ...safeOrder,
       shipping_address: safeJsonParse(r.shipping_address, {}),
+      payment_proof_signed_url: r.payment_proof_url ? signProofAccess(r.payment_proof_url, 3600) : null,
       items,
       events,
     };
   });
 
   res.json({ orders: enriched });
+});
+
+// --- 6.2b Pending Payments Verification Queue ---
+adminRouter.get('/payments/pending', (_req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT * FROM orders
+       WHERE payment_method != 'cod'
+         AND payment_status IN ('awaiting_verification', 'pending', 'failed')
+         AND order_status != 'cancelled'
+       ORDER BY
+         CASE payment_status
+           WHEN 'awaiting_verification' THEN 0
+           WHEN 'pending' THEN 1
+           ELSE 2
+         END ASC,
+         created_at DESC`
+    )
+    .all() as any[];
+
+  const orders = rows.map((r) => {
+    const { payment_token: _pt, gateway_raw_response: _grr, ...safeOrder } = r;
+    return {
+      ...safeOrder,
+      shipping_address: safeJsonParse(r.shipping_address, {}),
+      payment_proof_signed_url: r.payment_proof_url ? signProofAccess(r.payment_proof_url, 3600) : null,
+      items: db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(r.id),
+      events: db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY created_at ASC, id ASC').all(r.id),
+    };
+  });
+
+  const counts = {
+    awaitingVerification: orders.filter((o) => o.payment_status === 'awaiting_verification').length,
+    pending: orders.filter((o) => o.payment_status === 'pending').length,
+    failed: orders.filter((o) => o.payment_status === 'failed').length,
+  };
+
+  res.json({ orders, counts });
+});
+
+adminRouter.post('/payments/:orderId/verify', (req: AuthedRequest, res) => {
+  const id = Number(req.params.orderId);
+  const parsed = z
+    .object({
+      action: z.enum(['approve', 'reject']),
+      reason: z.string().optional().default(''),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid payment verification action.' });
+  }
+
+  const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(id) as any;
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+  if (order.order_status === 'cancelled') {
+    return res.status(400).json({ error: 'Cannot verify payment for a cancelled order.' });
+  }
+  if (order.payment_status === 'paid') {
+    return res.status(400).json({ error: 'Order is already marked as Paid.' });
+  }
+
+  if (parsed.data.action === 'approve') {
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE orders
+         SET payment_status = 'paid',
+             order_status = CASE WHEN order_status = 'placed' THEN 'confirmed' ELSE order_status END,
+             payment_verified_at = datetime('now'),
+             payment_rejected_reason = NULL,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(id);
+      db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+        id,
+        'confirmed',
+        `Payment verified and marked Paid by ${req.staff?.name || 'Admin'}${order.payment_reference ? ` (TID: ${order.payment_reference})` : ''}`
+      );
+    })();
+
+    db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+      order.email,
+      `Payment Verified for Order ${order.order_number} — Outfits By KD`,
+      'payment_verified',
+      `Your payment of Rs. ${Number(order.total).toLocaleString()} for Order ${order.order_number} has been verified. Your order is now confirmed for dispatch.`
+    );
+    recordAudit(req.staff, 'APPROVE_PAYMENT', 'order', order.order_number, `TID=${order.payment_reference || 'N/A'}`);
+    return res.json({ ok: true, payment_status: 'paid' });
+  }
+
+  const reason = parsed.data.reason.trim();
+  if (reason.length < 3) {
+    return res.status(400).json({ error: 'Please enter a clear rejection reason for the customer.' });
+  }
+
+  const siteBase = (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const payUrl = `${siteBase}/payment/${encodeURIComponent(order.order_number)}`;
+
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE orders
+       SET payment_status = 'failed',
+           payment_rejected_reason = ?,
+           updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(reason, id);
+    db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+      id,
+      'payment_rejected',
+      `Payment rejected by ${req.staff?.name || 'Admin'}: ${reason}`
+    );
+  })();
+
+  db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+    order.email,
+    `Payment Action Required for Order ${order.order_number} — Outfits By KD`,
+    'payment_rejected',
+    `We could not verify payment for Order ${order.order_number}. Reason: ${reason}. Please resubmit valid payment proof here: ${payUrl}`
+  );
+  recordAudit(req.staff, 'REJECT_PAYMENT', 'order', order.order_number, reason);
+  return res.json({ ok: true, payment_status: 'failed' });
+});
+
+adminRouter.post('/payments/:orderId/remind', (req: AuthedRequest, res) => {
+  const id = Number(req.params.orderId);
+  const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(id) as any;
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+  if (order.payment_status === 'paid' || order.payment_status === 'cod' || order.order_status === 'cancelled') {
+    return res.status(400).json({ error: 'Payment reminder is only applicable for unpaid active orders.' });
+  }
+
+  const siteBase = (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const payUrl = `${siteBase}/payment/${encodeURIComponent(order.order_number)}`;
+  db.prepare("UPDATE orders SET reminder_sent_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(id);
+  db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+    order.email,
+    `Payment Reminder for Order ${order.order_number} — Outfits By KD`,
+    'payment_reminder',
+    `Reminder: Complete payment of Rs. ${Number(order.total).toLocaleString()} for Order ${order.order_number} before the 24-hour window closes: ${payUrl}`
+  );
+  recordAudit(req.staff, 'SEND_PAYMENT_REMINDER', 'order', order.order_number);
+  res.json({ ok: true });
 });
 
 adminRouter.patch('/orders/:id', (req: AuthedRequest, res) => {
@@ -1272,6 +1429,9 @@ adminRouter.get('/settings', (_req, res) => {
       }),
       social_links: safeJsonParse(raw.social_links, {}),
       payment_methods: safeJsonParse(raw.payment_methods, {}),
+      bank_details: resolveBankDetails(raw),
+      gateway_mode: getEffectiveGatewayMode(raw),
+      gateway_status: getGatewayEnvStatus(),
       return_days: Math.max(1, Number(raw?.return_days || 7)),
     },
     shippingZones,
@@ -1364,6 +1524,12 @@ adminRouter.put('/settings', (req: AuthedRequest, res) => {
         )
       : rawMsgs;
 
+  const bankInput = s.bank_details && typeof s.bank_details === 'object' ? s.bank_details : undefined;
+  const nextGatewayMode =
+    s.gateway_mode && ['coming_soon', 'sandbox', 'live'].includes(String(s.gateway_mode))
+      ? String(s.gateway_mode)
+      : undefined;
+
   db.transaction(() => {
     db.prepare(
       `UPDATE site_settings SET
@@ -1372,7 +1538,10 @@ adminRouter.put('/settings', (req: AuthedRequest, res) => {
         announcement_messages=?, contact_email=?, contact_phone=?, whatsapp_number=?, address=?,
         tax_percent=?, free_shipping_threshold=?, low_stock_threshold=?, return_days=?,
         popup_enabled=?, popup_title=?, popup_subtitle=?, popup_discount_code=?,
-        ga4_id=?, meta_pixel_id=?, payment_methods=?, updated_at=datetime('now')
+        ga4_id=?, meta_pixel_id=?, payment_methods=?,
+        bank_details=COALESCE(?, bank_details),
+        gateway_mode=COALESCE(?, gateway_mode),
+        updated_at=datetime('now')
        WHERE id = 1`
     ).run(
       s.store_name,
@@ -1396,7 +1565,17 @@ adminRouter.put('/settings', (req: AuthedRequest, res) => {
       s.popup_discount_code || '',
       s.ga4_id || '',
       s.meta_pixel_id || '',
-      JSON.stringify(s.payment_methods || {})
+      JSON.stringify(s.payment_methods || {}),
+      bankInput
+        ? JSON.stringify({
+            bank_name: String(bankInput.bank_name || '').trim(),
+            account_title: String(bankInput.account_title || '').trim(),
+            account_no: String(bankInput.account_no || '').trim(),
+            iban: String(bankInput.iban || '').trim(),
+            instructions: String(bankInput.instructions || '').trim(),
+          })
+        : null,
+      nextGatewayMode ?? null
     );
 
     if (nextReturnDays !== prevReturnDays) {

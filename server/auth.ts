@@ -113,6 +113,16 @@ export function clearAuthCookie(res: Response, name: string) {
 
 export function verifyCsrfIfCookieAuth(req: Request, res: Response, next: NextFunction) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  // Payment gateway return/webhook callbacks originate from external payment servers/forms
+  // and authenticate via strict cryptographic HMAC signature verification inside their handlers.
+  const fullPath = req.originalUrl.split('?')[0];
+  if (
+    fullPath === '/api/payment/webhook' ||
+    fullPath === '/api/gateway/jazzcash/return' ||
+    fullPath === '/api/gateway/easypaisa/return'
+  ) {
+    return next();
+  }
   const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '));
   if (hasBearer) return next();
   const hasCustomHeader = req.headers['x-requested-with'] === 'XMLHttpRequest';

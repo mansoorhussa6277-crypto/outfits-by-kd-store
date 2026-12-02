@@ -11,6 +11,7 @@ import {
   attachCustomer,
   AuthedRequest,
   clearAuthCookie,
+  extractBearerOrCookie,
   hashPassword,
   rateLimit,
   requireCustomer,
@@ -18,6 +19,7 @@ import {
   signToken,
   verifyCsrfIfCookieAuth,
   verifyPassword,
+  verifyToken,
 } from './server/auth.ts';
 import {
   calculateDiscountAmount,
@@ -25,6 +27,20 @@ import {
   hydrateProducts,
   safeJsonParse,
 } from './server/catalog.ts';
+import {
+  buildEasypaisaCheckoutPayload,
+  buildJazzCashCheckoutPayload,
+  getEasypaisaSecretForMode,
+  getEffectiveGatewayMode,
+  getGatewayEnvStatus,
+  getJazzCashSecretForMode,
+  getProofsDir,
+  resolveBankDetails,
+  signProofAccess,
+  verifyEasypaisaHash,
+  verifyJazzCashHash,
+  verifyProofAccess,
+} from './server/paymentGateways.ts';
 import { adminRouter } from './server/adminRoutes.ts';
 
 process.on('uncaughtException', (err) => {
@@ -40,12 +56,14 @@ process.on('unhandledRejection', (reason) => {
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '8mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(cookieParser());
 
 const uploadsDir = path.resolve(process.cwd(), 'data', 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
+getProofsDir();
 app.use(
   '/uploads',
   (_req, res, next) => {
@@ -71,20 +89,222 @@ function getMenuTree(handle: string) {
   }));
 }
 
+function getRawSiteSettingsRow() {
+  return db.prepare('SELECT * FROM site_settings WHERE id = 1').get() as any;
+}
+
 function getSiteSettings() {
-  const raw = db.prepare('SELECT * FROM site_settings WHERE id = 1').get() as any;
+  const raw = getRawSiteSettingsRow();
+  const { bank_details: _hiddenBankDetails, ...safeRaw } = raw || {};
   return {
-    ...raw,
-    announcement_messages: safeJsonParse(raw.announcement_messages, []),
-    announcement_config: safeJsonParse(raw.announcement_config, {
+    ...safeRaw,
+    announcement_messages: safeJsonParse(raw?.announcement_messages, []),
+    announcement_config: safeJsonParse(raw?.announcement_config, {
       enabled: true,
       bg_color: '#18181B',
       text_color: '#FAF9F6',
     }),
-    social_links: safeJsonParse(raw.social_links, {}),
-    payment_methods: safeJsonParse(raw.payment_methods, {}),
+    social_links: safeJsonParse(raw?.social_links, {}),
+    payment_methods: safeJsonParse(raw?.payment_methods, {
+      cod: true,
+      bank_transfer: true,
+      jazzcash: true,
+      easypaisa: true,
+      card: false,
+    }),
+    gateway_mode: getEffectiveGatewayMode(raw),
+    gateway_status: getGatewayEnvStatus(),
     return_days: Math.max(1, Number(raw?.return_days || 7)),
   };
+}
+
+function getBaseUrl(req: express.Request): string {
+  const configured = process.env.APP_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000').split(',')[0].trim();
+  return `${proto}://${host}`;
+}
+
+function normalizePkMobile(raw: string): string {
+  let digits = String(raw || '').replace(/[^\d+]/g, '');
+  if (digits.startsWith('+92')) digits = '0' + digits.slice(3);
+  else if (digits.startsWith('92') && digits.length === 12) digits = '0' + digits.slice(2);
+  return digits;
+}
+
+function normalizeOrderNumberParam(raw: string): string {
+  const clean = decodeURIComponent(String(raw || '')).trim();
+  if (!clean) return '';
+  return clean.startsWith('#') ? clean : `#${clean}`;
+}
+
+function sanitizeOrderForClient(order: any) {
+  if (!order) return null;
+  const { payment_token: _pt, gateway_raw_response: _grr, ...rest } = order;
+  return {
+    ...rest,
+    shipping_address: typeof order.shipping_address === 'string' ? safeJsonParse(order.shipping_address, {}) : order.shipping_address,
+    payment_proof_signed_url: order.payment_proof_url ? signProofAccess(order.payment_proof_url, 3600) : null,
+  };
+}
+
+function getOrderCookieTokenMap(req: express.Request): Record<string, string> {
+  const rawCookie = req.cookies?.obkd_order_access;
+  if (typeof rawCookie !== 'string' || !rawCookie) return {};
+  const verified = verifyToken(rawCookie) as any;
+  if (verified && verified.kind === 'customer' && typeof verified.orders === 'object' && verified.orders) {
+    return verified.orders;
+  }
+  return {};
+}
+
+function setOrderAccessCookie(res: express.Response, req: express.Request, orderNumber: string, paymentToken: string) {
+  const existing = getOrderCookieTokenMap(req);
+  const keys = Object.keys(existing).slice(-9);
+  const nextMap: Record<string, string> = {};
+  for (const k of keys) nextMap[k] = existing[k];
+  nextMap[orderNumber] = paymentToken;
+
+  const signed = signToken(
+    { sub: 0, email: orderNumber, kind: 'customer', orders: nextMap } as any,
+    60 * 60 * 24 * 7
+  );
+  setAuthCookie(res, 'obkd_order_access', signed);
+}
+
+function authorizeOrderPaymentAccess(
+  req: AuthedRequest,
+  order: any
+): 'authorized' | 'forbidden' | 'needs_verification' {
+  if (!order) return 'needs_verification';
+
+  if (req.customer) {
+    if (order.customer_id && req.customer.id !== order.customer_id) {
+      return 'forbidden';
+    }
+    if (order.customer_id && req.customer.id === order.customer_id) {
+      return 'authorized';
+    }
+    if (!order.customer_id && req.customer.email.toLowerCase() === String(order.email || '').toLowerCase()) {
+      return 'authorized';
+    }
+  }
+
+  const headerToken = String(req.headers['x-payment-token'] || '').trim();
+  const queryToken = String(req.query.token || '').trim();
+  const cookieTokens = getOrderCookieTokenMap(req);
+  const cookieToken = String(cookieTokens[order.order_number] || '').trim();
+  const storedToken = String(order.payment_token || '').trim();
+
+  if (storedToken) {
+    for (const candidate of [headerToken, queryToken, cookieToken]) {
+      if (candidate && candidate.length === storedToken.length) {
+        if (crypto.timingSafeEqual(Buffer.from(candidate, 'utf8'), Buffer.from(storedToken, 'utf8'))) {
+          return 'authorized';
+        }
+      }
+    }
+  }
+
+  return 'needs_verification';
+}
+
+let lastDeadlineCheckMs = 0;
+export function processPaymentDeadlines(force = false) {
+  const nowMs = Date.now();
+  if (!force && nowMs - lastDeadlineCheckMs < 30_000) return;
+  lastDeadlineCheckMs = nowMs;
+  if (!db) return;
+
+  const nowIso = new Date(nowMs).toISOString();
+  const twelveHoursAheadIso = new Date(nowMs + 12 * 60 * 60 * 1000).toISOString();
+  const siteBase = (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
+
+  try {
+    // 1. Send payment reminder when <= 12h left and not yet reminded
+    const remindCandidates = db
+      .prepare(
+        `SELECT id, order_number, email, total, payment_deadline
+         FROM orders
+         WHERE payment_method != 'cod'
+           AND payment_status IN ('pending', 'failed')
+           AND order_status = 'placed'
+           AND payment_deadline IS NOT NULL
+           AND payment_deadline > ?
+           AND payment_deadline <= ?
+           AND reminder_sent_at IS NULL`
+      )
+      .all(nowIso, twelveHoursAheadIso) as any[];
+
+    for (const ord of remindCandidates) {
+      const payUrl = `${siteBase}/payment/${encodeURIComponent(ord.order_number)}`;
+      db.prepare('UPDATE orders SET reminder_sent_at = ? WHERE id = ?').run(nowIso, ord.id);
+      db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+        ord.email,
+        `Payment Reminder for Order ${ord.order_number} — Outfits By KD`,
+        'payment_reminder',
+        `Your order ${ord.order_number} (Rs. ${Number(ord.total).toLocaleString()}) is awaiting payment. Complete payment before ${new Date(ord.payment_deadline).toLocaleString()} at ${payUrl}`
+      );
+    }
+
+    // 2. Auto-cancel expired unpaid orders past 24h deadline
+    const expiredOrders = db
+      .prepare(
+        `SELECT id, order_number, email, total
+         FROM orders
+         WHERE payment_method != 'cod'
+           AND payment_status IN ('pending', 'failed')
+           AND order_status = 'placed'
+           AND payment_deadline IS NOT NULL
+           AND payment_deadline <= ?`
+      )
+      .all(nowIso) as any[];
+
+    if (expiredOrders.length > 0) {
+      db.transaction(() => {
+        for (const ord of expiredOrders) {
+          db.prepare(
+            `UPDATE orders
+             SET order_status = 'cancelled',
+                 payment_status = 'failed',
+                 payment_rejected_reason = COALESCE(payment_rejected_reason, '24-hour payment deadline expired'),
+                 updated_at = datetime('now')
+             WHERE id = ?`
+          ).run(ord.id);
+
+          const items = db.prepare('SELECT product_id, variant_id, quantity FROM order_items WHERE order_id = ?').all(ord.id) as any[];
+          for (const it of items) {
+            const vr = db.prepare('SELECT stock_quantity, track_inventory FROM product_variants WHERE id = ?').get(it.variant_id) as any;
+            if (vr && vr.track_inventory) {
+              const nextQty = Number(vr.stock_quantity || 0) + Number(it.quantity || 0);
+              db.prepare("UPDATE product_variants SET stock_quantity = ?, updated_at = datetime('now') WHERE id = ?").run(
+                nextQty,
+                it.variant_id
+              );
+              db.prepare(
+                'INSERT INTO stock_history (variant_id, product_id, delta, previous_qty, new_qty, reason) VALUES (?, ?, ?, ?, ?, ?)'
+              ).run(it.variant_id, it.product_id, it.quantity, vr.stock_quantity, nextQty, 'payment_expired');
+            }
+          }
+
+          db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+            ord.id,
+            'cancelled',
+            'Order auto-cancelled: 24-hour payment deadline expired.'
+          );
+          db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+            ord.email,
+            `Order ${ord.order_number} Cancelled (Payment Expired) — Outfits By KD`,
+            'order_cancelled_unpaid',
+            `Order ${ord.order_number} was automatically cancelled because payment was not completed within 24 hours.`
+          );
+        }
+      })();
+    }
+  } catch (err) {
+    console.error('[PaymentDeadlines] Processing error:', err);
+  }
 }
 
 // --- Bootstrap Storefront State ---
@@ -489,22 +709,27 @@ app.post('/api/discounts/validate', (req, res) => {
   });
 });
 
-// --- Checkout (Zod Validated, Transactional Stock Deduction, Auto Order #) ---
+// --- Checkout (Zod Validated, Strict Mobile & Payment Method Checks, Idempotency, 24h Deadline) ---
 const checkoutSchema = z.object({
-  email: z.string().email('Enter a valid email address'),
+  email: z.string().trim().email('Enter a valid email address'),
   phone: z
     .string()
-    .regex(/^(\+92|0)?3\d{2}[-\s]?\d{7}$/, 'Enter a valid Pakistani mobile number (e.g. 0300-1234567)'),
-  name: z.string().min(2, 'Full name is required'),
-  address_line: z.string().min(5, 'Complete street address is required'),
-  city: z.string().min(2, 'City is required'),
-  province: z.string().min(2, 'Province is required'),
+    .trim()
+    .refine((val) => /^03\d{9}$/.test(normalizePkMobile(val)), 'Enter a valid Pakistani mobile number in 03XXXXXXXXX format (e.g. 03001234567)'),
+  name: z.string().trim().min(2, 'Full name is required'),
+  address_line: z.string().trim().min(5, 'Complete street address is required'),
+  city: z.string().trim().min(2, 'City is required'),
+  province: z.string().trim().min(2, 'Province is required'),
   postal_code: z.string().optional().default(''),
-  payment_method: z.enum(['cod', 'jazzcash', 'easypaisa', 'bank_transfer', 'card']),
+  payment_method: z.enum(
+    ['cod', 'jazzcash', 'easypaisa', 'bank_transfer', 'card'],
+    'Please select a payment method before placing your order.'
+  ),
   payment_reference: z.string().optional().default(''),
   discount_code: z.string().optional().default(''),
   notes: z.string().optional().default(''),
   use_store_credit: z.boolean().optional().default(false),
+  idempotency_key: z.string().trim().max(120).optional().default(''),
   session_id: z.string().optional().default(''),
   website_hp: z.string().optional().default(''), // honeypot field
   items: z
@@ -527,7 +752,50 @@ app.post('/api/checkout', rateLimit('checkout', 12, 60_000), attachCustomer, (re
     return res.status(400).json({ error: 'Invalid submission.' });
   }
 
+  const normalizedPhone = normalizePkMobile(input.phone);
+  const rawSettings = getRawSiteSettingsRow();
   const settings = getSiteSettings();
+  const gatewayMode = getEffectiveGatewayMode(rawSettings);
+  const envStatus = getGatewayEnvStatus();
+  const pmFlags = settings.payment_methods || {};
+
+  // Duplicate order protection via idempotency key
+  if (input.idempotency_key) {
+    const existingDup = db.prepare('SELECT * FROM orders WHERE idempotency_key = ?').get(input.idempotency_key) as any;
+    if (existingDup) {
+      const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(existingDup.id);
+      if (existingDup.payment_token) {
+        setOrderAccessCookie(res, req, existingDup.order_number, existingDup.payment_token);
+      }
+      return res.json({
+        order: {
+          ...sanitizeOrderForClient(existingDup),
+          items,
+          payment_token: existingDup.payment_token || undefined,
+        },
+        duplicatePrevented: true,
+      });
+    }
+  }
+
+  if (!pmFlags[input.payment_method]) {
+    return res.status(400).json({ error: 'Selected payment method is currently disabled.' });
+  }
+  if (['jazzcash', 'easypaisa', 'card'].includes(input.payment_method)) {
+    if (gatewayMode === 'coming_soon') {
+      return res.status(400).json({
+        error: `${input.payment_method.toUpperCase()} online checkout is coming soon. Please choose Bank Transfer (Bank Alfalah) or Cash on Delivery.`,
+      });
+    }
+    if (gatewayMode === 'live') {
+      if (input.payment_method === 'jazzcash' && !envStatus.jazzcashConfigured) {
+        return res.status(400).json({ error: 'JazzCash live merchant credentials are not configured yet.' });
+      }
+      if (input.payment_method === 'easypaisa' && !envStatus.easypaisaConfigured) {
+        return res.status(400).json({ error: 'Easypaisa live merchant credentials are not configured yet.' });
+      }
+    }
+  }
 
   try {
     const orderResult = db.transaction(() => {
@@ -648,10 +916,16 @@ app.post('/api/checkout', rateLimit('checkout', 12, 60_000), attachCustomer, (re
       const nextNum = 1001 + (lastOrder?.maxId || 0);
       const orderNumber = `#${nextNum}`;
 
-      const paymentStatus = (total === 0 || (input.payment_method === 'card' && input.payment_reference)) ? 'paid' : 'pending';
+      const isCod = input.payment_method === 'cod' && total > 0;
+      const paymentStatus = total === 0 ? 'paid' : isCod ? 'cod' : 'pending';
+      const orderStatus = total === 0 || isCod ? 'confirmed' : 'placed';
+      const paymentDeadline =
+        paymentStatus === 'pending' ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() : null;
+      const paymentToken = crypto.randomBytes(24).toString('hex');
+
       const shippingAddr = {
         name: input.name,
-        phone: input.phone,
+        phone: normalizedPhone,
         address_line: input.address_line,
         city: input.city,
         province: input.province,
@@ -664,14 +938,15 @@ app.post('/api/checkout', rateLimit('checkout', 12, 60_000), attachCustomer, (re
             `INSERT INTO orders (
               order_number, customer_id, email, phone, shipping_address,
               subtotal, discount_total, shipping_total, tax_total, credit_used, total,
-              payment_method, payment_status, fulfillment_status, order_status, notes, discount_code
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unfulfilled', 'placed', ?, ?)`
+              payment_method, payment_status, fulfillment_status, order_status, notes, discount_code,
+              payment_deadline, payment_token, idempotency_key
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unfulfilled', ?, ?, ?, ?, ?, ?)`
           )
           .run(
             orderNumber,
             req.customer?.id ?? null,
             input.email.toLowerCase(),
-            input.phone,
+            normalizedPhone,
             JSON.stringify(shippingAddr),
             subtotal,
             discountTotal,
@@ -681,8 +956,12 @@ app.post('/api/checkout', rateLimit('checkout', 12, 60_000), attachCustomer, (re
             total,
             input.payment_method,
             paymentStatus,
-            input.notes || (input.payment_reference ? `Payment Ref: ${input.payment_reference}` : ''),
-            cleanCode || null
+            orderStatus,
+            input.notes || '',
+            cleanCode || null,
+            paymentDeadline,
+            paymentToken,
+            input.idempotency_key || null
           ).lastInsertRowid
       );
 
@@ -695,10 +974,12 @@ app.post('/api/checkout', rateLimit('checkout', 12, 60_000), attachCustomer, (re
 
       db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
         orderId,
-        'placed',
-        creditUsed > 0
-          ? `Order placed via ${input.payment_method.toUpperCase()} (Store Credit applied: Rs. ${creditUsed.toLocaleString()})`
-          : `Order placed via ${input.payment_method.toUpperCase()}`
+        orderStatus,
+        isCod
+          ? 'Order confirmed (Cash on Delivery).'
+          : total === 0
+          ? 'Order confirmed (Paid via Store Credit).'
+          : `Order placed via ${input.payment_method.toUpperCase()} — Pending Payment (24h window).`
       );
 
       if (req.customer) {
@@ -726,22 +1007,38 @@ app.post('/api/checkout', rateLimit('checkout', 12, 60_000), attachCustomer, (re
         total,
         payment_method: input.payment_method,
         payment_status: paymentStatus,
+        order_status: orderStatus,
+        payment_deadline: paymentDeadline,
+        payment_token: paymentToken,
         shipping_address: shippingAddr,
         items: lineItems,
       };
     })();
 
-    db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
-      input.email.toLowerCase(),
-      `Order ${orderResult.order_number} Confirmed — Outfits By KD`,
-      'order_confirmation',
-      `Thank you ${input.name}! Order ${orderResult.order_number} confirmed. Payable Total: Rs. ${orderResult.total.toLocaleString()} (${input.payment_method.toUpperCase()}) to ${input.city}.`
-    );
+    setOrderAccessCookie(res, req, orderResult.order_number, orderResult.payment_token);
+
+    const baseUrl = getBaseUrl(req);
+    const payUrl = `${baseUrl}/payment/${encodeURIComponent(orderResult.order_number)}`;
+    if (orderResult.payment_status === 'pending') {
+      db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+        input.email.toLowerCase(),
+        `Complete Payment for Order ${orderResult.order_number} — Outfits By KD`,
+        'order_payment_pending',
+        `Thank you ${input.name}! Order ${orderResult.order_number} (Rs. ${orderResult.total.toLocaleString()}) is reserved for 24 hours. Pay Now: ${payUrl}`
+      );
+    } else {
+      db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+        input.email.toLowerCase(),
+        `Order ${orderResult.order_number} Confirmed — Outfits By KD`,
+        'order_confirmation',
+        `Thank you ${input.name}! Order ${orderResult.order_number} is Confirmed (${orderResult.payment_status === 'cod' ? 'Cash on Delivery' : 'Paid'}). Payable Total: Rs. ${orderResult.total.toLocaleString()} to ${input.city}.`
+      );
+    }
     db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
       settings.contact_email,
       `New Order ${orderResult.order_number} (Rs. ${orderResult.total.toLocaleString()})`,
       'admin_new_order',
-      `${input.name} (${input.city}) ordered ${orderResult.items.length} line item(s).`
+      `${input.name} (${input.city}) ordered ${orderResult.items.length} line item(s) via ${input.payment_method} [${orderResult.payment_status}].`
     );
 
     res.json({ order: orderResult });
@@ -750,25 +1047,657 @@ app.post('/api/checkout', rateLimit('checkout', 12, 60_000), attachCustomer, (re
   }
 });
 
-// --- Payment Webhook (JazzCash / Easypaisa / Card signature verification) ---
-app.post('/api/payment/webhook', (req, res) => {
-  const sig = String(req.headers['x-payment-signature'] || '');
-  const secret = process.env.PAYMENT_WEBHOOK_SECRET || 'zayr_dev_webhook_secret';
-  const expected = crypto.createHmac('sha256', secret).update(JSON.stringify(req.body)).digest('hex');
-  if (sig && sig.length === expected.length && !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
-    return res.status(401).json({ error: 'Invalid webhook signature.' });
+// --- Customer Order Payment Page Endpoints (Strictly Owner-Authorized) ---
+app.get('/api/orders/:orderNumber/payment', attachCustomer, (req: AuthedRequest, res) => {
+  processPaymentDeadlines();
+  const orderNumber = normalizeOrderNumberParam(req.params.orderNumber);
+  const order = db.prepare('SELECT * FROM orders WHERE order_number = ?').get(orderNumber) as any;
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+  const access = authorizeOrderPaymentAccess(req, order);
+  if (access === 'forbidden') {
+    return res.status(403).json({ error: 'You are not authorized to view payment details for this order.' });
   }
-  const { order_number, payment_status } = req.body;
-  if (!order_number) return res.status(400).json({ error: 'Missing order_number' });
-  db.prepare("UPDATE orders SET payment_status = ?, updated_at = datetime('now') WHERE order_number = ?").run(
-    payment_status || 'paid',
-    order_number
+  if (access === 'needs_verification') {
+    return res.status(401).json({
+      error: 'Please verify your email and mobile number to access payment details for this order.',
+      needsVerification: true,
+      order_number: order.order_number,
+    });
+  }
+
+  const rawSettings = getRawSiteSettingsRow();
+  const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
+  const events = db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY created_at ASC, id ASC').all(order.id);
+
+  res.json({
+    order: {
+      ...sanitizeOrderForClient(order),
+      items,
+      events,
+    },
+    bank_details: resolveBankDetails(rawSettings),
+    gateway_mode: getEffectiveGatewayMode(rawSettings),
+    gateway_status: getGatewayEnvStatus(),
+    whatsapp_number: rawSettings?.whatsapp_number || '923709317114',
+  });
+});
+
+app.post('/api/orders/:orderNumber/verify-access', rateLimit('order_verify', 12, 60_000), attachCustomer, (req: AuthedRequest, res) => {
+  const orderNumber = normalizeOrderNumberParam(req.params.orderNumber);
+  const order = db.prepare('SELECT * FROM orders WHERE order_number = ?').get(orderNumber) as any;
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+  if (req.customer && order.customer_id && req.customer.id !== order.customer_id) {
+    return res.status(403).json({ error: 'You are not authorized to access this order.' });
+  }
+
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const phone = normalizePkMobile(String(req.body?.phone || ''));
+  const orderPhone = normalizePkMobile(order.phone || '');
+
+  if (!email || email !== String(order.email || '').toLowerCase() || !phone || phone !== orderPhone) {
+    return res.status(403).json({ error: 'Email and mobile number do not match this order.' });
+  }
+
+  let token = order.payment_token;
+  if (!token) {
+    token = crypto.randomBytes(24).toString('hex');
+    db.prepare('UPDATE orders SET payment_token = ? WHERE id = ?').run(token, order.id);
+  }
+  setOrderAccessCookie(res, req, order.order_number, token);
+  res.json({ ok: true, payment_token: token });
+});
+
+app.post('/api/orders/:orderNumber/payment-proof', rateLimit('payment_proof', 12, 60_000), attachCustomer, (req: AuthedRequest, res) => {
+  processPaymentDeadlines();
+  const orderNumber = normalizeOrderNumberParam(req.params.orderNumber);
+  const order = db.prepare('SELECT * FROM orders WHERE order_number = ?').get(orderNumber) as any;
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+  const access = authorizeOrderPaymentAccess(req, order);
+  if (access === 'forbidden') {
+    return res.status(403).json({ error: 'You are not authorized to submit payment for this order.' });
+  }
+  if (access === 'needs_verification') {
+    return res.status(401).json({ error: 'Order ownership verification required.', needsVerification: true });
+  }
+
+  if (order.order_status === 'cancelled') {
+    return res.status(400).json({ error: 'This order has been cancelled and can no longer accept payment.' });
+  }
+  if (order.payment_status === 'paid' || order.payment_status === 'cod') {
+    return res.status(400).json({ error: 'Payment has already been completed for this order.' });
+  }
+  if (order.payment_status === 'awaiting_verification') {
+    return res.status(400).json({ error: 'Payment proof has already been submitted and is awaiting verification.' });
+  }
+  if (order.payment_deadline && new Date(order.payment_deadline).getTime() <= Date.now()) {
+    processPaymentDeadlines(true);
+    return res.status(400).json({ error: 'The 24-hour payment deadline for this order has expired.' });
+  }
+
+  const parsed = z
+    .object({
+      transaction_id: z.string().trim().min(4, 'Enter a valid Transaction ID (minimum 4 characters)').max(100),
+      screenshot: z.string().min(30, 'Payment receipt screenshot is required'),
+    })
+    .safeParse(req.body);
+
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Transaction ID and screenshot are required.' });
+  }
+
+  const match = parsed.data.screenshot.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) {
+    return res.status(400).json({ error: 'Screenshot must be a valid JPEG, PNG, or WebP image.' });
+  }
+
+  const ext = match[1] === 'png' ? '.png' : match[1] === 'webp' ? '.webp' : '.jpg';
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length === 0 || buffer.length > 5 * 1024 * 1024) {
+    return res.status(400).json({ error: 'Screenshot image must be smaller than 5 MB.' });
+  }
+
+  const proofsDir = getProofsDir();
+  const filename = `proof_${order.id}_${Date.now()}_${crypto.randomBytes(8).toString('hex')}${ext}`;
+  const targetPath = path.resolve(proofsDir, filename);
+  if (!targetPath.startsWith(proofsDir + path.sep)) {
+    return res.status(400).json({ error: 'Invalid proof file path.' });
+  }
+  fs.writeFileSync(targetPath, buffer);
+
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE orders
+       SET payment_method = 'bank_transfer',
+           payment_status = 'awaiting_verification',
+           payment_reference = ?,
+           payment_proof_url = ?,
+           payment_submitted_at = datetime('now'),
+           payment_rejected_reason = NULL,
+           updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(parsed.data.transaction_id, filename, order.id);
+
+    db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+      order.id,
+      'awaiting_verification',
+      `Bank Transfer proof submitted (TID: ${parsed.data.transaction_id})`
+    );
+  })();
+
+  const rawSettings = getRawSiteSettingsRow();
+  db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+    order.email,
+    `Payment Proof Received for Order ${order.order_number} — Outfits By KD`,
+    'payment_proof_submitted',
+    `We received your Bank Transfer proof (TID: ${parsed.data.transaction_id}) for Order ${order.order_number}. Our team will verify and confirm shortly.`
   );
+  db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+    rawSettings?.contact_email || 'mansoorbalti112@gmail.com',
+    `Verify Payment: Order ${order.order_number} (Rs. ${Number(order.total).toLocaleString()})`,
+    'admin_payment_proof_alert',
+    `Customer submitted TID ${parsed.data.transaction_id} for Order ${order.order_number}. Review in Admin -> Pending Payments.`
+  );
+
+  const updated = db.prepare('SELECT * FROM orders WHERE id = ?').get(order.id) as any;
+  const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
+  const events = db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY created_at ASC, id ASC').all(order.id);
+  res.json({
+    ok: true,
+    order: {
+      ...sanitizeOrderForClient(updated),
+      items,
+      events,
+    },
+  });
+});
+
+// --- Protected Payment Proof Image Endpoint (HMAC-Signed URL OR Staff Auth) ---
+app.get('/api/payment-proofs/:filename', (req, res) => {
+  const filename = path.basename(String(req.params.filename || '').trim());
+  if (!filename || !/^[a-zA-Z0-9._-]+$/.test(filename)) {
+    return res.status(400).json({ error: 'Invalid proof filename.' });
+  }
+
+  const exp = String(req.query.exp || '');
+  const sig = String(req.query.sig || '');
+  const staffPayload = extractBearerOrCookie(req, 'zayr_admin_session');
+  const isStaff = Boolean(staffPayload && staffPayload.kind === 'staff');
+  const hasSignedUrl = verifyProofAccess(filename, exp, sig);
+
+  if (!isStaff && !hasSignedUrl) {
+    return res.status(403).json({ error: 'Access denied.' });
+  }
+
+  const proofsDir = getProofsDir();
+  const targetPath = path.resolve(proofsDir, filename);
+  if (!targetPath.startsWith(proofsDir + path.sep) || !fs.existsSync(targetPath)) {
+    return res.status(404).json({ error: 'Payment proof not found.' });
+  }
+
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  return res.sendFile(targetPath);
+});
+
+// --- JazzCash & Easypaisa Hosted Checkout Initiation & Signed Callbacks ---
+app.post('/api/gateway/initiate', rateLimit('gateway_init', 15, 60_000), attachCustomer, (req: AuthedRequest, res) => {
+  processPaymentDeadlines();
+  const parsed = z
+    .object({
+      order_number: z.string().min(1),
+      gateway: z.enum(['jazzcash', 'easypaisa', 'card']),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid payment gateway request.' });
+
+  const orderNumber = normalizeOrderNumberParam(parsed.data.order_number);
+  const order = db.prepare('SELECT * FROM orders WHERE order_number = ?').get(orderNumber) as any;
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+  const access = authorizeOrderPaymentAccess(req, order);
+  if (access === 'forbidden') return res.status(403).json({ error: 'Access denied.' });
+  if (access === 'needs_verification') {
+    return res.status(401).json({ error: 'Order verification required.', needsVerification: true });
+  }
+
+  if (order.order_status === 'cancelled') {
+    return res.status(400).json({ error: 'Cancelled order cannot be paid.' });
+  }
+  if (order.payment_status === 'paid' || order.payment_status === 'cod') {
+    return res.status(400).json({ error: 'Order is already paid.' });
+  }
+  if (order.payment_status === 'awaiting_verification') {
+    return res.status(400).json({ error: 'Bank Transfer proof is already awaiting verification.' });
+  }
+
+  const rawSettings = getRawSiteSettingsRow();
+  const gatewayMode = getEffectiveGatewayMode(rawSettings);
+  const envStatus = getGatewayEnvStatus();
+  if (gatewayMode === 'coming_soon') {
+    return res.status(400).json({ error: 'Online gateway is coming soon. Please use Bank Transfer (Bank Alfalah).' });
+  }
+  if (gatewayMode === 'live') {
+    if (parsed.data.gateway === 'jazzcash' && !envStatus.jazzcashConfigured) {
+      return res.status(400).json({ error: 'JazzCash merchant credentials are not configured in environment.' });
+    }
+    if (parsed.data.gateway === 'easypaisa' && !envStatus.easypaisaConfigured) {
+      return res.status(400).json({ error: 'Easypaisa merchant credentials are not configured in environment.' });
+    }
+    if (parsed.data.gateway === 'card') {
+      return res.status(400).json({ error: 'Card gateway is not configured in live mode yet.' });
+    }
+  }
+
+  const txnRefNo = `KD${Date.now()}${order.id}`;
+  const baseUrl = getBaseUrl(req);
+  const built =
+    parsed.data.gateway === 'easypaisa'
+      ? buildEasypaisaCheckoutPayload({
+          orderNumber: order.order_number,
+          amountPkr: order.total,
+          customerEmail: order.email,
+          customerPhone: order.phone,
+          baseUrl,
+          mode: gatewayMode,
+          txnRefNo,
+        })
+      : buildJazzCashCheckoutPayload({
+          orderNumber: order.order_number,
+          amountPkr: order.total,
+          customerEmail: order.email,
+          customerPhone: order.phone,
+          baseUrl,
+          mode: gatewayMode,
+          txnRefNo,
+        });
+
+  db.prepare(
+    "UPDATE orders SET payment_method = ?, gateway_transaction_id = ?, updated_at = datetime('now') WHERE id = ?"
+  ).run(parsed.data.gateway, txnRefNo, order.id);
+
+  if (gatewayMode === 'sandbox') {
+    return res.json({
+      mode: 'sandbox',
+      gateway: parsed.data.gateway,
+      order_number: order.order_number,
+      amount: order.total,
+      gateway_transaction_id: txnRefNo,
+      signature_preview: String(built.fields.pp_SecureHash || built.fields.merchantHashedReq || '').slice(0, 20),
+    });
+  }
+
+  return res.json({
+    mode: 'redirect',
+    gateway: parsed.data.gateway,
+    actionUrl: built.actionUrl,
+    fields: built.fields,
+  });
+});
+
+app.post('/api/gateway/sandbox/complete', rateLimit('gateway_sandbox', 20, 60_000), attachCustomer, (req: AuthedRequest, res) => {
+  const rawSettings = getRawSiteSettingsRow();
+  if (getEffectiveGatewayMode(rawSettings) !== 'sandbox') {
+    return res.status(403).json({ error: 'Sandbox gateway completion is only allowed in sandbox mode.' });
+  }
+
+  const parsed = z
+    .object({
+      order_number: z.string().min(1),
+      gateway: z.enum(['jazzcash', 'easypaisa', 'card']),
+      outcome: z.enum(['success', 'failure']),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid sandbox completion request.' });
+
+  const orderNumber = normalizeOrderNumberParam(parsed.data.order_number);
+  const order = db.prepare('SELECT * FROM orders WHERE order_number = ?').get(orderNumber) as any;
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+  const access = authorizeOrderPaymentAccess(req, order);
+  if (access === 'forbidden') return res.status(403).json({ error: 'Access denied.' });
+  if (access === 'needs_verification') {
+    return res.status(401).json({ error: 'Order verification required.', needsVerification: true });
+  }
+  if (order.order_status === 'cancelled') {
+    return res.status(400).json({ error: 'Cancelled orders cannot accept payment.' });
+  }
+  if (order.payment_status === 'paid') {
+    return res.status(400).json({ error: 'Order is already marked Paid.' });
+  }
+
+  const txnId = order.gateway_transaction_id || `SBX${Date.now()}${order.id}`;
+  const isSuccess = parsed.data.outcome === 'success';
+
+  // Exercise real HMAC hash generation & verification in sandbox mode
+  if (parsed.data.gateway === 'easypaisa') {
+    const key = getEasypaisaSecretForMode('sandbox');
+    const callbackParams: Record<string, string> = {
+      orderRefNum: order.order_number.replace(/^#/, ''),
+      transactionId: txnId,
+      status: isSuccess ? '0000' : '0002',
+      amount: Number(order.total).toFixed(2),
+    };
+    const signed = crypto
+      .createHmac('sha256', key)
+      .update(
+        Object.keys(callbackParams)
+          .sort()
+          .map((k) => `${k}=${callbackParams[k]}`)
+          .join('&')
+      )
+      .digest('hex')
+      .toUpperCase();
+    callbackParams.merchantHashedReq = signed;
+    if (!verifyEasypaisaHash(callbackParams, key)) {
+      return res.status(500).json({ error: 'Sandbox Easypaisa signature verification error.' });
+    }
+  } else {
+    const salt = getJazzCashSecretForMode('sandbox');
+    const callbackParams: Record<string, string> = {
+      pp_TxnRefNo: txnId,
+      pp_BillReference: order.order_number.replace(/^#/, ''),
+      pp_Amount: String(Math.round(order.total * 100)),
+      pp_ResponseCode: isSuccess ? '000' : '124',
+      pp_ResponseMessage: isSuccess ? 'Sandbox Approved' : 'Sandbox Payment Declined',
+    };
+    const sortedVals = Object.keys(callbackParams)
+      .filter((k) => k.startsWith('pp_'))
+      .sort()
+      .map((k) => callbackParams[k])
+      .join('&');
+    callbackParams.pp_SecureHash = crypto
+      .createHmac('sha256', salt)
+      .update(`${salt}&${sortedVals}`)
+      .digest('hex')
+      .toUpperCase();
+    if (!verifyJazzCashHash(callbackParams, salt)) {
+      return res.status(500).json({ error: 'Sandbox JazzCash signature verification error.' });
+    }
+  }
+
+  if (isSuccess) {
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE orders
+         SET payment_method = ?,
+             payment_status = 'paid',
+             order_status = CASE WHEN order_status = 'placed' THEN 'confirmed' ELSE order_status END,
+             payment_reference = ?,
+             gateway_transaction_id = ?,
+             payment_verified_at = datetime('now'),
+             payment_rejected_reason = NULL,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(parsed.data.gateway, txnId, txnId, order.id);
+
+      db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+        order.id,
+        'confirmed',
+        `${parsed.data.gateway.toUpperCase()} sandbox payment verified (${txnId}).`
+      );
+    })();
+
+    db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+      order.email,
+      `Payment Confirmed for Order ${order.order_number} — Outfits By KD`,
+      'payment_verified',
+      `Your ${parsed.data.gateway.toUpperCase()} payment (${txnId}) for Order ${order.order_number} was successful and your order is confirmed.`
+    );
+  } else {
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE orders
+         SET payment_method = ?,
+             payment_status = 'failed',
+             gateway_transaction_id = ?,
+             payment_rejected_reason = 'Gateway declined test transaction. Please retry or use Bank Transfer.',
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(parsed.data.gateway, txnId, order.id);
+
+      db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+        order.id,
+        'payment_failed',
+        `${parsed.data.gateway.toUpperCase()} sandbox transaction failed (${txnId}).`
+      );
+    })();
+  }
+
+  const updated = db.prepare('SELECT * FROM orders WHERE id = ?').get(order.id) as any;
+  const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
+  const events = db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY created_at ASC, id ASC').all(order.id);
+  return res.json({
+    ok: isSuccess,
+    order: { ...sanitizeOrderForClient(updated), items, events },
+  });
+});
+
+app.post('/api/gateway/jazzcash/return', (req, res) => {
+  const payload = req.body || {};
+  const rawSettings = getRawSiteSettingsRow();
+  const mode = getEffectiveGatewayMode(rawSettings);
+  const salt = getJazzCashSecretForMode(mode);
+
+  if (!verifyJazzCashHash(payload, salt)) {
+    return res.status(401).json({ error: 'Invalid JazzCash response signature.' });
+  }
+
+  const orderNumRaw = String(payload.pp_BillReference || payload.order_number || '').trim();
+  const orderNumber = normalizeOrderNumberParam(orderNumRaw);
+  const order = db.prepare('SELECT * FROM orders WHERE order_number = ?').get(orderNumber) as any;
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+  const isSuccess = String(payload.pp_ResponseCode || '') === '000';
+  const txnId = String(payload.pp_TxnRefNo || order.gateway_transaction_id || '');
+  const safeRedirectUrl = `/payment/${encodeURIComponent(order.order_number)}?gateway=jazzcash&result=${isSuccess ? 'success' : 'failed'}`;
+
+  if (order.payment_status === 'paid') {
+    return res.redirect(302, safeRedirectUrl);
+  }
+
+  if (isSuccess) {
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE orders
+         SET payment_method = 'jazzcash',
+             payment_status = 'paid',
+             order_status = CASE WHEN order_status = 'placed' THEN 'confirmed' ELSE order_status END,
+             payment_reference = ?,
+             gateway_transaction_id = ?,
+             gateway_raw_response = ?,
+             payment_verified_at = datetime('now'),
+             payment_rejected_reason = NULL,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(txnId, txnId, JSON.stringify({ code: payload.pp_ResponseCode, txnId }), order.id);
+      db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+        order.id,
+        'confirmed',
+        `JazzCash payment verified (${txnId}).`
+      );
+    })();
+    db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+      order.email,
+      `Payment Confirmed for Order ${order.order_number} — Outfits By KD`,
+      'payment_verified',
+      `Your JazzCash payment (${txnId}) for Order ${order.order_number} is confirmed.`
+    );
+  } else {
+    const msg = String(payload.pp_ResponseMessage || 'JazzCash payment was not completed.');
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE orders
+         SET payment_method = 'jazzcash',
+             payment_status = 'failed',
+             gateway_transaction_id = ?,
+             gateway_raw_response = ?,
+             payment_rejected_reason = ?,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(txnId, JSON.stringify({ code: payload.pp_ResponseCode, msg }), msg, order.id);
+      db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+        order.id,
+        'payment_failed',
+        `JazzCash payment failed: ${msg}`
+      );
+    })();
+  }
+
+  return res.redirect(302, safeRedirectUrl);
+});
+
+const handleEasypaisaReturn = (req: express.Request, res: express.Response) => {
+  const payload = Object.keys(req.body || {}).length > 0 ? req.body : req.query || {};
+  const rawSettings = getRawSiteSettingsRow();
+  const mode = getEffectiveGatewayMode(rawSettings);
+  const hashKey = getEasypaisaSecretForMode(mode);
+
+  if (!verifyEasypaisaHash(payload as Record<string, unknown>, hashKey)) {
+    return res.status(401).json({ error: 'Invalid Easypaisa response signature.' });
+  }
+
+  const orderNumRaw = String((payload as any).orderRefNum || (payload as any).order_number || '').trim();
+  const orderNumber = normalizeOrderNumberParam(orderNumRaw);
+  const order = db.prepare('SELECT * FROM orders WHERE order_number = ?').get(orderNumber) as any;
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+  const statusCode = String((payload as any).status || (payload as any).responseCode || '');
+  const isSuccess = statusCode === '0000' || statusCode === '000';
+  const txnId = String((payload as any).transactionId || order.gateway_transaction_id || '');
+  const safeRedirectUrl = `/payment/${encodeURIComponent(order.order_number)}?gateway=easypaisa&result=${isSuccess ? 'success' : 'failed'}`;
+
+  if (order.payment_status === 'paid') {
+    return res.redirect(302, safeRedirectUrl);
+  }
+
+  if (isSuccess) {
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE orders
+         SET payment_method = 'easypaisa',
+             payment_status = 'paid',
+             order_status = CASE WHEN order_status = 'placed' THEN 'confirmed' ELSE order_status END,
+             payment_reference = ?,
+             gateway_transaction_id = ?,
+             gateway_raw_response = ?,
+             payment_verified_at = datetime('now'),
+             payment_rejected_reason = NULL,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(txnId, txnId, JSON.stringify({ status: statusCode, txnId }), order.id);
+      db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+        order.id,
+        'confirmed',
+        `Easypaisa payment verified (${txnId}).`
+      );
+    })();
+    db.prepare('INSERT INTO email_logs (recipient, subject, template, body_preview) VALUES (?, ?, ?, ?)').run(
+      order.email,
+      `Payment Confirmed for Order ${order.order_number} — Outfits By KD`,
+      'payment_verified',
+      `Your Easypaisa payment (${txnId}) for Order ${order.order_number} is confirmed.`
+    );
+  } else {
+    const msg = String((payload as any).desc || (payload as any).message || 'Easypaisa payment was not completed.');
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE orders
+         SET payment_method = 'easypaisa',
+             payment_status = 'failed',
+             gateway_transaction_id = ?,
+             gateway_raw_response = ?,
+             payment_rejected_reason = ?,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(txnId, JSON.stringify({ status: statusCode, msg }), msg, order.id);
+      db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+        order.id,
+        'payment_failed',
+        `Easypaisa payment failed: ${msg}`
+      );
+    })();
+  }
+
+  return res.redirect(302, safeRedirectUrl);
+};
+
+app.post('/api/gateway/easypaisa/return', handleEasypaisaReturn);
+app.get('/api/gateway/easypaisa/return', handleEasypaisaReturn);
+
+// --- Payment Webhook (Strict Mandatory HMAC-SHA256 Verification) ---
+app.post('/api/payment/webhook', (req, res) => {
+  const sig = String(req.headers['x-payment-signature'] || '').trim();
+  const secret = process.env.PAYMENT_WEBHOOK_SECRET?.trim() || '';
+  if (!secret) {
+    return res.status(503).json({ error: 'Payment webhook secret is not configured.' });
+  }
+  const expected = crypto.createHmac('sha256', secret).update(JSON.stringify(req.body || {})).digest('hex');
+  if (!sig || sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+    return res.status(401).json({ error: 'Invalid or missing webhook signature.' });
+  }
+
+  const parsed = z
+    .object({
+      order_number: z.string().min(1),
+      payment_status: z.enum(['paid', 'failed']),
+      transaction_id: z.string().optional().default(''),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid webhook payload.' });
+
+  const orderNumber = normalizeOrderNumberParam(parsed.data.order_number);
+  const order = db.prepare('SELECT * FROM orders WHERE order_number = ?').get(orderNumber) as any;
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+  if (order.payment_status === 'paid') {
+    return res.json({ ok: true, alreadyPaid: true });
+  }
+
+  if (parsed.data.payment_status === 'paid') {
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE orders
+         SET payment_status = 'paid',
+             order_status = CASE WHEN order_status = 'placed' THEN 'confirmed' ELSE order_status END,
+             payment_reference = COALESCE(NULLIF(?, ''), payment_reference),
+             gateway_transaction_id = COALESCE(NULLIF(?, ''), gateway_transaction_id),
+             payment_verified_at = datetime('now'),
+             payment_rejected_reason = NULL,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(parsed.data.transaction_id, parsed.data.transaction_id, order.id);
+      db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+        order.id,
+        'confirmed',
+        `Payment confirmed via webhook${parsed.data.transaction_id ? ` (${parsed.data.transaction_id})` : ''}.`
+      );
+    })();
+  } else {
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE orders
+         SET payment_status = 'failed',
+             payment_rejected_reason = 'Gateway reported payment failure',
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(order.id);
+      db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(
+        order.id,
+        'payment_failed',
+        'Gateway reported payment failure via webhook.'
+      );
+    })();
+  }
+
   res.json({ ok: true });
 });
 
 // --- Order Tracking & Returns ---
 app.post('/api/orders/track', (req, res) => {
+  processPaymentDeadlines();
   const rawNum = String(req.body?.order_number || '').trim();
   const orderNumber = rawNum.startsWith('#') ? rawNum : `#${rawNum}`;
   const contact = String(req.body?.contact || '').trim().toLowerCase();
@@ -777,10 +1706,17 @@ app.post('/api/orders/track', (req, res) => {
   if (!order) return res.status(404).json({ error: 'No order found with that order number.' });
 
   const emailMatch = order.email.toLowerCase() === contact;
-  const phoneMatch = order.phone.replace(/\D/g, '') === contact.replace(/\D/g, '') && contact.length >= 7;
+  const phoneMatch = normalizePkMobile(order.phone) === normalizePkMobile(contact) && contact.replace(/\D/g, '').length >= 7;
   if (!emailMatch && !phoneMatch) {
     return res.status(403).json({ error: 'Email or phone number does not match this order.' });
   }
+
+  let token = order.payment_token;
+  if (!token) {
+    token = crypto.randomBytes(24).toString('hex');
+    db.prepare('UPDATE orders SET payment_token = ? WHERE id = ?').run(token, order.id);
+  }
+  setOrderAccessCookie(res, req, order.order_number, token);
 
   const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
   const events = db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY created_at ASC, id ASC').all(order.id);
@@ -788,8 +1724,8 @@ app.post('/api/orders/track', (req, res) => {
 
   res.json({
     order: {
-      ...order,
-      shipping_address: safeJsonParse(order.shipping_address, {}),
+      ...sanitizeOrderForClient(order),
+      payment_token: token,
       items,
       events,
       returns,
@@ -1006,14 +1942,14 @@ app.post('/api/auth/forgot-password', rateLimit('forgot_pw', 8, 60_000), (req, r
 });
 
 app.get('/api/account/dashboard', requireCustomer, (req: AuthedRequest, res) => {
+  processPaymentDeadlines();
   const cid = req.customer!.id;
   const cust = db.prepare('SELECT store_credit FROM customers WHERE id = ?').get(cid) as { store_credit?: number } | undefined;
   const orders = db
     .prepare('SELECT * FROM orders WHERE customer_id = ? ORDER BY created_at DESC')
     .all(cid)
     .map((o: any) => ({
-      ...o,
-      shipping_address: safeJsonParse(o.shipping_address, {}),
+      ...sanitizeOrderForClient(o),
       items: db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(o.id),
       events: db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY created_at ASC').all(o.id),
     }));
@@ -1163,6 +2099,8 @@ async function startServer() {
     await initDatabase();
     initSchema();
     seedDatabaseIfEmpty();
+    processPaymentDeadlines(true);
+    setInterval(() => processPaymentDeadlines(true), 5 * 60_000);
     console.log('[Startup] Database ready.');
 
     const PORT = Number(process.env.PORT) || 3000;
@@ -1176,6 +2114,10 @@ async function startServer() {
         return next();
       });
     }
+
+    app.get('/healthz', (_req, res) => {
+      res.status(200).json({ ok: true });
+    });
 
     if (process.env.NODE_ENV !== 'production') {
       const hmrDisabled = process.env.DISABLE_HMR === 'true';
@@ -1261,9 +2203,6 @@ export class ErrorOverlay extends HTMLElement {}
       if (!fs.existsSync(path.join(distPath, 'index.html'))) {
         console.warn('[Startup] Warning: dist/index.html not found. Run "npm run build" before starting in production.');
       }
-      app.get('/healthz', (_req, res) => {
-        res.status(200).json({ ok: true });
-      });
       app.use(express.static(distPath));
       app.get('*', (req, res) => {
         if (req.path.startsWith('/api/')) {

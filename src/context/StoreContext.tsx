@@ -86,7 +86,12 @@ function readBootCache(): CachedBootstrap | null {
     const raw = localStorage.getItem(BOOT_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.settings && Array.isArray(parsed.homepageSections)) {
+    if (
+      parsed &&
+      parsed.settings &&
+      Array.isArray(parsed.homepageSections) &&
+      parsed.homepageSections.length > 0
+    ) {
       return parsed;
     }
     return null;
@@ -142,7 +147,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem(CART_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
@@ -156,7 +162,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [wishlistIds, setWishlistIds] = useState<number[]>(() => {
     try {
       const saved = localStorage.getItem(WISHLIST_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
@@ -165,7 +172,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [recentlyViewedIds, setRecentlyViewedIds] = useState<number[]>(() => {
     try {
       const saved = localStorage.getItem(RECENT_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
@@ -239,39 +247,50 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [scrollToTopInstant]);
 
   const refreshBootstrap = useCallback(async (usePrefetch = false) => {
-    try {
-      let data: any = null;
-      if (usePrefetch && (window as any).__OBKD_PREFETCH__?.bootstrap) {
-        const prefetchedPromise = (window as any).__OBKD_PREFETCH__.bootstrap;
-        (window as any).__OBKD_PREFETCH__.bootstrap = null;
-        data = await prefetchedPromise;
-      }
-      if (!data) {
-        data = await apiFetch<any>('/api/bootstrap');
-      }
-      setSettings(data.settings);
-      setMenus(data.menus);
-      setHomepageSections(data.homepageSections);
-      setCollections(data.collections);
-      setShippingZones(data.shippingZones);
-      writeBootCache({
-        settings: data.settings,
-        menus: data.menus,
-        homepageSections: data.homepageSections,
-        collections: data.collections,
-        shippingZones: data.shippingZones,
-      });
-      if (data.customer) {
-        setCustomerState(data.customer);
-        if (Array.isArray(data.wishlistIds) && data.wishlistIds.length > 0) {
-          setWishlistIds((prev) => Array.from(new Set([...prev, ...data.wishlistIds])));
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        let data: any = null;
+        if (attempt === 0 && usePrefetch && (window as any).__OBKD_PREFETCH__?.bootstrap) {
+          const prefetchedPromise = (window as any).__OBKD_PREFETCH__.bootstrap;
+          (window as any).__OBKD_PREFETCH__.bootstrap = null;
+          data = await prefetchedPromise;
+        }
+        if (!data) {
+          data = await apiFetch<any>('/api/bootstrap');
+        }
+        if (data && data.settings) {
+          const nextMenus = data.menus || { header: [], footerShop: [], footerHelp: [] };
+          const nextSections = Array.isArray(data.homepageSections) ? data.homepageSections : [];
+          const nextCollections = Array.isArray(data.collections) ? data.collections : [];
+          const nextZones = Array.isArray(data.shippingZones) ? data.shippingZones : [];
+          setSettings(data.settings);
+          setMenus(nextMenus);
+          setHomepageSections(nextSections);
+          setCollections(nextCollections);
+          setShippingZones(nextZones);
+          writeBootCache({
+            settings: data.settings,
+            menus: nextMenus,
+            homepageSections: nextSections,
+            collections: nextCollections,
+            shippingZones: nextZones,
+          });
+          if (data.customer) {
+            setCustomerState(data.customer);
+            if (Array.isArray(data.wishlistIds) && data.wishlistIds.length > 0) {
+              setWishlistIds((prev) => Array.from(new Set([...prev, ...data.wishlistIds])));
+            }
+          }
+          setLoadingBootstrap(false);
+          return;
+        }
+      } catch {
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
         }
       }
-    } catch {
-      // keep fallback
-    } finally {
-      setLoadingBootstrap(false);
     }
+    setLoadingBootstrap(false);
   }, []);
 
   useEffect(() => {

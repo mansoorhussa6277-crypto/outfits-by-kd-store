@@ -344,6 +344,24 @@ export function HomePage() {
   const returnDays = getReturnDays(settings);
   const whatsappNumber = settings?.whatsapp_number || '923709317114';
 
+  const visibleSections = homepageSections.filter((s) => s.is_visible);
+  if (visibleSections.length === 0) {
+    return (
+      <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] py-20">
+        <div className="border border-[#262626] bg-[#131313] p-10 text-center space-y-4">
+          <p className="text-[11px] uppercase tracking-[3px] text-[#c9a45c]">Outfits By KD</p>
+          <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Crafted for Warm Days &amp; Quiet Evenings</h1>
+          <p className="text-sm text-[#8a8a8a] max-w-lg mx-auto">
+            Explore our collection of tailored cotton kurtas, linen overshirts, handwoven shawls, and artisanal leather footwear.
+          </p>
+          <div className="pt-2">
+            <Button onClick={() => navigate('/collections/all')}>Browse All Pieces</Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-[40px] md:space-y-[56px] lg:space-y-[80px] pb-20">
       {homepageSections.map((section) => {

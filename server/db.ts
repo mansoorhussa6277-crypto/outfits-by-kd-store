@@ -658,6 +658,12 @@ export function initSchema() {
   if (!siteCols.some((c) => c.name === 'return_days')) {
     db.exec('ALTER TABLE site_settings ADD COLUMN return_days INTEGER NOT NULL DEFAULT 7');
   }
+  if (!siteCols.some((c) => c.name === 'bank_details')) {
+    db.exec("ALTER TABLE site_settings ADD COLUMN bank_details TEXT NOT NULL DEFAULT '{}'");
+  }
+  if (!siteCols.some((c) => c.name === 'gateway_mode')) {
+    db.exec("ALTER TABLE site_settings ADD COLUMN gateway_mode TEXT NOT NULL DEFAULT 'coming_soon'");
+  }
 
   const productCols = db.prepare('PRAGMA table_info(products)').all() as Array<{ name: string }>;
   if (!productCols.some((c) => c.name === 'fit_note')) {
@@ -689,7 +695,23 @@ export function initSchema() {
   }
 
   const orderCols = db.prepare('PRAGMA table_info(orders)').all() as Array<{ name: string }>;
-  if (!orderCols.some((c) => c.name === 'credit_used')) {
-    db.exec('ALTER TABLE orders ADD COLUMN credit_used INTEGER NOT NULL DEFAULT 0');
-  }
+  const addOrderCol = (name: string, ddl: string) => {
+    if (!orderCols.some((c) => c.name === name)) {
+      db.exec(`ALTER TABLE orders ADD COLUMN ${ddl}`);
+    }
+  };
+  addOrderCol('credit_used', 'credit_used INTEGER NOT NULL DEFAULT 0');
+  addOrderCol('payment_reference', 'payment_reference TEXT');
+  addOrderCol('payment_proof_url', 'payment_proof_url TEXT');
+  addOrderCol('payment_deadline', 'payment_deadline TEXT');
+  addOrderCol('payment_submitted_at', 'payment_submitted_at TEXT');
+  addOrderCol('payment_verified_at', 'payment_verified_at TEXT');
+  addOrderCol('payment_rejected_reason', 'payment_rejected_reason TEXT');
+  addOrderCol('payment_token', 'payment_token TEXT');
+  addOrderCol('gateway_transaction_id', 'gateway_transaction_id TEXT');
+  addOrderCol('gateway_raw_response', 'gateway_raw_response TEXT');
+  addOrderCol('reminder_sent_at', 'reminder_sent_at TEXT');
+  addOrderCol('idempotency_key', 'idempotency_key TEXT');
+
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL');
 }

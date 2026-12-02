@@ -179,6 +179,20 @@ export interface SiteSettings {
     bank_transfer: boolean;
     card: boolean;
   };
+  gateway_mode?: 'coming_soon' | 'sandbox' | 'live';
+  gateway_status?: {
+    jazzcashConfigured: boolean;
+    easypaisaConfigured: boolean;
+    sandboxEnvEnabled: boolean;
+    webhookSecretConfigured: boolean;
+  };
+  bank_details?: {
+    bank_name: string;
+    account_title: string;
+    account_no: string;
+    iban?: string;
+    instructions?: string;
+  };
 }
 
 export interface ShippingZone {
@@ -266,7 +280,16 @@ export interface Order {
   credit_used?: number;
   total: number;
   payment_method: string;
-  payment_status: 'pending' | 'paid' | 'failed' | 'refunded';
+  payment_status: 'pending' | 'awaiting_verification' | 'paid' | 'failed' | 'cod' | 'refunded';
+  payment_reference?: string | null;
+  payment_proof_url?: string | null;
+  payment_proof_signed_url?: string | null;
+  payment_deadline?: string | null;
+  payment_submitted_at?: string | null;
+  payment_verified_at?: string | null;
+  payment_rejected_reason?: string | null;
+  payment_token?: string | null;
+  gateway_transaction_id?: string | null;
   fulfillment_status: 'unfulfilled' | 'packed' | 'shipped' | 'delivered';
   order_status: 'placed' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled';
   notes?: string | null;

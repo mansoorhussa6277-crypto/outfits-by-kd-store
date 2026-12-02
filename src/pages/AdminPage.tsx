@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
   Check,
+  Clock,
   Copy,
+  CreditCard,
   Download,
   Eye,
   EyeOff,
   FileText,
+  Landmark,
   Layers,
   LogOut,
   Mail,
@@ -19,6 +23,7 @@ import {
   Printer,
   Search,
   Settings,
+  ShieldCheck,
   ShoppingCart,
   Store,
   Trash2,
@@ -30,6 +35,7 @@ import {
 import { useStore } from '../context/StoreContext';
 import { apiFetch, setAdminMemoryToken } from '../utils/api';
 import { formatMoney } from '../utils/format';
+import { getPaymentStatusMeta } from '../utils/paymentHelpers';
 import { RETURN_DAYS } from '../utils/returnPolicy';
 import { Badge, Button, Input, Modal, ProductImage, Skeleton, Tabs } from '../components/ui/DesignSystem';
 import { ProductImageManager } from '../components/admin/ProductImageManager';
@@ -59,6 +65,7 @@ function AdminSectionHeading({
 
 type AdminTab =
   | 'dashboard'
+  | 'payments'
   | 'orders'
   | 'products'
   | 'inventory'
@@ -95,6 +102,17 @@ export function AdminPage() {
 
   // Module data states
   const [dashData, setDashData] = useState<any>(null);
+  const [pendingPayments, setPendingPayments] = useState<Order[]>([]);
+  const [pendingCounts, setPendingCounts] = useState<{ awaitingVerification: number; pending: number; failed: number }>({
+    awaitingVerification: 0,
+    pending: 0,
+    failed: 0,
+  });
+  const [approvingOrder, setApprovingOrder] = useState<Order | null>(null);
+  const [rejectingOrder, setRejectingOrder] = useState<Order | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [verifyingPaymentAction, setVerifyingPaymentAction] = useState(false);
+  const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('');
@@ -219,6 +237,13 @@ export function AdminPage() {
     try {
       if (tab === 'dashboard') {
         setDashData(await apiFetch(`/api/admin/dashboard?range=${dateRange}`, { authScope: 'admin' }));
+      } else if (tab === 'payments') {
+        const res = await apiFetch<{ orders: Order[]; counts: { awaitingVerification: number; pending: number; failed: number } }>(
+          '/api/admin/payments/pending',
+          { authScope: 'admin' }
+        );
+        setPendingPayments(res.orders || []);
+        setPendingCounts(res.counts || { awaitingVerification: 0, pending: 0, failed: 0 });
       } else if (tab === 'orders') {
         const [oRes, rRes] = await Promise.all([
           apiFetch<any>(`/api/admin/orders?q=${encodeURIComponent(orderSearch)}&status=${orderStatusFilter}`, { authScope: 'admin' }),
@@ -440,8 +465,14 @@ export function AdminPage() {
     );
   }
 
-  const navItems: Array<{ id: AdminTab; label: string; icon: any }> = [
+  const pendingPaymentsTotal =
+    tab === 'payments'
+      ? pendingPayments.length
+      : Number(dashData?.metrics?.pendingPayments ?? pendingPayments.length ?? 0);
+
+  const navItems: Array<{ id: AdminTab; label: string; icon: any; badge?: number }> = [
     { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
+    { id: 'payments', label: 'Pending Payments', icon: CreditCard, badge: pendingPaymentsTotal || undefined },
     { id: 'orders', label: 'Orders & Returns', icon: ShoppingCart },
     { id: 'products', label: 'Products', icon: Package },
     { id: 'inventory', label: 'Inventory', icon: Warehouse },
@@ -549,14 +580,21 @@ export function AdminPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-[11px] font-medium uppercase tracking-[0.12em] border-l-2 transition-colors cursor-pointer ${
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-[11px] font-medium uppercase tracking-[0.12em] border-l-2 transition-colors cursor-pointer ${
                     active
                       ? 'border-[#c9a45c] bg-[#1a1a1a] text-[#c9a45c]'
                       : 'border-transparent text-[#8a8a8a] hover:bg-[#1a1a1a] hover:text-[#f2efe9]'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0"/>
-                  <span className="truncate">{item.label}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon className="h-3.5 w-3.5 shrink-0"/>
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.badge ? (
+                    <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-[#c9a45c]/15 text-[#c9a45c] border border-[#c9a45c]/30">
+                      {item.badge}
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
@@ -785,6 +823,150 @@ export function AdminPage() {
             </div>
           )}
 
+          {/* 1b. PENDING PAYMENTS VERIFICATION QUEUE */}
+          {tab === 'payments' && (
+            <div className="space-y-6">
+              <AdminSectionHeading
+                eyebrow="Payment Operations"
+                title={`Pending Payments (${pendingPayments.length})`}
+                right={
+                  <Button size="sm" variant="outline" onClick={loadTab}>
+                    Refresh Queue
+                  </Button>
+                }
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="border border-[#262626] bg-[#121212] p-4 space-y-1">
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-[#8a8a8a]">Awaiting Verification</p>
+                  <p className="font-display text-2xl font-semibold text-[#c9a45c] tabular-nums">{pendingCounts.awaitingVerification}</p>
+                </div>
+                <div className="border border-[#262626] bg-[#121212] p-4 space-y-1">
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-[#8a8a8a]">Pending Customer Transfer</p>
+                  <p className="font-display text-2xl font-semibold text-[#f2efe9] tabular-nums">{pendingCounts.pending}</p>
+                </div>
+                <div className="border border-[#262626] bg-[#121212] p-4 space-y-1">
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-[#8a8a8a]">Failed / Rejected</p>
+                  <p className="font-display text-2xl font-semibold text-[#e5534b] tabular-nums">{pendingCounts.failed}</p>
+                </div>
+              </div>
+
+              {pendingPayments.length === 0 ? (
+                <div className="border border-[#262626] bg-[#121212] p-10 text-center space-y-2">
+                  <ShieldCheck className="h-8 w-8 text-[#3fb97a] mx-auto" />
+                  <p className="text-sm font-medium text-[#f2efe9]">All Payments Verified</p>
+                  <p className="text-xs text-[#8a8a8a]">No pending bank transfer proofs or unpaid gateway orders in the queue.</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto border border-[#262626] bg-[#121212]">
+                  <table className="w-full text-left text-xs tabular-nums">
+                    <thead className="border-b border-[#262626] bg-[#1a1a1a] text-[11px] uppercase tracking-[0.1em] text-[#8a8a8a]">
+                      <tr>
+                        <th className="p-3">Order</th>
+                        <th className="p-3">Customer</th>
+                        <th className="p-3">Amount</th>
+                        <th className="p-3">Transaction ID & Status</th>
+                        <th className="p-3">Screenshot</th>
+                        <th className="p-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#262626] bg-[#121212]">
+                      {pendingPayments.map((o) => {
+                        const meta = getPaymentStatusMeta(o.payment_status, o.payment_method);
+                        return (
+                          <tr key={o.id} className="hover:bg-[#1a1a1a] transition-colors align-top">
+                            <td className="p-3 space-y-1">
+                              <p className="font-mono font-semibold text-[#f2efe9]">{o.order_number}</p>
+                              <p className="text-[11px] uppercase text-[#8a8a8a]">{o.payment_method}</p>
+                              {o.payment_deadline && (
+                                <p className="text-[10px] text-[#8a8a8a] flex items-center gap-1">
+                                  <Clock className="h-3 w-3 text-[#c9a45c]" />
+                                  Due {new Date(o.payment_deadline).toLocaleString()}
+                                </p>
+                              )}
+                            </td>
+                            <td className="p-3 space-y-0.5">
+                              <p className="font-medium text-[#f2efe9]">{o.shipping_address?.name || o.email}</p>
+                              <p className="text-[#8a8a8a]">{o.phone}</p>
+                              <p className="text-[#8a8a8a]">{o.shipping_address?.city}</p>
+                            </td>
+                            <td className="p-3 font-semibold text-[#f2efe9]">{formatMoney(o.total, 'PKR')}</td>
+                            <td className="p-3 space-y-1.5">
+                              <Badge tone={meta.tone}>{meta.label}</Badge>
+                              <p className="font-mono text-[#f2efe9]">
+                                {o.payment_reference || o.gateway_transaction_id || 'Not submitted yet'}
+                              </p>
+                              {o.payment_rejected_reason && (
+                                <p className="text-[11px] text-[#e5534b]">Rejected: {o.payment_rejected_reason}</p>
+                              )}
+                            </td>
+                            <td className="p-3">
+                              {o.payment_proof_signed_url ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setProofPreviewUrl(o.payment_proof_signed_url || null)}
+                                  className="group border border-[#262626] bg-[#0a0a0a] p-1 hover:border-[#c9a45c] cursor-pointer text-left"
+                                >
+                                  <img
+                                    src={o.payment_proof_signed_url}
+                                    alt={`Receipt ${o.order_number}`}
+                                    className="h-14 w-14 object-cover"
+                                  />
+                                  <span className="block text-[10px] text-[#c9a45c] text-center mt-0.5">View</span>
+                                </button>
+                              ) : (
+                                <span className="text-[#8a8a8a]">No screenshot</span>
+                              )}
+                            </td>
+                            <td className="p-3 text-right">
+                              <div className="inline-flex flex-wrap justify-end gap-2">
+                                <Button
+                                  size="sm"
+                                  onClick={() => setApprovingOrder(o)}
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>Mark as Paid</span>
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  onClick={() => {
+                                    setRejectReason('');
+                                    setRejectingOrder(o);
+                                  }}
+                                >
+                                  Reject
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={async () => {
+                                    try {
+                                      await apiFetch(`/api/admin/payments/${o.id}/remind`, {
+                                        method: 'POST',
+                                        authScope: 'admin',
+                                      });
+                                      showToast(`Payment reminder logged for ${o.order_number}`, 'success');
+                                      loadTab();
+                                    } catch (err: any) {
+                                      showToast(err.message, 'error');
+                                    }
+                                  }}
+                                >
+                                  Remind
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* 2. ORDERS & RETURNS */}
           {tab === 'orders' && (
             <div className="space-y-6">
@@ -890,7 +1072,12 @@ export function AdminPage() {
                           <p className="text-[#8a8a8a]">{o.phone}</p>
                         </td>
                         <td className="p-3 text-[#f2efe9]">{o.shipping_address?.city}</td>
-                        <td className="p-3 uppercase text-[#8a8a8a]">{o.payment_method} ({o.payment_status})</td>
+                        <td className="p-3">
+                          <p className="uppercase text-[#8a8a8a] text-[10px]">{o.payment_method}</p>
+                          <Badge tone={getPaymentStatusMeta(o.payment_status, o.payment_method).tone}>
+                            {getPaymentStatusMeta(o.payment_status, o.payment_method).label}
+                          </Badge>
+                        </td>
                         <td className="p-3">
                           <Badge tone={o.order_status === 'delivered' ? 'success' : o.order_status === 'cancelled' ? 'danger' : 'accent'}>
                             {o.order_status}
@@ -1784,26 +1971,157 @@ export function AdminPage() {
                     className="!bg-[#1a1a1a]"
                   />
                 </div>
-                <div className="flex flex-wrap gap-4 pt-2 text-xs text-[#f2efe9]">
-                  {['jazzcash', 'easypaisa', 'bank_transfer', 'card'].map((pm) => (
-                    <label key={pm} className="inline-flex items-center gap-1.5 uppercase cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(settingsData.settings.payment_methods?.[pm])}
+                <div className="border-t border-[#262626] pt-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Landmark className="h-4 w-4 text-[#c9a45c]" />
+                      <div>
+                        <h3 className="text-sm font-semibold text-[#f2efe9]">Bank Transfer Account Details</h3>
+                        <p className="text-xs text-[#8a8a8a]">
+                          Shown only on a customer&apos;s authorized payment page after checkout — never exposed on homepage or footer.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    <Input
+                      label="Bank Name (BANK_NAME)"
+                      value={settingsData.settings.bank_details?.bank_name || ''}
+                      onChange={(e) =>
+                        setSettingsData({
+                          ...settingsData,
+                          settings: {
+                            ...settingsData.settings,
+                            bank_details: { ...settingsData.settings.bank_details, bank_name: e.target.value },
+                          },
+                        })
+                      }
+                      placeholder="Bank Alfalah"
+                      className="!bg-[#1a1a1a]"
+                    />
+                    <Input
+                      label="Account Title (ACCOUNT_TITLE)"
+                      value={settingsData.settings.bank_details?.account_title || ''}
+                      onChange={(e) =>
+                        setSettingsData({
+                          ...settingsData,
+                          settings: {
+                            ...settingsData.settings,
+                            bank_details: { ...settingsData.settings.bank_details, account_title: e.target.value },
+                          },
+                        })
+                      }
+                      placeholder="Account Title"
+                      className="!bg-[#1a1a1a]"
+                    />
+                    <Input
+                      label="Account No (ACCOUNT_NO)"
+                      value={settingsData.settings.bank_details?.account_no || ''}
+                      onChange={(e) =>
+                        setSettingsData({
+                          ...settingsData,
+                          settings: {
+                            ...settingsData.settings,
+                            bank_details: { ...settingsData.settings.bank_details, account_no: e.target.value },
+                          },
+                        })
+                      }
+                      placeholder="Account Number"
+                      className="!bg-[#1a1a1a]"
+                    />
+                    <Input
+                      label="IBAN (Optional)"
+                      value={settingsData.settings.bank_details?.iban || ''}
+                      onChange={(e) =>
+                        setSettingsData({
+                          ...settingsData,
+                          settings: {
+                            ...settingsData.settings,
+                            bank_details: { ...settingsData.settings.bank_details, iban: e.target.value },
+                          },
+                        })
+                      }
+                      placeholder="PK00ALFH..."
+                      className="!bg-[#1a1a1a]"
+                    />
+                  </div>
+                  <Input
+                    label="Bank Transfer Instructions for Customer"
+                    value={settingsData.settings.bank_details?.instructions || ''}
+                    onChange={(e) =>
+                      setSettingsData({
+                        ...settingsData,
+                        settings: {
+                          ...settingsData.settings,
+                          bank_details: { ...settingsData.settings.bank_details, instructions: e.target.value },
+                        },
+                      })
+                    }
+                    className="!bg-[#1a1a1a]"
+                  />
+                </div>
+
+                <div className="border-t border-[#262626] pt-5 space-y-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#f2efe9]">Payment Methods & Online Gateway Mode</h3>
+                    <p className="text-xs text-[#8a8a8a]">
+                      Use Coming Soon until JazzCash / Easypaisa merchant credentials are added to <code>.env</code>, or switch to Sandbox Mode to test the full gateway flow.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-[#8a8a8a]">JazzCash / Easypaisa Gateway Mode</label>
+                      <select
+                        value={settingsData.settings.gateway_mode || 'coming_soon'}
                         onChange={(e) =>
                           setSettingsData({
                             ...settingsData,
-                            settings: {
-                              ...settingsData.settings,
-                              payment_methods: { ...settingsData.settings.payment_methods, [pm]: e.target.checked },
-                            },
+                            settings: { ...settingsData.settings, gateway_mode: e.target.value },
                           })
                         }
-                        className="accent-[#c9a45c]"
-                      />
-                      <span>{pm}</span>
-                    </label>
-                  ))}
+                        className="w-full border border-[#262626] bg-[#1a1a1a] px-3.5 py-2.5 text-sm text-[#f2efe9] min-h-[42px] focus:border-[#c9a45c] focus:outline-none"
+                      >
+                        <option value="coming_soon">Coming Soon (Disabled on Checkout)</option>
+                        <option value="sandbox">Sandbox / Test Mode (Simulated Signed Checkout)</option>
+                        <option value="live">Live Production (Requires .env Merchant Keys)</option>
+                      </select>
+                    </div>
+                    <div className="border border-[#262626] bg-[#0a0a0a] p-3 text-xs space-y-1">
+                      <p className="text-[#8a8a8a]">
+                        JazzCash (.env keys):{' '}
+                        <strong className={settingsData.settings.gateway_status?.jazzcashConfigured ? 'text-[#3fb97a]' : 'text-[#e0a43a]'}>
+                          {settingsData.settings.gateway_status?.jazzcashConfigured ? 'Configured' : 'Not Configured'}
+                        </strong>
+                      </p>
+                      <p className="text-[#8a8a8a]">
+                        Easypaisa (.env keys):{' '}
+                        <strong className={settingsData.settings.gateway_status?.easypaisaConfigured ? 'text-[#3fb97a]' : 'text-[#e0a43a]'}>
+                          {settingsData.settings.gateway_status?.easypaisaConfigured ? 'Configured' : 'Not Configured'}
+                        </strong>
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-4 pt-1 text-xs text-[#f2efe9]">
+                    {['bank_transfer', 'cod', 'jazzcash', 'easypaisa', 'card'].map((pm) => (
+                      <label key={pm} className="inline-flex items-center gap-1.5 uppercase cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(settingsData.settings.payment_methods?.[pm])}
+                          onChange={(e) =>
+                            setSettingsData({
+                              ...settingsData,
+                              settings: {
+                                ...settingsData.settings,
+                                payment_methods: { ...settingsData.settings.payment_methods, [pm]: e.target.checked },
+                              },
+                            })
+                          }
+                          className="accent-[#c9a45c]"
+                        />
+                        <span>{pm.replace('_', ' ')}</span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
                 <Button type="submit" size="sm" className="uppercase tracking-[0.08em]">
                   Save Store Settings
@@ -2139,12 +2457,49 @@ export function AdminPage() {
                     <p className="text-[#8a8a8a]">{activeOrder.email} · {activeOrder.phone}</p>
                   </div>
                   <div className="space-y-0.5">
-                    <p className="font-semibold text-[#c9a45c] uppercase tracking-[0.08em] text-[10px]">Fulfillment</p>
+                    <p className="font-semibold text-[#c9a45c] uppercase tracking-[0.08em] text-[10px]">Fulfillment & Payment</p>
                     <p className="text-[#f2efe9]">Courier: {activeOrder.courier || 'Unassigned'}</p>
                     <p className="text-[#8a8a8a]">Tracking: {activeOrder.tracking_number || 'Pending'}</p>
                     <p className="text-[#f2efe9] font-medium">Total: {formatMoney(activeOrder.total, 'PKR')} ({activeOrder.payment_method.toUpperCase()})</p>
+                    {activeOrder.payment_reference && (
+                      <p className="font-mono text-[#c9a45c]">TID: {activeOrder.payment_reference}</p>
+                    )}
+                    {activeOrder.payment_proof_signed_url && (
+                      <button
+                        type="button"
+                        onClick={() => setProofPreviewUrl(activeOrder.payment_proof_signed_url || null)}
+                        className="mt-1 inline-block text-[11px] text-[#c9a45c] underline cursor-pointer"
+                      >
+                        View Payment Screenshot ↗
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                {activeOrder.payment_method !== 'cod' &&
+                  ['pending', 'awaiting_verification', 'failed'].includes(activeOrder.payment_status) &&
+                  activeOrder.order_status !== 'cancelled' && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border border-[#c9a45c]/40 bg-[#1a1a1a] p-3 text-xs">
+                      <span className="text-[#f2efe9]">
+                        Payment Status: <strong className="text-[#c9a45c]">{getPaymentStatusMeta(activeOrder.payment_status, activeOrder.payment_method).label}</strong>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button size="sm" onClick={() => setApprovingOrder(activeOrder)}>
+                          Mark as Paid
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() => {
+                            setRejectReason('');
+                            setRejectingOrder(activeOrder);
+                          }}
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    </div>
+                  )}
 
                 <form
                   onSubmit={async (e) => {
@@ -2184,7 +2539,7 @@ export function AdminPage() {
                       onChange={(e) => setActiveOrder({ ...activeOrder, payment_status: e.target.value as any })}
                       className="w-full border border-[#262626] bg-[#1a1a1a] px-3.5 py-2.5 text-sm text-[#f2efe9] min-h-[42px] focus:border-[#c9a45c] focus:outline-none"
                     >
-                      {['pending', 'paid', 'failed', 'refunded'].map((s) => (
+                      {['pending', 'awaiting_verification', 'paid', 'cod', 'failed', 'refunded'].map((s) => (
                         <option key={s} value={s}>{s}</option>
                       ))}
                     </select>
@@ -2827,6 +3182,175 @@ export function AdminPage() {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* MARK AS PAID VERIFICATION WARNING MODAL */}
+      <Modal
+        open={Boolean(approvingOrder)}
+        onClose={() => {
+          if (!verifyingPaymentAction) setApprovingOrder(null);
+        }}
+        title={approvingOrder ? `Verify & Mark Paid — ${approvingOrder.order_number}` : 'Verify Payment'}
+        maxWidth="max-w-md"
+      >
+        {approvingOrder && (
+          <div className="space-y-4">
+            <div className="border border-[#e0a43a]/50 bg-[#e0a43a]/12 p-4 flex items-start gap-3 text-xs">
+              <AlertTriangle className="h-5 w-5 text-[#e0a43a] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-semibold text-[#e0a43a] uppercase tracking-wider">Verification Required</p>
+                <p className="text-[#f2efe9] font-medium">
+                  Bank app mein transaction ID aur amount verify kar lein.
+                </p>
+              </div>
+            </div>
+
+            <div className="border border-[#262626] bg-[#1a1a1a] p-4 text-xs space-y-1.5">
+              <p className="text-[#8a8a8a]">
+                Customer: <strong className="text-[#f2efe9]">{approvingOrder.shipping_address?.name || approvingOrder.email}</strong>
+              </p>
+              <p className="text-[#8a8a8a]">
+                Expected Amount: <strong className="text-[#c9a45c]">{formatMoney(approvingOrder.total, 'PKR')}</strong>
+              </p>
+              <p className="text-[#8a8a8a]">
+                Transaction ID: <strong className="font-mono text-[#f2efe9]">{approvingOrder.payment_reference || approvingOrder.gateway_transaction_id || 'None submitted'}</strong>
+              </p>
+            </div>
+
+            {approvingOrder.payment_proof_signed_url && (
+              <img
+                src={approvingOrder.payment_proof_signed_url}
+                alt="Payment receipt"
+                className="w-full max-h-60 object-contain border border-[#262626] bg-[#0a0a0a]"
+              />
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={verifyingPaymentAction}
+                onClick={() => setApprovingOrder(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={verifyingPaymentAction}
+                onClick={async () => {
+                  setVerifyingPaymentAction(true);
+                  try {
+                    await apiFetch(`/api/admin/payments/${approvingOrder.id}/verify`, {
+                      method: 'POST',
+                      authScope: 'admin',
+                      body: JSON.stringify({ action: 'approve' }),
+                    });
+                    setApprovingOrder(null);
+                    setActiveOrder(null);
+                    showToast(`Order ${approvingOrder.order_number} marked as Paid`, 'success');
+                    loadTab();
+                  } catch (err: any) {
+                    showToast(err.message || 'Failed to mark payment as paid', 'error');
+                  } finally {
+                    setVerifyingPaymentAction(false);
+                  }
+                }}
+              >
+                {verifyingPaymentAction ? 'Confirming...' : 'Confirm & Mark as Paid'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* REJECT PAYMENT REASON MODAL */}
+      <Modal
+        open={Boolean(rejectingOrder)}
+        onClose={() => {
+          if (!verifyingPaymentAction) setRejectingOrder(null);
+        }}
+        title={rejectingOrder ? `Reject Payment — ${rejectingOrder.order_number}` : 'Reject Payment'}
+        maxWidth="max-w-md"
+      >
+        {rejectingOrder && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (rejectReason.trim().length < 3) {
+                showToast('Please enter a clear rejection reason.', 'error');
+                return;
+              }
+              setVerifyingPaymentAction(true);
+              try {
+                await apiFetch(`/api/admin/payments/${rejectingOrder.id}/verify`, {
+                  method: 'POST',
+                  authScope: 'admin',
+                  body: JSON.stringify({ action: 'reject', reason: rejectReason.trim() }),
+                });
+                setRejectingOrder(null);
+                setActiveOrder(null);
+                showToast(`Payment rejected for ${rejectingOrder.order_number}`, 'success');
+                loadTab();
+              } catch (err: any) {
+                showToast(err.message || 'Failed to reject payment', 'error');
+              } finally {
+                setVerifyingPaymentAction(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            <p className="text-xs text-[#8a8a8a]">
+              The customer will be notified by email and can resubmit a valid Transaction ID and screenshot using their Pay Now link.
+            </p>
+            <Input
+              label="Rejection Reason *"
+              required
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="e.g. Amount mismatch or unreadable receipt screenshot"
+              className="!bg-[#1a1a1a]"
+            />
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={verifyingPaymentAction}
+                onClick={() => setRejectingOrder(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="danger" size="sm" disabled={verifyingPaymentAction}>
+                {verifyingPaymentAction ? 'Rejecting...' : 'Reject Payment'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* PAYMENT PROOF SCREENSHOT LIGHTBOX */}
+      <Modal
+        open={Boolean(proofPreviewUrl)}
+        onClose={() => setProofPreviewUrl(null)}
+        title="Payment Receipt Screenshot"
+        maxWidth="max-w-2xl"
+      >
+        {proofPreviewUrl && (
+          <div className="space-y-4">
+            <img
+              src={proofPreviewUrl}
+              alt="Customer payment receipt"
+              className="w-full max-h-[75vh] object-contain border border-[#262626] bg-[#0a0a0a]"
+            />
+            <div className="flex justify-end">
+              <Button type="button" variant="outline" size="sm" onClick={() => setProofPreviewUrl(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

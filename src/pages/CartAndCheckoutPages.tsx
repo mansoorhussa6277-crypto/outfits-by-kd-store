@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Lock, MessageCircle, Minus, Plus, ShoppingBag, Tag, Trash2, Truck, Wallet } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, CreditCard, Lock, MessageCircle, Minus, Plus, ShoppingBag, Tag, Trash2, Truck, Wallet } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../utils/api';
 import { formatMoney, trackAnalyticsEvent } from '../utils/format';
 import { getReturnDays, getReturnPolicyStatement } from '../utils/returnPolicy';
-import { Button, Input, ProductImage } from '../components/ui/DesignSystem';
+import { canPayOrderNow, getPaymentStatusMeta, isValidPkMobile, normalizePkMobile, saveOrderPaymentToken } from '../utils/paymentHelpers';
+import { Badge, Button, Input, ProductImage } from '../components/ui/DesignSystem';
 import type { CustomerAddress } from '../types/store';
 
 export function CartPage() {
@@ -189,8 +190,7 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
   const [city, setCity] = useState('Lahore');
   const [province, setProvince] = useState('Punjab');
   const [postalCode, setPostalCode] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'jazzcash' | 'easypaisa' | 'bank_transfer' | 'card'>('jazzcash');
-  const [paymentRef, setPaymentRef] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'' | 'cod' | 'jazzcash' | 'easypaisa' | 'bank_transfer' | 'card'>('');
   const [notes, setNotes] = useState(cartNote);
   const [honeypot, setHoneypot] = useState('');
 
@@ -199,6 +199,12 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
   const [freeShippingCode, setFreeShippingCode] = useState(false);
   const [useStoreCredit, setUseStoreCredit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  const idempotencyKeyRef = useRef<string>('');
+  useEffect(() => {
+    idempotencyKeyRef.current = `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  }, [cart]);
 
   useEffect(() => {
     trackAnalyticsEvent('begin_checkout', {
@@ -238,14 +244,82 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
     }
   }, [selectedZone]);
 
-  useEffect(() => {
+  const gatewayMode = settings?.gateway_mode || 'coming_soon';
+  const gatewayStatus = settings?.gateway_status;
+  const paymentOptions = useMemo(() => {
     const pm = settings?.payment_methods;
-    if (!pm) return;
-    const available = (['jazzcash', 'easypaisa', 'bank_transfer', 'card'] as const).filter((k) => pm[k]);
-    if (available.length > 0 && !available.includes(paymentMethod)) {
-      setPaymentMethod(available[0]);
+    const isGatewayActive = (id: 'jazzcash' | 'easypaisa' | 'card') => {
+      if (gatewayMode === 'sandbox') return true;
+      if (gatewayMode === 'live') {
+        if (id === 'jazzcash') return Boolean(gatewayStatus?.jazzcashConfigured);
+        if (id === 'easypaisa') return Boolean(gatewayStatus?.easypaisaConfigured);
+        return false;
+      }
+      return false;
+    };
+
+    const opts = [
+      {
+        id: 'bank_transfer' as const,
+        label: 'Bank Transfer (Bank Alfalah)',
+        sub: 'Place order now and complete IBFT / Raast transfer with screenshot within 24 hours',
+        enabled: pm?.bank_transfer ?? true,
+        selectable: true,
+        badge: 'Recommended',
+      },
+      {
+        id: 'cod' as const,
+        label: 'Cash on Delivery (COD)',
+        sub: 'Confirm order immediately and pay in cash when your parcel arrives',
+        enabled: pm?.cod ?? true,
+        selectable: true,
+        badge: '',
+      },
+      {
+        id: 'jazzcash' as const,
+        label: 'JazzCash Mobile Wallet',
+        sub:
+          gatewayMode === 'sandbox'
+            ? 'Pay via JazzCash test sandbox checkout'
+            : gatewayMode === 'live' && isGatewayActive('jazzcash')
+            ? 'Instant checkout via JazzCash mobile account'
+            : 'Online wallet gateway coming soon — use Bank Transfer or COD',
+        enabled: pm?.jazzcash ?? true,
+        selectable: isGatewayActive('jazzcash'),
+        badge: gatewayMode === 'sandbox' ? 'Sandbox Test' : !isGatewayActive('jazzcash') ? 'Coming Soon' : '',
+      },
+      {
+        id: 'easypaisa' as const,
+        label: 'Easypaisa Wallet',
+        sub:
+          gatewayMode === 'sandbox'
+            ? 'Pay via Easypaisa test sandbox checkout'
+            : gatewayMode === 'live' && isGatewayActive('easypaisa')
+            ? 'Instant checkout via Easypaisa account'
+            : 'Online wallet gateway coming soon — use Bank Transfer or COD',
+        enabled: pm?.easypaisa ?? true,
+        selectable: isGatewayActive('easypaisa'),
+        badge: gatewayMode === 'sandbox' ? 'Sandbox Test' : !isGatewayActive('easypaisa') ? 'Coming Soon' : '',
+      },
+      {
+        id: 'card' as const,
+        label: 'Debit / Credit Card',
+        sub: gatewayMode === 'sandbox' ? 'Card sandbox checkout' : 'Card gateway coming soon',
+        enabled: Boolean(pm?.card),
+        selectable: isGatewayActive('card'),
+        badge: gatewayMode === 'sandbox' ? 'Sandbox Test' : !isGatewayActive('card') ? 'Coming Soon' : '',
+      },
+    ];
+    return opts.filter((o) => o.enabled);
+  }, [settings?.payment_methods, gatewayMode, gatewayStatus]);
+
+  useEffect(() => {
+    if (!paymentMethod) return;
+    const match = paymentOptions.find((o) => o.id === paymentMethod);
+    if (!match || !match.selectable) {
+      setPaymentMethod('');
     }
-  }, [settings?.payment_methods, paymentMethod]);
+  }, [paymentOptions, paymentMethod]);
 
   const freeThreshold = selectedZone?.free_shipping_above ?? settings?.free_shipping_threshold ?? 5000;
   const computedShipping =
@@ -314,28 +388,46 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError('');
+
+    if (!isValidPkMobile(phone)) {
+      const msg = 'Enter a valid Pakistani mobile number in 03XXXXXXXXX format (e.g. 03001234567).';
+      setFormError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+    if (!paymentMethod) {
+      const msg = 'Please select a payment method before placing your order.';
+      setFormError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await apiFetch<{ order: any }>('/api/checkout', {
         method: 'POST',
         body: JSON.stringify({
-          email,
-          phone,
-          name,
-          address_line: addressLine,
+          email: email.trim(),
+          phone: normalizePkMobile(phone),
+          name: name.trim(),
+          address_line: addressLine.trim(),
           city,
           province,
-          postal_code: postalCode,
+          postal_code: postalCode.trim(),
           payment_method: paymentMethod,
-          payment_reference: paymentRef,
           discount_code: appliedDiscountCode,
           notes,
           use_store_credit: useStoreCredit,
+          idempotency_key: idempotencyKeyRef.current,
           session_id: localStorage.getItem('zayr_guest_sid') || '',
           website_hp: honeypot,
           items: cart.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity })),
         }),
       });
+      if (res.order?.payment_token) {
+        saveOrderPaymentToken(res.order.order_number, res.order.payment_token);
+      }
       trackAnalyticsEvent('purchase', {
         transaction_id: res.order.order_number,
         currency: 'PKR',
@@ -344,9 +436,16 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
       clearCart();
       await refreshBootstrap();
       onOrderComplete(res.order);
-      navigate(`/thank-you?order=${encodeURIComponent(res.order.order_number)}`);
+
+      if (res.order.payment_method === 'cod' || res.order.payment_status === 'paid') {
+        navigate(`/thank-you?order=${encodeURIComponent(res.order.order_number)}`);
+      } else {
+        navigate(`/payment/${encodeURIComponent(res.order.order_number)}`);
+      }
     } catch (err: any) {
-      showToast(err.message, 'error');
+      const msg = err.message || 'Unable to place order.';
+      setFormError(msg);
+      showToast(msg, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -422,15 +521,20 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
                 onBlur={captureAbandonedCart}
                 placeholder="ayesha@example.pk"
               />
-              <Input
-                label="Mobile Number (Pakistan)"
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                onBlur={captureAbandonedCart}
-                placeholder="0300-1234567"
-              />
+              <div>
+                <Input
+                  label="Mobile Number (03XXXXXXXXX)"
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  onBlur={captureAbandonedCart}
+                  placeholder="03001234567"
+                />
+                {phone.trim().length > 0 && !isValidPkMobile(phone) && (
+                  <p className="text-[11px] text-[#e5534b] mt-1">Use valid format: 03XXXXXXXXX (11 digits starting with 03)</p>
+                )}
+              </div>
             </div>
           </div>
 
@@ -479,43 +583,50 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
 
           {/* Payment Method */}
           <div className="border border-[#262626] bg-[#131313] p-6 space-y-4">
-            <h2 className="font-display text-xl font-semibold text-[#f2efe9]">3. Payment Method</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-xl font-semibold text-[#f2efe9]">3. Payment Method *</h2>
+              <span className="text-[11px] uppercase tracking-wider text-[#8a8a8a]">Select one to continue</span>
+            </div>
             <div className="space-y-2.5">
-              {[
-                { id: 'jazzcash', label: 'JazzCash Mobile Wallet', sub: 'Pay via JazzCash MPIN or account transfer', enabled: settings?.payment_methods?.jazzcash ?? true },
-                { id: 'easypaisa', label: 'Easypaisa Wallet', sub: 'Instant transfer via Easypaisa mobile account', enabled: settings?.payment_methods?.easypaisa ?? true },
-                { id: 'bank_transfer', label: 'Direct Bank Transfer (IBFT)', sub: 'Meezan / HBL studio account transfer', enabled: settings?.payment_methods?.bank_transfer ?? true },
-                { id: 'card', label: 'Debit / Credit Card (PayFast)', sub: 'Visa or Mastercard verified checkout', enabled: settings?.payment_methods?.card ?? true },
-              ]
-                .filter((m) => m.enabled)
-                .map((m) => (
-                  <label
-                    key={m.id}
-                    className={`flex items-start gap-3 border p-3.5 cursor-pointer transition-colors ${
-                      paymentMethod === m.id ? 'border-[#c9a45c] bg-[#1a1a1a]' : 'border-[#262626] bg-[#0a0a0a]'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="payment_method"
-                      checked={paymentMethod === m.id}
-                      onChange={() => setPaymentMethod(m.id as any)}
-                      className="mt-0.5 accent-[#c9a45c]"
-                    />
-                    <div>
+              {paymentOptions.map((m) => (
+                <label
+                  key={m.id}
+                  className={`flex items-start gap-3 border p-3.5 transition-colors ${
+                    !m.selectable
+                      ? 'border-[#262626] bg-[#0a0a0a]/60 opacity-60 cursor-not-allowed'
+                      : paymentMethod === m.id
+                      ? 'border-[#c9a45c] bg-[#1a1a1a] cursor-pointer'
+                      : 'border-[#262626] bg-[#0a0a0a] hover:border-[#8a8a8a] cursor-pointer'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment_method"
+                    disabled={!m.selectable}
+                    checked={paymentMethod === m.id}
+                    onChange={() => m.selectable && setPaymentMethod(m.id)}
+                    className="mt-1 accent-[#c9a45c]"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-medium text-[#f2efe9]">{m.label}</p>
-                      <p className="text-xs text-[#8a8a8a]">{m.sub}</p>
+                      {m.badge && (
+                        <Badge tone={m.selectable ? 'accent' : 'neutral'}>{m.badge}</Badge>
+                      )}
                     </div>
-                  </label>
-                ))}
+                    <p className="text-xs text-[#8a8a8a] mt-0.5">{m.sub}</p>
+                  </div>
+                </label>
+              ))}
             </div>
 
-            <Input
-              label="Transaction Reference / Wallet Account (Optional for verification)"
-              value={paymentRef}
-              onChange={(e) => setPaymentRef(e.target.value)}
-              placeholder="e.g. TID-984210 or last 4 digits"
-            />
+            {paymentMethod && paymentMethod !== 'cod' && (
+              <div className="border border-[#c9a45c]/40 bg-[#0a0a0a] px-3.5 py-2.5 text-xs text-[#c9a45c]">
+                {paymentMethod === 'bank_transfer'
+                  ? 'Bank account details & screenshot upload will open immediately after placing your order.'
+                  : 'You will be taken directly to the payment completion step after placing your order.'}
+              </div>
+            )}
 
             <Input label="Order Notes (Optional)" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Delivery gate instructions..." />
             {/* Anti-spam honeypot */}
@@ -530,9 +641,21 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
             />
           </div>
 
+          {formError && (
+            <div className="border border-[#e5534b]/40 bg-[#e5534b]/10 px-4 py-3 text-xs text-[#e5534b]">
+              {formError}
+            </div>
+          )}
+
           <Button type="submit" size="lg" className="w-full" disabled={submitting}>
             <Lock className="h-4 w-4" />
-            <span>{submitting ? 'Confirming Order...' : `Complete Order · ${formatMoney(grandTotal, currency)}`}</span>
+            <span>
+              {submitting
+                ? 'Creating Order...'
+                : paymentMethod === 'cod'
+                ? `Place COD Order · ${formatMoney(grandTotal, currency)}`
+                : `Continue to Payment · ${formatMoney(grandTotal, currency)}`}
+            </span>
           </Button>
         </div>
 
@@ -646,6 +769,8 @@ export function ThankYouPage({ lastOrder }: { lastOrder: any }) {
 
   const returnDays = getReturnDays(settings);
   const policyText = getReturnPolicyStatement(returnDays);
+  const paymentMeta = getPaymentStatusMeta(lastOrder.payment_status, lastOrder.payment_method);
+  const payRequired = canPayOrderNow(lastOrder);
   const itemSummary = (lastOrder.items || []).map((it: any) => `${it.title} (${it.variant_title}) x${it.quantity}`).join(', ');
   const waConfirmText = encodeURIComponent(
     `Assalam-o-Alaikum Outfits By KD! Please confirm my order ${lastOrder.order_number} for ${itemSummary} to ${lastOrder.shipping_address?.city}. Total payable: ${formatMoney(lastOrder.total, 'PKR')}. Policy: ${policyText}`
@@ -657,12 +782,14 @@ export function ThankYouPage({ lastOrder }: { lastOrder: any }) {
         <div className="flex items-start gap-4">
           <CheckCircle2 className="h-10 w-10 text-[#c9a45c] shrink-0" />
           <div>
-            <p className="text-xs font-mono uppercase tracking-wider text-[#c9a45c]">Order Confirmed</p>
+            <p className="text-xs font-mono uppercase tracking-wider text-[#c9a45c]">
+              {lastOrder.payment_method === 'cod' ? 'Confirmed (COD)' : paymentMeta.label}
+            </p>
             <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">
               Thank you, {lastOrder.shipping_address?.name}!
             </h1>
             <p className="text-sm text-[#8a8a8a] mt-1">
-              Order <strong className="font-mono text-[#f2efe9]">{lastOrder.order_number}</strong> has been received and a confirmation dispatch was recorded.
+              Order <strong className="font-mono text-[#f2efe9]">{lastOrder.order_number}</strong> has been received and recorded.
             </p>
           </div>
         </div>
@@ -676,16 +803,32 @@ export function ThankYouPage({ lastOrder }: { lastOrder: any }) {
             </p>
             <p className="text-[#8a8a8a]">{lastOrder.shipping_address?.phone}</p>
           </div>
-          <div>
+          <div className="space-y-1.5">
             <p className="font-semibold text-[#f2efe9]">Payment Summary</p>
-            <p className="text-[#8a8a8a] mt-1 uppercase">Method: {lastOrder.payment_method}</p>
-            <p className="text-[#8a8a8a]">Status: {lastOrder.payment_status}</p>
+            <p className="text-[#8a8a8a] uppercase">Method: {lastOrder.payment_method}</p>
+            <div className="flex items-center gap-2">
+              <span className="text-[#8a8a8a]">Status:</span>
+              <Badge tone={paymentMeta.tone}>{paymentMeta.label}</Badge>
+            </div>
             {lastOrder.credit_used > 0 && (
               <p className="text-[#c9a45c] tabular-nums">Store Credit: -{formatMoney(lastOrder.credit_used, currency)}</p>
             )}
-            <p className="font-semibold text-[#f2efe9] mt-1 tabular-nums">Total: {formatMoney(lastOrder.total, currency)}</p>
+            <p className="font-semibold text-[#f2efe9] pt-0.5 tabular-nums">Total: {formatMoney(lastOrder.total, currency)}</p>
           </div>
         </div>
+
+        {payRequired && (
+          <div className="border border-[#c9a45c]/50 bg-[#c9a45c]/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs space-y-0.5">
+              <p className="font-semibold text-[#f2efe9]">Payment Pending</p>
+              <p className="text-[#8a8a8a]">Complete your payment within 24 hours so we can dispatch your order.</p>
+            </div>
+            <Button onClick={() => navigate(`/payment/${encodeURIComponent(lastOrder.order_number)}`)}>
+              <CreditCard className="h-4 w-4" />
+              <span>Pay Now</span>
+            </Button>
+          </div>
+        )}
 
         <div className="divide-y divide-[#262626] border-y border-[#262626]">
           {(lastOrder.items || []).map((item: any, idx: number) => (

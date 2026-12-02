@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, MapPin, MessageCircle, Package, RotateCcw, Trash2, Truck, Wallet } from 'lucide-react';
+import { CheckCircle2, CreditCard, MapPin, MessageCircle, Package, RotateCcw, Trash2, Truck, Wallet } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../utils/api';
 import { formatMoney } from '../utils/format';
 import { getReturnDays, getReturnPolicyStatement } from '../utils/returnPolicy';
+import { canPayOrderNow, getPaymentStatusMeta, saveOrderPaymentToken } from '../utils/paymentHelpers';
 import { Accordion, Badge, Button, Input, ProductCard, ProductImage, Tabs } from '../components/ui/DesignSystem';
 import type { BlogPost, CustomerAddress, Order, Product, ReturnRequest, StaticPage } from '../types/store';
 
@@ -235,35 +236,51 @@ export function AccountPage() {
               <Button onClick={() => navigate('/collections/all')}>Start Shopping</Button>
             </div>
           ) : (
-            orders.map((o) => (
-              <div key={o.id} className="border border-[#262626] bg-[#131313] p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#262626] pb-3">
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono font-semibold text-sm text-[#f2efe9]">{o.order_number}</span>
-                    <Badge tone={o.order_status === 'delivered' ? 'success' : o.order_status === 'cancelled' ? 'danger' : 'accent'}>
-                      {o.order_status}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center gap-4 text-xs text-[#8a8a8a]">
-                    <span>{new Date(o.created_at).toLocaleDateString()}</span>
-                    <span className="font-semibold text-[#f2efe9] tabular-nums">{formatMoney(o.total, currency)}</span>
-                    <Button size="sm" variant="outline" onClick={() => handleReorder(o)}>
-                      Reorder
-                    </Button>
-                  </div>
-                </div>
-                <div className="space-y-2 text-xs">
-                  {(o.items || []).map((it) => (
-                    <div key={it.id} className="flex justify-between text-[#8a8a8a]">
-                      <span>
-                        {it.title} ({it.variant_title}) × {it.quantity}
-                      </span>
-                      <span className="text-[#f2efe9] tabular-nums">{formatMoney(it.price * it.quantity, currency)}</span>
+            orders.map((o) => {
+              const payMeta = getPaymentStatusMeta(o.payment_status, o.payment_method);
+              const showPayNow = canPayOrderNow(o);
+              return (
+                <div key={o.id} className="border border-[#262626] bg-[#131313] p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#262626] pb-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-mono font-semibold text-sm text-[#f2efe9]">{o.order_number}</span>
+                      <Badge tone={o.order_status === 'delivered' ? 'success' : o.order_status === 'cancelled' ? 'danger' : 'accent'}>
+                        {o.order_status}
+                      </Badge>
+                      <Badge tone={payMeta.tone}>{payMeta.label}</Badge>
                     </div>
-                  ))}
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-[#8a8a8a]">
+                      <span>{new Date(o.created_at).toLocaleDateString()}</span>
+                      <span className="font-semibold text-[#f2efe9] tabular-nums">{formatMoney(o.total, currency)}</span>
+                      {showPayNow && (
+                        <Button size="sm" onClick={() => navigate(`/payment/${encodeURIComponent(o.order_number)}`)}>
+                          <CreditCard className="h-3.5 w-3.5" />
+                          <span>Pay Now</span>
+                        </Button>
+                      )}
+                      <Button size="sm" variant="outline" onClick={() => handleReorder(o)}>
+                        Reorder
+                      </Button>
+                    </div>
+                  </div>
+                  {o.payment_rejected_reason && o.payment_status === 'failed' && (
+                    <p className="text-xs text-[#e5534b] border border-[#e5534b]/30 bg-[#e5534b]/10 px-3 py-2">
+                      Payment Note: {o.payment_rejected_reason}
+                    </p>
+                  )}
+                  <div className="space-y-2 text-xs">
+                    {(o.items || []).map((it) => (
+                      <div key={it.id} className="flex justify-between text-[#8a8a8a]">
+                        <span>
+                          {it.title} ({it.variant_title}) × {it.quantity}
+                        </span>
+                        <span className="text-[#f2efe9] tabular-nums">{formatMoney(it.price * it.quantity, currency)}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}
@@ -361,7 +378,7 @@ export function AccountPage() {
 }
 
 export function TrackOrderPage() {
-  const { currency, settings, showToast } = useStore();
+  const { currency, settings, showToast, navigate } = useStore();
   const returnDays = getReturnDays(settings);
   const [orderNumber, setOrderNumber] = useState('#1001');
   const [contact, setContact] = useState('ayesha.khan@example.pk');
@@ -381,6 +398,9 @@ export function TrackOrderPage() {
         method: 'POST',
         body: JSON.stringify({ order_number: orderNumber, contact }),
       });
+      if (res.order?.payment_token) {
+        saveOrderPaymentToken(res.order.order_number, res.order.payment_token);
+      }
       setOrder(res.order);
     } catch (err: any) {
       setOrder(null);
@@ -437,13 +457,36 @@ export function TrackOrderPage() {
             <div>
               <p className="font-mono text-lg font-semibold text-[#f2efe9]">Order {order.order_number}</p>
               <p className="text-xs text-[#8a8a8a]">
-                {order.shipping_address?.city}, {order.shipping_address?.province} · Total {formatMoney(order.total, currency)}
+                {order.shipping_address?.city}, {order.shipping_address?.province} · Total {formatMoney(order.total, currency)} ·{' '}
+                <span className="uppercase">{order.payment_method}</span>
               </p>
             </div>
-            <Badge tone={order.order_status === 'delivered' ? 'success' : 'accent'}>
-              {order.order_status.toUpperCase()}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={getPaymentStatusMeta(order.payment_status, order.payment_method).tone}>
+                {getPaymentStatusMeta(order.payment_status, order.payment_method).label}
+              </Badge>
+              <Badge tone={order.order_status === 'delivered' ? 'success' : order.order_status === 'cancelled' ? 'danger' : 'accent'}>
+                {order.order_status.toUpperCase()}
+              </Badge>
+            </div>
           </div>
+
+          {canPayOrderNow(order) && (
+            <div className="border border-[#c9a45c]/50 bg-[#0a0a0a] p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs space-y-0.5">
+                <p className="font-semibold text-[#f2efe9]">
+                  {order.payment_status === 'failed' ? 'Payment Failed / Action Required' : 'Payment Pending'}
+                </p>
+                <p className="text-[#8a8a8a]">
+                  {order.payment_rejected_reason || 'Please complete your payment so we can confirm and dispatch your order.'}
+                </p>
+              </div>
+              <Button size="sm" onClick={() => navigate(`/payment/${encodeURIComponent(order.order_number)}`)}>
+                <CreditCard className="h-3.5 w-3.5" />
+                <span>Pay Now</span>
+              </Button>
+            </div>
+          )}
 
           {/* 5-Stage Progress Bar */}
           <div className="grid grid-cols-5 gap-2 text-center">

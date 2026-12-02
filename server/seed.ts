@@ -622,12 +622,65 @@ function ensureEnhancementSeeds() {
   }
 }
 
+function ensurePaymentFlowMigration() {
+  if (db.prepare("SELECT 1 FROM schema_migrations WHERE key = 'payment_flow_v2'").get()) return;
+  const row = db
+    .prepare('SELECT payment_methods, bank_details, gateway_mode FROM site_settings WHERE id = 1')
+    .get() as { payment_methods?: string; bank_details?: string; gateway_mode?: string } | undefined;
+  if (!row) return;
+
+  db.transaction(() => {
+    let pm: Record<string, boolean> = {};
+    try {
+      pm = JSON.parse(row.payment_methods || '{}');
+    } catch {
+      pm = {};
+    }
+    pm.cod = true;
+    pm.bank_transfer = true;
+    if (pm.jazzcash === undefined) pm.jazzcash = true;
+    if (pm.easypaisa === undefined) pm.easypaisa = true;
+    if (pm.card === undefined) pm.card = false;
+
+    let bank: Record<string, string> = {};
+    try {
+      bank = JSON.parse(row.bank_details || '{}');
+    } catch {
+      bank = {};
+    }
+    if (!bank.bank_name) bank.bank_name = process.env.BANK_NAME || 'Bank Alfalah';
+    if (!bank.account_title) bank.account_title = process.env.ACCOUNT_TITLE || 'Akhtar Hussain';
+    if (!bank.account_no) bank.account_no = process.env.ACCOUNT_NO || '55705001982087';
+    if (bank.iban === undefined) bank.iban = process.env.IBAN || '';
+    if (!bank.instructions) {
+      bank.instructions =
+        'Transfer the exact order total via IBFT / Raast, then submit your Transaction ID and receipt screenshot within 24 hours.';
+    }
+
+    const gatewayMode =
+      process.env.PAYMENT_SANDBOX_MODE === 'true'
+        ? 'sandbox'
+        : row.gateway_mode && ['coming_soon', 'sandbox', 'live'].includes(row.gateway_mode)
+        ? row.gateway_mode
+        : 'coming_soon';
+
+    db.prepare(
+      "UPDATE site_settings SET payment_methods = ?, bank_details = ?, gateway_mode = ?, updated_at = datetime('now') WHERE id = 1"
+    ).run(JSON.stringify(pm), JSON.stringify(bank), gatewayMode);
+
+    db.prepare("INSERT INTO schema_migrations (key) VALUES ('payment_flow_v2')").run();
+  })();
+}
+
 export function seedDatabaseIfEmpty() {
   migrateLegacyBrand();
   resetAdminOwnerOnce();
   ensureEnhancementSeeds();
   const hasSettings = (db.prepare('SELECT COUNT(*) as c FROM site_settings').get() as { c: number }).c > 0;
-  if (hasSettings) return;
+  if (hasSettings) {
+    ensurePaymentFlowMigration();
+    return;
+  }
 
   const saleEndsAt = new Date(Date.now() + 1000 * 60 * 60 * 72).toISOString();
 
@@ -1101,4 +1154,5 @@ export function seedDatabaseIfEmpty() {
     'By placing an order on Outfits By KD, you confirm that shipping information and contact numbers are accurate for courier verification. Promotional codes apply per order and cannot be combined unless specified.\n\nReturn & Exchange Policy: Exchange or return is allowed within 7 days of delivery only. No exchange or return after 7 days.'
   );
 
+  ensurePaymentFlowMigration();
 }

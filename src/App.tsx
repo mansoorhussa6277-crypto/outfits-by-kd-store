@@ -21,6 +21,7 @@ const NotFoundPage = lazy(() => import('./pages/AccountAndTrackPages').then((m) 
 const StaticContentPage = lazy(() => import('./pages/AccountAndTrackPages').then((m) => ({ default: m.StaticContentPage })));
 const TrackOrderPage = lazy(() => import('./pages/AccountAndTrackPages').then((m) => ({ default: m.TrackOrderPage })));
 const WishlistPage = lazy(() => import('./pages/AccountAndTrackPages').then((m) => ({ default: m.WishlistPage })));
+const PaymentPage = lazy(() => import('./pages/PaymentPage').then((m) => ({ default: m.PaymentPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 function RouteFallback() {
@@ -59,6 +60,9 @@ function StoreRouter() {
     content = <CheckoutPage onOrderComplete={(order) => setLastOrder(order)} />;
   } else if (pathname === '/thank-you') {
     content = <ThankYouPage lastOrder={lastOrder} />;
+  } else if (pathname.startsWith('/payment/')) {
+    const orderNum = pathname.slice('/payment/'.length).split('/')[0];
+    content = <PaymentPage orderNumberParam={orderNum} />;
   } else if (pathname === '/account') {
     content = <AccountPage />;
   } else if (pathname === '/track') {
@@ -102,10 +106,64 @@ function StoreRouter() {
   );
 }
 
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Unexpected display error' };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('Storefront render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#0a0a0a] text-[#f2efe9] flex items-center justify-center px-4">
+          <div className="max-w-md w-full border border-[#262626] bg-[#131313] p-8 text-center space-y-4">
+            <p className="text-[11px] uppercase tracking-[3px] text-[#c9a45c]">Outfits By KD</p>
+            <h1 className="font-display text-2xl font-semibold text-[#f2efe9]">Something went wrong</h1>
+            <p className="text-xs text-[#8a8a8a] leading-relaxed">
+              We encountered an unexpected error loading this page. Clear cached session data and reload to continue.
+            </p>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    localStorage.removeItem('obkd_boot_cache_v1');
+                    localStorage.removeItem('obkd_home_cache_v1');
+                  } catch {
+                    // ignore
+                  }
+                  window.location.reload();
+                }}
+                className="border border-[#c9a45c] bg-[#c9a45c] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.12em] text-[#0a0a0a] hover:bg-transparent hover:text-[#c9a45c] cursor-pointer"
+              >
+                Reload Store
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
-    <StoreProvider>
-      <StoreRouter />
-    </StoreProvider>
+    <AppErrorBoundary>
+      <StoreProvider>
+        <StoreRouter />
+      </StoreProvider>
+    </AppErrorBoundary>
   );
 }
