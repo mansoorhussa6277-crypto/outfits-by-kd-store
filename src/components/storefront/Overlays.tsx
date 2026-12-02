@@ -42,19 +42,19 @@ export function PredictiveSearchOverlay() {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-start justify-center pt-16 px-4" role="dialog" aria-modal="true">
-      <div className="w-full max-w-2xl bg-[#121212] border border-[#242424] text-[#F5F5F5] overflow-hidden">
-        <form onSubmit={submitSearch} className="flex items-center gap-3 border-b border-[#242424] px-5 py-3.5">
-          <Search className="h-5 w-5 text-[#C6A66B] shrink-0" />
+      <div className="w-full max-w-2xl bg-[#131313] border border-[#262626] text-[#f2efe9] overflow-hidden">
+        <form onSubmit={submitSearch} className="flex items-center gap-3 border-b border-[#262626] px-5 py-3.5">
+          <Search className="h-5 w-5 text-[#c9a45c] shrink-0" />
           <input
             autoFocus
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('searchPlaceholder')}
-            className="flex-1 bg-transparent text-sm text-[#F5F5F5] placeholder:text-[#6E6E6E] focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-[#f2efe9] placeholder:text-[#6E6E6E] focus:outline-none"
           />
           {query && (
-            <button type="button" onClick={() => setQuery('')} className="text-xs text-[#9A9A9A] hover:text-[#F5F5F5] cursor-pointer">
+            <button type="button" onClick={() => setQuery('')} className="text-xs text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer">
               Clear
             </button>
           )}
@@ -62,7 +62,7 @@ export function PredictiveSearchOverlay() {
             type="button"
             onClick={() => setSearchOpen(false)}
             aria-label="Close search"
-            className="p-1.5 text-[#9A9A9A] hover:text-[#F5F5F5] cursor-pointer"
+            className="p-1.5 text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -70,17 +70,17 @@ export function PredictiveSearchOverlay() {
 
         <div className="max-h-[65vh] overflow-y-auto p-5 space-y-6">
           {loading ? (
-            <p className="text-xs text-[#9A9A9A]">Searching studio catalog...</p>
+            <p className="text-xs text-[#8a8a8a]">Searching studio catalog...</p>
           ) : results.products.length === 0 && results.collections.length === 0 ? (
             <div className="py-6 text-center space-y-3">
-              <p className="text-sm text-[#9A9A9A]">No matching items found for "{query}".</p>
+              <p className="text-sm text-[#8a8a8a]">No matching items found for "{query}".</p>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {['Kurta', 'Linen', 'Chappal', 'Shawl'].map((term) => (
                   <button
                     key={term}
                     type="button"
                     onClick={() => setQuery(term)}
-                    className="px-3 py-1.5 border border-[#242424] bg-[#0B0B0B] text-xs font-medium text-[#F5F5F5] hover:border-[#C6A66B] cursor-pointer"
+                    className="px-3 py-1.5 border border-[#262626] bg-[#0a0a0a] text-xs font-medium text-[#f2efe9] hover:border-[#c9a45c] cursor-pointer"
                   >
                     Try "{term}"
                   </button>
@@ -91,7 +91,7 @@ export function PredictiveSearchOverlay() {
             <>
               {results.collections.length > 0 && (
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C6A66B] mb-2">Collections</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#c9a45c] mb-2">Collections</p>
                   <div className="flex flex-wrap gap-2">
                     {results.collections.slice(0, 4).map((c) => (
                       <button
@@ -101,7 +101,7 @@ export function PredictiveSearchOverlay() {
                           setSearchOpen(false);
                           navigate(`/collections/${c.slug}`);
                         }}
-                        className="px-3 py-1.5 border border-[#242424] bg-[#0B0B0B] text-xs font-medium text-[#F5F5F5] hover:border-[#C6A66B] cursor-pointer"
+                        className="px-3 py-1.5 border border-[#262626] bg-[#0a0a0a] text-xs font-medium text-[#f2efe9] hover:border-[#c9a45c] cursor-pointer"
                       >
                         {c.title}
                       </button>
@@ -112,7 +112,7 @@ export function PredictiveSearchOverlay() {
 
               {results.products.length > 0 && (
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C6A66B] mb-3">Products</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#c9a45c] mb-3">Products</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {results.products.slice(0, 6).map((p) => (
                       <button
@@ -122,12 +122,12 @@ export function PredictiveSearchOverlay() {
                           setSearchOpen(false);
                           navigate(`/products/${p.slug}`);
                         }}
-                        className="flex items-center gap-3 p-2 border border-[#242424] bg-[#0B0B0B] hover:border-[#C6A66B] text-left cursor-pointer"
+                        className="flex items-center gap-3 p-2 border border-[#262626] bg-[#0a0a0a] hover:border-[#c9a45c] text-left cursor-pointer"
                       >
                         <ProductImage src={p.images[0]?.url} alt={p.title} className="h-14 w-14 shrink-0" />
                         <div className="min-w-0">
-                          <p className="text-xs font-medium uppercase tracking-[0.06em] text-[#F5F5F5] truncate">{p.title}</p>
-                          <p className="text-xs text-[#C6A66B] tabular-nums">{formatMoney(p.variants[0]?.price || 0, currency)}</p>
+                          <p className="text-xs font-medium uppercase tracking-[0.06em] text-[#f2efe9] truncate">{p.title}</p>
+                          <p className="text-xs text-[#c9a45c] tabular-nums">{formatMoney(p.variants[0]?.price || 0, currency)}</p>
                         </div>
                       </button>
                     ))}
@@ -137,7 +137,7 @@ export function PredictiveSearchOverlay() {
 
               {results.articles.length > 0 && (
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C6A66B] mb-2">Journal</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#c9a45c] mb-2">Journal</p>
                   <div className="space-y-1.5">
                     {results.articles.slice(0, 2).map((a) => (
                       <button
@@ -147,7 +147,7 @@ export function PredictiveSearchOverlay() {
                           setSearchOpen(false);
                           navigate(`/blog/${a.slug}`);
                         }}
-                        className="block text-sm text-[#F5F5F5] hover:text-[#C6A66B] hover:underline cursor-pointer"
+                        className="block text-sm text-[#f2efe9] hover:text-[#c9a45c] hover:underline cursor-pointer"
                       >
                         {a.title}
                       </button>
@@ -159,9 +159,9 @@ export function PredictiveSearchOverlay() {
           )}
         </div>
 
-        <div className="border-t border-[#242424] bg-[#0B0B0B] px-5 py-3 flex justify-between items-center text-xs">
-          <span className="text-[#9A9A9A]">Press Enter for full filtered results</span>
-          <button type="button" onClick={submitSearch} className="font-medium text-[#C6A66B] hover:underline cursor-pointer">
+        <div className="border-t border-[#262626] bg-[#0a0a0a] px-5 py-3 flex justify-between items-center text-xs">
+          <span className="text-[#8a8a8a]">Press Enter for full filtered results</span>
+          <button type="button" onClick={submitSearch} className="font-medium text-[#c9a45c] hover:underline cursor-pointer">
             View all results →
           </button>
         </div>
@@ -231,23 +231,23 @@ export function CartSideDrawer() {
     <Drawer open={cartDrawerOpen} onClose={() => setCartDrawerOpen(false)} title={`${t('bagTitle')} (${cart.reduce((s, i) => s + i.quantity, 0)})`}>
       <div className="flex flex-col h-full">
         {/* Free Shipping Progress Bar */}
-        <div className="border-b border-[#242424] bg-[#121212] px-6 py-3.5">
-          <p className="text-xs font-medium text-[#F5F5F5]">
+        <div className="border-b border-[#262626] bg-[#131313] px-6 py-3.5">
+          <p className="text-xs font-medium text-[#f2efe9]">
             {remainingForFree === 0
               ? 'Complimentary express delivery across Pakistan unlocked.'
               : `Add ${formatMoney(remainingForFree, currency)} more for complimentary delivery`}
           </p>
-          <div className="mt-2 h-1 w-full overflow-hidden bg-[#242424]">
-            <div className="h-full bg-[#C6A66B] transition-all duration-300" style={{ width: `${progressPct}%` }} />
+          <div className="mt-2 h-1 w-full overflow-hidden bg-[#262626]">
+            <div className="h-full bg-[#c9a45c] transition-all duration-300" style={{ width: `${progressPct}%` }} />
           </div>
         </div>
 
         {cart.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
-            <ShoppingBag className="h-10 w-10 text-[#9A9A9A]" />
+            <ShoppingBag className="h-10 w-10 text-[#8a8a8a]" />
             <div className="space-y-1">
-              <p className="font-display text-lg font-semibold text-[#F5F5F5]">Your bag is empty</p>
-              <p className="text-xs text-[#9A9A9A]">Explore tailored cotton kurtas, linen overshirts, and leather footwear.</p>
+              <p className="font-display text-lg font-semibold text-[#f2efe9]">Your bag is empty</p>
+              <p className="text-xs text-[#8a8a8a]">Explore tailored cotton kurtas, linen overshirts, and leather footwear.</p>
             </div>
             <Button
               onClick={() => {
@@ -262,8 +262,8 @@ export function CartSideDrawer() {
           <>
             <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
               {cart.map((item) => (
-                <div key={item.variant_id} className="flex gap-4 pb-4 border-b border-[#242424]">
-                  <ProductImage src={item.image} alt={item.title} className="h-20 w-20 border border-[#242424] shrink-0" />
+                <div key={item.variant_id} className="flex gap-4 pb-4 border-b border-[#262626]">
+                  <ProductImage src={item.image} alt={item.title} className="h-20 w-20 border border-[#262626] shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
                       <button
@@ -272,7 +272,7 @@ export function CartSideDrawer() {
                           setCartDrawerOpen(false);
                           navigate(`/products/${item.slug}`);
                         }}
-                        className="text-sm font-medium text-[#F5F5F5] text-left hover:text-[#C6A66B] truncate cursor-pointer"
+                        className="text-sm font-medium text-[#f2efe9] text-left hover:text-[#c9a45c] truncate cursor-pointer"
                       >
                         {item.title}
                       </button>
@@ -280,33 +280,33 @@ export function CartSideDrawer() {
                         type="button"
                         onClick={() => removeFromCart(item.variant_id)}
                         aria-label="Remove item"
-                        className="text-[#9A9A9A] hover:text-[#F87171] p-1 cursor-pointer"
+                        className="text-[#8a8a8a] hover:text-[#e5534b] p-1 cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
-                    {item.variant_title && <p className="text-xs text-[#9A9A9A] mt-0.5">{item.variant_title}</p>}
+                    {item.variant_title && <p className="text-xs text-[#8a8a8a] mt-0.5">{item.variant_title}</p>}
                     <div className="mt-2 flex items-center justify-between">
-                      <div className="inline-flex items-center border border-[#242424] bg-[#121212]">
+                      <div className="inline-flex items-center border border-[#262626] bg-[#131313]">
                         <button
                           type="button"
                           onClick={() => updateCartQuantity(item.variant_id, item.quantity - 1)}
                           aria-label="Decrease quantity"
-                          className="p-1.5 text-[#9A9A9A] hover:text-[#F5F5F5] cursor-pointer"
+                          className="p-1.5 text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
                         >
                           <Minus className="h-3 w-3" />
                         </button>
-                        <span className="px-2.5 text-xs font-medium tabular-nums text-[#F5F5F5]">{item.quantity}</span>
+                        <span className="px-2.5 text-xs font-medium tabular-nums text-[#f2efe9]">{item.quantity}</span>
                         <button
                           type="button"
                           onClick={() => updateCartQuantity(item.variant_id, item.quantity + 1)}
                           aria-label="Increase quantity"
-                          className="p-1.5 text-[#9A9A9A] hover:text-[#F5F5F5] cursor-pointer"
+                          className="p-1.5 text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
                         >
                           <Plus className="h-3 w-3" />
                         </button>
                       </div>
-                      <span className="text-sm font-semibold tabular-nums text-[#F5F5F5]">
+                      <span className="text-sm font-semibold tabular-nums text-[#f2efe9]">
                         {formatMoney(item.price * item.quantity, currency)}
                       </span>
                     </div>
@@ -317,48 +317,48 @@ export function CartSideDrawer() {
               {/* Discount Code Input */}
               <form onSubmit={applyCode} className="flex gap-2">
                 <div className="relative flex-1">
-                  <Tag className="h-3.5 w-3.5 text-[#9A9A9A] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Tag className="h-3.5 w-3.5 text-[#8a8a8a] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={codeInput}
                     onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
                     placeholder="Promo code (e.g. WELCOME10)"
-                    className="w-full border border-[#242424] bg-[#121212] pl-8 pr-3 py-2 text-xs text-[#F5F5F5] placeholder:text-[#6E6E6E] focus:border-[#C6A66B] focus:outline-none"
+                    className="w-full border border-[#262626] bg-[#131313] pl-8 pr-3 py-2 text-xs text-[#f2efe9] placeholder:text-[#6E6E6E] focus:border-[#c9a45c] focus:outline-none"
                   />
                 </div>
                 <Button type="submit" variant="outline" size="sm">
                   Apply
                 </Button>
               </form>
-              {discountInfo && <p className="text-xs text-[#C6A66B] font-medium">{discountInfo.message}</p>}
+              {discountInfo && <p className="text-xs text-[#c9a45c] font-medium">{discountInfo.message}</p>}
 
               {/* Order Note */}
               <div>
-                <label className="block text-xs font-medium text-[#9A9A9A] mb-1">Delivery / Gift Note</label>
+                <label className="block text-xs font-medium text-[#8a8a8a] mb-1">Delivery / Gift Note</label>
                 <textarea
                   rows={2}
                   value={cartNote}
                   onChange={(e) => setCartNote(e.target.value)}
                   placeholder="Optional tailoring or courier instructions..."
-                  className="w-full border border-[#242424] bg-[#121212] px-3 py-2 text-xs text-[#F5F5F5] placeholder:text-[#6E6E6E] focus:border-[#C6A66B] focus:outline-none"
+                  className="w-full border border-[#262626] bg-[#131313] px-3 py-2 text-xs text-[#f2efe9] placeholder:text-[#6E6E6E] focus:border-[#c9a45c] focus:outline-none"
                 />
               </div>
 
               {/* Upsell Suggestions */}
               {upsellProducts.length > 0 && (
-                <div className="pt-2 border-t border-[#242424]">
-                  <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#C6A66B] mb-3">Complete the Look</p>
+                <div className="pt-2 border-t border-[#262626]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#c9a45c] mb-3">Complete the Look</p>
                   <div className="space-y-2.5">
                     {upsellProducts.map((up) => {
                       const v = up.variants.find((vr) => vr.stock_quantity > 0) || up.variants[0];
                       if (!v) return null;
                       return (
-                        <div key={up.id} className="flex items-center justify-between gap-3 border border-[#242424] bg-[#121212] p-2.5">
+                        <div key={up.id} className="flex items-center justify-between gap-3 border border-[#262626] bg-[#131313] p-2.5">
                           <div className="flex items-center gap-2.5 min-w-0">
                             <ProductImage src={up.images[0]?.url} alt={up.title} className="h-12 w-12 shrink-0" />
                             <div className="min-w-0">
-                              <p className="text-xs font-medium text-[#F5F5F5] truncate">{up.title}</p>
-                              <p className="text-xs text-[#9A9A9A] tabular-nums">{formatMoney(v.price, currency)}</p>
+                              <p className="text-xs font-medium text-[#f2efe9] truncate">{up.title}</p>
+                              <p className="text-xs text-[#8a8a8a] tabular-nums">{formatMoney(v.price, currency)}</p>
                             </div>
                           </div>
                           <Button size="sm" variant="outline" onClick={() => addToCart(up, v, 1, false)}>
@@ -373,13 +373,13 @@ export function CartSideDrawer() {
             </div>
 
             {/* Footer Totals */}
-            <div className="border-t border-[#242424] bg-[#121212] p-6 space-y-3">
+            <div className="border-t border-[#262626] bg-[#131313] p-6 space-y-3">
               <div className="flex items-center justify-between text-sm">
-                <span className="text-[#9A9A9A]">{t('subtotal')}</span>
-                <span className="font-semibold tabular-nums text-[#F5F5F5]">{formatMoney(cartSubtotal, currency)}</span>
+                <span className="text-[#8a8a8a]">{t('subtotal')}</span>
+                <span className="font-semibold tabular-nums text-[#f2efe9]">{formatMoney(cartSubtotal, currency)}</span>
               </div>
               {discountInfo && discountInfo.discountAmount > 0 && (
-                <div className="flex items-center justify-between text-xs text-[#C6A66B]">
+                <div className="flex items-center justify-between text-xs text-[#c9a45c]">
                   <span>Discount ({appliedDiscountCode})</span>
                   <span className="tabular-nums">-{formatMoney(discountInfo.discountAmount, currency)}</span>
                 </div>
@@ -443,7 +443,7 @@ export function QuickViewModal() {
   return (
     <Modal open={Boolean(quickViewProduct)} onClose={() => setQuickViewProduct(null)} title="Quick View" maxWidth="max-w-3xl">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="aspect-[3/4] overflow-hidden border border-[#242424] bg-[#0B0B0B]">
+        <div className="aspect-[3/4] overflow-hidden border border-[#262626] bg-[#0a0a0a]">
           <ProductImage
             src={quickViewProduct.images[0]?.url}
             alt={quickViewProduct.title}
@@ -454,24 +454,24 @@ export function QuickViewModal() {
         </div>
         <div className="flex flex-col justify-between space-y-4">
           <div className="space-y-3">
-            <p className="text-xs uppercase tracking-[0.12em] text-[#C6A66B]">{quickViewProduct.vendor}</p>
-            <h3 className="font-display text-2xl font-semibold text-[#F5F5F5]">{quickViewProduct.title}</h3>
+            <p className="text-xs uppercase tracking-[0.12em] text-[#c9a45c]">{quickViewProduct.vendor}</p>
+            <h3 className="font-display text-2xl font-semibold text-[#f2efe9]">{quickViewProduct.title}</h3>
             <RatingStars rating={quickViewProduct.avg_rating || 0} count={quickViewProduct.review_count} />
             <div className="flex items-baseline gap-2 tabular-nums">
-              <span className="text-lg font-semibold text-[#F5F5F5]">
+              <span className="text-lg font-semibold text-[#f2efe9]">
                 {formatMoney(activeVariant?.price ?? 0, currency)}
               </span>
               {Boolean(activeVariant?.compare_at_price && activeVariant.compare_at_price > activeVariant.price) && (
-                <span className="text-sm text-[#9A9A9A] line-through">
+                <span className="text-sm text-[#8a8a8a] line-through">
                   {formatMoney(activeVariant!.compare_at_price!, currency)}
                 </span>
               )}
             </div>
-            <p className="text-sm text-[#9A9A9A] line-clamp-3">{quickViewProduct.description}</p>
+            <p className="text-sm text-[#8a8a8a] line-clamp-3">{quickViewProduct.description}</p>
 
             {opt1 && (
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-[#9A9A9A]">{opt1.name}: <span className="text-[#F5F5F5]">{selectedOpt1}</span></p>
+                <p className="text-xs font-medium text-[#8a8a8a]">{opt1.name}: <span className="text-[#f2efe9]">{selectedOpt1}</span></p>
                 <div className="flex flex-wrap gap-2">
                   {opt1.values.map((val) => (
                     <button
@@ -479,7 +479,7 @@ export function QuickViewModal() {
                       type="button"
                       onClick={() => setSelectedOpt1(val)}
                       className={`px-3 py-1.5 text-xs font-medium border cursor-pointer ${
-                        selectedOpt1 === val ? 'border-[#C6A66B] bg-[#C6A66B] text-[#0B0B0B]' : 'border-[#242424] bg-[#0B0B0B] text-[#F5F5F5]'
+                        selectedOpt1 === val ? 'border-[#c9a45c] bg-[#c9a45c] text-[#0a0a0a]' : 'border-[#262626] bg-[#0a0a0a] text-[#f2efe9]'
                       }`}
                     >
                       {val}
@@ -491,7 +491,7 @@ export function QuickViewModal() {
 
             {opt2 && (
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-[#9A9A9A]">{opt2.name}: <span className="text-[#F5F5F5]">{selectedOpt2}</span></p>
+                <p className="text-xs font-medium text-[#8a8a8a]">{opt2.name}: <span className="text-[#f2efe9]">{selectedOpt2}</span></p>
                 <div className="flex flex-wrap gap-2">
                   {opt2.values.map((val) => (
                     <button
@@ -499,7 +499,7 @@ export function QuickViewModal() {
                       type="button"
                       onClick={() => setSelectedOpt2(val)}
                       className={`px-3 py-1.5 text-xs font-medium border cursor-pointer ${
-                        selectedOpt2 === val ? 'border-[#C6A66B] bg-[#C6A66B] text-[#0B0B0B]' : 'border-[#242424] bg-[#0B0B0B] text-[#F5F5F5]'
+                        selectedOpt2 === val ? 'border-[#c9a45c] bg-[#c9a45c] text-[#0a0a0a]' : 'border-[#262626] bg-[#0a0a0a] text-[#f2efe9]'
                       }`}
                     >
                       {val}
@@ -529,7 +529,7 @@ export function QuickViewModal() {
                 setQuickViewProduct(null);
                 navigate(`/products/${slug}`);
               }}
-              className="w-full py-2 text-xs font-medium text-[#9A9A9A] hover:text-[#C6A66B] underline underline-offset-4 cursor-pointer"
+              className="w-full py-2 text-xs font-medium text-[#8a8a8a] hover:text-[#c9a45c] underline underline-offset-4 cursor-pointer"
             >
               View full garment specifications →
             </button>
@@ -635,14 +635,14 @@ export function GlobalExtras() {
             key={toast.id}
             className={`flex items-center justify-between gap-3 px-4 py-3 text-xs font-medium border ${
               toast.tone === 'error'
-                ? 'bg-[#1F0E0E] text-[#FCA5A5] border-[#7F1D1D]'
+                ? 'bg-[#1a1a1a] text-[#e5534b] border-[#e5534b]/45'
                 : toast.tone === 'success'
-                ? 'bg-[#121212] text-[#F5F5F5] border-[#C6A66B]'
-                : 'bg-[#121212] text-[#F5F5F5] border-[#242424]'
+                ? 'bg-[#131313] text-[#f2efe9] border-[#c9a45c]'
+                : 'bg-[#131313] text-[#f2efe9] border-[#262626]'
             }`}
           >
             <span className="flex items-center gap-2">
-              {toast.tone === 'success' && <Check className="h-3.5 w-3.5 shrink-0 text-[#C6A66B]" />}
+              {toast.tone === 'success' && <Check className="h-3.5 w-3.5 shrink-0 text-[#c9a45c]" />}
               {toast.message}
             </span>
             <button type="button" onClick={() => dismissToast(toast.id)} className="opacity-75 hover:opacity-100 cursor-pointer">
@@ -659,29 +659,31 @@ export function GlobalExtras() {
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             aria-label="Back to top"
-            className="flex h-11 w-11 items-center justify-center border border-[#242424] bg-[#121212] text-[#F5F5F5] hover:border-[#C6A66B] hover:text-[#C6A66B] transition-colors cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center border border-[#262626] bg-[#131313] text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer"
           >
             <ArrowUp className="h-4 w-4" strokeWidth={1.5} />
           </button>
         )}
-        <a
-          href={`https://wa.me/${settings?.whatsapp_number || '923709317114'}?text=${encodeURIComponent('Assalam-o-Alaikum, I would like assistance with an order at Outfits By KD.')}`}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="WhatsApp"
-          title="Order Support on WhatsApp"
-          className="flex h-11 w-11 items-center justify-center border border-[#C6A66B] bg-[#0B0B0B] text-[#C6A66B] hover:bg-[#C6A66B] hover:text-[#0B0B0B] transition-colors"
-        >
-          <MessageCircle className="h-5 w-5" strokeWidth={1.5} />
-        </a>
+        {!routePath.split('?')[0].startsWith('/admin') && (
+          <a
+            href={`https://wa.me/${settings?.whatsapp_number || '923709317114'}?text=${encodeURIComponent('Assalam-o-Alaikum, I would like assistance with an order at Outfits By KD.')}`}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="WhatsApp"
+            title="Order Support on WhatsApp"
+            className="flex h-11 w-11 items-center justify-center border border-[#c9a45c] bg-[#0a0a0a] text-[#c9a45c] hover:bg-[#c9a45c] hover:text-[#0a0a0a] transition-colors"
+          >
+            <MessageCircle className="h-5 w-5" strokeWidth={1.5} />
+          </a>
+        )}
       </div>
 
       {/* Sharp Cookie Consent Notice */}
       {!cookieAccepted && (
         <div
-          className={`fixed ${isMobileProductSticky ? 'bottom-20 lg:bottom-5' : 'bottom-5'} left-4 right-20 sm:right-auto sm:max-w-sm z-40 border border-[#242424] bg-[#121212] p-4 no-print`}
+          className={`fixed ${isMobileProductSticky ? 'bottom-20 lg:bottom-5' : 'bottom-5'} left-4 right-20 sm:right-auto sm:max-w-sm z-40 border border-[#262626] bg-[#131313] p-4 no-print`}
         >
-          <p className="text-xs text-[#9A9A9A] leading-relaxed">
+          <p className="text-xs text-[#8a8a8a] leading-relaxed">
             We use essential session storage and cookies to preserve your shopping bag, wishlist, and checkout preferences.
           </p>
           <div className="mt-3 flex items-center gap-2">
@@ -705,10 +707,10 @@ export function GlobalExtras() {
       {/* Newsletter / Discount Exit-Intent Popup */}
       <Modal open={popupOpen} onClose={handleClosePopup} title={settings?.popup_title || 'Unlock 10% Off'} maxWidth="max-w-md">
         <div className="space-y-4">
-          <p className="text-sm text-[#9A9A9A]">{settings?.popup_subtitle}</p>
-          <div className="border border-[#242424] bg-[#0B0B0B] px-4 py-3 text-center">
-            <span className="text-xs text-[#9A9A9A] block">Use code at checkout</span>
-            <span className="font-mono text-base font-semibold tracking-wider text-[#C6A66B]">
+          <p className="text-sm text-[#8a8a8a]">{settings?.popup_subtitle}</p>
+          <div className="border border-[#262626] bg-[#0a0a0a] px-4 py-3 text-center">
+            <span className="text-xs text-[#8a8a8a] block">Use code at checkout</span>
+            <span className="font-mono text-base font-semibold tracking-wider text-[#c9a45c]">
               {settings?.popup_discount_code || 'WELCOME10'}
             </span>
           </div>
@@ -719,7 +721,7 @@ export function GlobalExtras() {
               value={popupEmail}
               onChange={(e) => setPopupEmail(e.target.value)}
               placeholder="Enter your email address"
-              className="w-full border border-[#242424] bg-[#0B0B0B] px-3.5 py-2.5 text-sm text-[#F5F5F5] focus:border-[#C6A66B] focus:outline-none"
+              className="w-full border border-[#262626] bg-[#0a0a0a] px-3.5 py-2.5 text-sm text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
             />
             <Button type="submit" className="w-full">
               Claim 10% Dispatch Offer

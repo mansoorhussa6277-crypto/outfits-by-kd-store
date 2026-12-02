@@ -72,9 +72,9 @@ function CountdownClock({ targetIso }: { targetIso: string }) {
         { label: 'Min', val: pad(remaining.m) },
         { label: 'Sec', val: pad(remaining.s) },
       ].map((unit) => (
-        <div key={unit.label} className="flex flex-col items-center border border-[#2E2E2E] bg-[#0B0B0B] px-3 py-2 min-w-[54px]">
-          <span className="text-lg font-semibold text-[#F5F5F5]">{unit.val}</span>
-          <span className="text-[10px] uppercase tracking-wider text-[#C6A66B]">{unit.label}</span>
+        <div key={unit.label} className="flex flex-col items-center border border-[#262626] bg-[#0a0a0a] px-3 py-2 min-w-[54px]">
+          <span className="text-lg font-semibold text-[#f2efe9]">{unit.val}</span>
+          <span className="text-[10px] uppercase tracking-wider text-[#c9a45c]">{unit.label}</span>
         </div>
       ))}
     </div>
@@ -150,7 +150,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
           ['--hero-h-desktop' as any]: `${slider.heightDesktopVh}svh`,
         } as React.CSSProperties
       }
-      className={`relative w-full overflow-hidden bg-[#0B0B0B] min-h-[var(--hero-h-mobile)] md:min-h-[var(--hero-h-tablet)] lg:min-h-[var(--hero-h-desktop)] flex ${verticalClass} select-none border-b border-[#242424]`}
+      className={`relative w-full overflow-hidden bg-[#0a0a0a] min-h-[var(--hero-h-mobile)] md:min-h-[var(--hero-h-tablet)] lg:min-h-[var(--hero-h-desktop)] flex ${verticalClass} select-none border-b border-[#262626]`}
       onTouchStart={(e) => {
         touchStartX.current = e.touches[0]?.clientX ?? null;
       }}
@@ -164,7 +164,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
         }
       }}
     >
-      {!imgLoaded && <div className="absolute inset-0 bg-[#141414] animate-pulse" aria-hidden="true" />}
+      {!imgLoaded && <div className="absolute inset-0 bg-[#131313] animate-pulse" aria-hidden="true" />}
       <picture key={current.id} className="absolute inset-0 h-full w-full overflow-hidden">
         <source media="(max-width: 767px)" srcSet={mobileSrc} />
         <img
@@ -179,7 +179,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
           onLoad={() => setImgLoaded(true)}
           onError={() => setImgLoaded(true)}
           style={current.fit === 'cover' ? { objectPosition: `${current.focalX}% ${current.focalY}%` } : undefined}
-          className={`h-full w-full hero-slow-zoom ${current.fit === 'contain' ? 'object-contain bg-[#0B0B0B]' : 'object-cover'} transition-opacity duration-500 ${
+          className={`h-full w-full hero-slow-zoom ${current.fit === 'contain' ? 'object-contain bg-[#0a0a0a]' : 'object-cover'} transition-opacity duration-500 ${
             imgLoaded ? 'opacity-100' : 'opacity-0'
           }`}
         />
@@ -190,7 +190,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
         className="absolute inset-0 pointer-events-none"
         style={{ backgroundColor: hexToRgba(current.overlayColor, Math.max(42, current.overlayOpacity)) }}
       />
-      <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-[#0B0B0B]/70 via-black/20 to-black/25" />
+      <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-[#0a0a0a]/70 via-black/20 to-black/25" />
 
       {/* Slide Content: small label, heading, short line, sharp button with hover fill */}
       <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 md:px-[24px] lg:px-12">
@@ -200,20 +200,20 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease: 'easeOut' }}
           className={`flex flex-col gap-4 max-w-2xl ${alignWrapperClass}`}
-          style={{ color: current.textColor || '#F5F5F5' }}
+          style={{ color: current.textColor || '#f2efe9' }}
         >
           {current.eyebrow && (
-            <p className="text-[11px] font-medium uppercase tracking-[3px] text-[#C6A66B]">
+            <p className="text-[11px] font-medium uppercase tracking-[3px] text-[#c9a45c]">
               {current.eyebrow}
             </p>
           )}
           <h1
-            className={`font-display ${HEADING_SIZE_CLASS[current.fontSize || 'lg']} font-semibold leading-[1.08] tracking-tight text-[#F5F5F5] [text-wrap:balance]`}
+            className={`font-display ${HEADING_SIZE_CLASS[current.fontSize || 'lg']} font-semibold leading-[1.08] tracking-tight text-[#f2efe9] [text-wrap:balance]`}
           >
             {current.heading}
           </h1>
           {current.subheading && (
-            <p className="text-[clamp(0.95rem,1.4vw,1.1rem)] text-[#F5F5F5]/85 max-w-xl leading-relaxed">
+            <p className="text-[clamp(0.95rem,1.4vw,1.1rem)] text-[#f2efe9]/85 max-w-xl leading-relaxed">
               {current.subheading}
             </p>
           )}
@@ -222,7 +222,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
               <button
                 type="button"
                 onClick={() => navigate(current.buttonLink || '/collections/all')}
-                className="inline-flex items-center gap-2.5 border border-[#C6A66B] bg-[#0B0B0B]/65 px-7 py-3.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#F5F5F5] hover:bg-[#C6A66B] hover:text-[#0B0B0B] transition-colors duration-200 cursor-pointer"
+                className="inline-flex items-center gap-2.5 border border-[#c9a45c] bg-[#0a0a0a]/65 px-7 py-3.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#f2efe9] hover:bg-[#c9a45c] hover:text-[#0a0a0a] transition-colors duration-200 cursor-pointer"
               >
                 <span>{current.buttonText}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -239,7 +239,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
             type="button"
             aria-label="Previous banner slide"
             onClick={() => setSlideIdx((prev) => (prev - 1 + activeSlides.length) % activeSlides.length)}
-            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center border border-[#2E2E2E] bg-[#0B0B0B]/75 text-[#F5F5F5] hover:border-[#C6A66B] hover:text-[#C6A66B] transition-colors cursor-pointer"
+            className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center border border-[#262626] bg-[#0a0a0a]/75 text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -247,7 +247,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
             type="button"
             aria-label="Next banner slide"
             onClick={() => setSlideIdx((prev) => (prev + 1) % activeSlides.length)}
-            className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center border border-[#2E2E2E] bg-[#0B0B0B]/75 text-[#F5F5F5] hover:border-[#C6A66B] hover:text-[#C6A66B] transition-colors cursor-pointer"
+            className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 h-10 w-10 items-center justify-center border border-[#262626] bg-[#0a0a0a]/75 text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -264,7 +264,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
               aria-label={`Go to slide ${idx + 1}`}
               onClick={() => setSlideIdx(idx)}
               className={`h-1 transition-all cursor-pointer ${
-                idx === slideIdx ? 'w-8 bg-[#C6A66B]' : 'w-3 bg-white/35 hover:bg-white/75'
+                idx === slideIdx ? 'w-8 bg-[#c9a45c]' : 'w-3 bg-white/35 hover:bg-white/75'
               }`}
             />
           ))}
@@ -345,21 +345,21 @@ export function HomePage() {
               <RevealSection key={section.id}>
                 {/* Intro Text Block Between Banner and Collections */}
                 <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] pt-[24px] pb-[24px] md:pt-[48px] md:pb-[32px] lg:pt-[64px] lg:pb-[40px] text-center">
-                  <p className="text-[11px] font-medium uppercase tracking-[3px] text-[#9A9A9A]">
+                  <p className="text-[11px] font-medium uppercase tracking-[3px] text-[#8a8a8a]">
                     Outfits By KD Atelier
                   </p>
-                  <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-semibold text-[#F5F5F5] mt-2.5 [text-wrap:balance]">
+                  <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-semibold text-[#f2efe9] mt-2.5 [text-wrap:balance]">
                     {section.title || 'Tailored Silhouettes for Every Season'}
                   </h2>
-                  <span className="block mx-auto my-3.5 h-[1px] w-[40px] bg-[#C6A66B]" aria-hidden="true" />
-                  <p className="text-sm text-[#9A9A9A] max-w-xl mx-auto">
+                  <span className="block mx-auto my-3.5 h-[1px] w-[40px] bg-[#c9a45c]" aria-hidden="true" />
+                  <p className="text-sm text-[#8a8a8a] max-w-xl mx-auto">
                     Quality fabrics crafted for comfort, quiet refinement, and everyday wear.
                   </p>
                 </div>
 
                 {/* Seamless 4-Column Collections Strip (Desktop & Tablet) / Mobile 2-Col */}
                 <section className="mx-auto max-w-[1440px] px-4 md:px-[24px]">
-                  <div className="grid grid-cols-2 gap-[12px] md:grid-cols-4 md:gap-0 border-t border-b border-[#242424]">
+                  <div className="grid grid-cols-2 gap-[12px] md:grid-cols-4 md:gap-0 border-t border-b border-[#262626]">
                     {collections
                       .filter((c) => c.slug !== 'all' && c.slug !== 'new-arrivals')
                       .slice(0, 4)
@@ -368,7 +368,7 @@ export function HomePage() {
                           key={col.id}
                           type="button"
                           onClick={() => navigate(`/collections/${col.slug}`)}
-                          className="group relative aspect-[3/4] w-full overflow-hidden border border-[#242424] md:border-y-0 md:border-l md:last:border-r text-left cursor-pointer bg-[#121212]"
+                          className="group relative aspect-[3/4] w-full overflow-hidden border border-[#262626] md:border-y-0 md:border-l md:last:border-r text-left cursor-pointer bg-[#131313]"
                         >
                           <ProductImage
                             src={col.image}
@@ -379,10 +379,10 @@ export function HomePage() {
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
                           <div className="absolute inset-x-4 bottom-4 sm:inset-x-5 sm:bottom-5">
-                            <p className="font-display text-sm sm:text-base font-medium uppercase tracking-[2px] text-[#F5F5F5] leading-snug">
+                            <p className="font-display text-sm sm:text-base font-medium uppercase tracking-[2px] text-[#f2efe9] leading-snug">
                               {col.title}
                             </p>
-                            <p className="hidden md:block text-[11px] font-medium uppercase tracking-[2px] text-[#C6A66B] mt-1.5 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300">
+                            <p className="hidden md:block text-[11px] font-medium uppercase tracking-[2px] text-[#c9a45c] mt-1.5 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300">
                               Shop Now →
                             </p>
                           </div>
@@ -392,20 +392,20 @@ export function HomePage() {
                 </section>
 
                 {/* Trust Strip Below Collections */}
-                <div className="mt-[40px] md:mt-[56px] border-y border-[#242424] bg-[#121212]">
-                  <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] py-8 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#242424]">
+                <div className="mt-[40px] md:mt-[56px] border-y border-[#262626] bg-[#131313]">
+                  <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] py-8 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#262626]">
                     <div className="flex items-center justify-center gap-3 py-3 md:py-0 md:px-6 text-center md:text-left">
-                      <Truck className="h-5 w-5 shrink-0 text-[#C6A66B]" strokeWidth={1.5} />
+                      <Truck className="h-5 w-5 shrink-0 text-[#c9a45c]" strokeWidth={1.5} />
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#F5F5F5]">All Pakistan Delivery</p>
-                        <p className="text-xs text-[#9A9A9A] mt-0.5">Nationwide dispatch to your doorstep</p>
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#f2efe9]">All Pakistan Delivery</p>
+                        <p className="text-xs text-[#8a8a8a] mt-0.5">Nationwide dispatch to your doorstep</p>
                       </div>
                     </div>
                     <div className="flex items-center justify-center gap-3 py-3 md:py-0 md:px-6 text-center md:text-left">
-                      <RotateCcw className="h-5 w-5 shrink-0 text-[#C6A66B]" strokeWidth={1.5} />
+                      <RotateCcw className="h-5 w-5 shrink-0 text-[#c9a45c]" strokeWidth={1.5} />
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#F5F5F5]">{returnDays}-Day Exchange</p>
-                        <p className="text-xs text-[#9A9A9A] mt-0.5">Easy exchange within {returnDays} days of delivery</p>
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#f2efe9]">{returnDays}-Day Exchange</p>
+                        <p className="text-xs text-[#8a8a8a] mt-0.5">Easy exchange within {returnDays} days of delivery</p>
                       </div>
                     </div>
                     <a
@@ -414,12 +414,12 @@ export function HomePage() {
                       rel="noreferrer"
                       className="flex items-center justify-center gap-3 py-3 md:py-0 md:px-6 text-center md:text-left group"
                     >
-                      <MessageCircle className="h-5 w-5 shrink-0 text-[#C6A66B]" strokeWidth={1.5} />
+                      <MessageCircle className="h-5 w-5 shrink-0 text-[#c9a45c]" strokeWidth={1.5} />
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#F5F5F5] group-hover:text-[#C6A66B] transition-colors">
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#f2efe9] group-hover:text-[#c9a45c] transition-colors">
                           Order Support on WhatsApp
                         </p>
-                        <p className="text-xs text-[#9A9A9A] mt-0.5">Direct sizing & order assistance</p>
+                        <p className="text-xs text-[#8a8a8a] mt-0.5">Direct sizing & order assistance</p>
                       </div>
                     </a>
                   </div>
@@ -431,22 +431,22 @@ export function HomePage() {
             return (
               <RevealSection key={section.id}>
                 <section className="mx-auto max-w-[1440px] px-4 md:px-[24px] space-y-6">
-                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#242424] pb-4">
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#262626] pb-4">
                     <div>
-                      <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#F5F5F5]">{section.title}</h2>
-                      <span className="block mt-2.5 h-[1px] w-[40px] bg-[#C6A66B]" aria-hidden="true" />
-                      <p className="text-sm text-[#9A9A9A] mt-2">{section.subtitle}</p>
+                      <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#f2efe9]">{section.title}</h2>
+                      <span className="block mt-2.5 h-[1px] w-[40px] bg-[#c9a45c]" aria-hidden="true" />
+                      <p className="text-sm text-[#8a8a8a] mt-2">{section.subtitle}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => navigate('/collections/all')}
-                      className="text-xs font-semibold uppercase tracking-[0.12em] text-[#C6A66B] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
+                      className="text-xs font-semibold uppercase tracking-[0.12em] text-[#c9a45c] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
                     >
                       Shop All Pieces →
                     </button>
                   </div>
                   {data.featuredProducts.length === 0 ? (
-                    <div className="border border-[#242424] bg-[#121212] p-8 text-center text-sm text-[#9A9A9A]">
+                    <div className="border border-[#262626] bg-[#131313] p-8 text-center text-sm text-[#8a8a8a]">
                       New seasonal pieces are being added soon.
                     </div>
                   ) : (
@@ -464,11 +464,11 @@ export function HomePage() {
             return (
               <RevealSection key={section.id}>
                 <section className="mx-auto max-w-[1440px] px-4 md:px-[24px]">
-                  <div className="border border-[#242424] bg-[#121212] px-6 py-10 sm:px-12 sm:py-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+                  <div className="border border-[#262626] bg-[#131313] px-6 py-10 sm:px-12 sm:py-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
                     <div className="space-y-2.5 max-w-xl">
-                      <p className="text-[11px] uppercase tracking-[3px] text-[#C6A66B]">Seasonal Archive · Code WELCOME10</p>
-                      <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#F5F5F5] [text-wrap:balance]">{section.title}</h2>
-                      <p className="text-sm text-[#9A9A9A] leading-relaxed">{section.subtitle}</p>
+                      <p className="text-[11px] uppercase tracking-[3px] text-[#c9a45c]">Seasonal Archive · Code WELCOME10</p>
+                      <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#f2efe9] [text-wrap:balance]">{section.title}</h2>
+                      <p className="text-sm text-[#8a8a8a] leading-relaxed">{section.subtitle}</p>
                     </div>
                     <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
                       {section.content?.saleEndsAt && <CountdownClock targetIso={section.content.saleEndsAt} />}
@@ -489,11 +489,11 @@ export function HomePage() {
             return (
               <RevealSection key={section.id}>
                 <section className="mx-auto max-w-[1440px] px-4 md:px-[24px] space-y-6">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#242424] pb-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#262626] pb-4">
                     <div>
-                      <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#F5F5F5]">{section.title}</h2>
-                      <span className="block mt-2.5 h-[1px] w-[40px] bg-[#C6A66B]" aria-hidden="true" />
-                      <p className="text-sm text-[#9A9A9A] mt-2">{section.subtitle}</p>
+                      <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#f2efe9]">{section.title}</h2>
+                      <span className="block mt-2.5 h-[1px] w-[40px] bg-[#c9a45c]" aria-hidden="true" />
+                      <p className="text-sm text-[#8a8a8a] mt-2">{section.subtitle}</p>
                     </div>
                     <Tabs
                       tabs={[
@@ -505,7 +505,7 @@ export function HomePage() {
                     />
                   </div>
                   {(catalogTab === 'new' ? data.newArrivals : data.bestSellers).length === 0 ? (
-                    <div className="border border-[#242424] bg-[#121212] p-8 text-center text-sm text-[#9A9A9A]">
+                    <div className="border border-[#262626] bg-[#131313] p-8 text-center text-sm text-[#8a8a8a]">
                       No products available in this section yet.
                     </div>
                   ) : (
@@ -523,22 +523,22 @@ export function HomePage() {
             return (
               <RevealSection key={section.id}>
                 <section className="mx-auto max-w-[1440px] px-4 md:px-[24px] space-y-6">
-                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#242424] pb-4">
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#262626] pb-4">
                     <div>
-                      <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#F5F5F5]">{section.title}</h2>
-                      <span className="block mt-2.5 h-[1px] w-[40px] bg-[#C6A66B]" aria-hidden="true" />
-                      <p className="text-sm text-[#9A9A9A] mt-2">{section.subtitle}</p>
+                      <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#f2efe9]">{section.title}</h2>
+                      <span className="block mt-2.5 h-[1px] w-[40px] bg-[#c9a45c]" aria-hidden="true" />
+                      <p className="text-sm text-[#8a8a8a] mt-2">{section.subtitle}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => navigate('/collections/all?sort=best_selling')}
-                      className="text-xs font-semibold uppercase tracking-[0.12em] text-[#C6A66B] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
+                      className="text-xs font-semibold uppercase tracking-[0.12em] text-[#c9a45c] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
                     >
                       Shop Best Sellers →
                     </button>
                   </div>
                   {data.bestSellers.length === 0 ? (
-                    <div className="border border-[#242424] bg-[#121212] p-8 text-center text-sm text-[#9A9A9A]">
+                    <div className="border border-[#262626] bg-[#131313] p-8 text-center text-sm text-[#8a8a8a]">
                       Best sellers will appear here as orders arrive.
                     </div>
                   ) : (
@@ -561,25 +561,25 @@ export function HomePage() {
                 <section className="mx-auto max-w-[1440px] px-4 md:px-[24px] space-y-10">
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
                     <div className="lg:col-span-7 space-y-5">
-                      <div className="border-b border-[#242424] pb-3">
-                        <h2 className="font-display text-2xl font-semibold text-[#F5F5F5]">{section.title}</h2>
-                        <span className="block mt-2 h-[1px] w-[40px] bg-[#C6A66B]" aria-hidden="true" />
-                        <p className="text-sm text-[#9A9A9A] mt-2">{section.subtitle}</p>
+                      <div className="border-b border-[#262626] pb-3">
+                        <h2 className="font-display text-2xl font-semibold text-[#f2efe9]">{section.title}</h2>
+                        <span className="block mt-2 h-[1px] w-[40px] bg-[#c9a45c]" aria-hidden="true" />
+                        <p className="text-sm text-[#8a8a8a] mt-2">{section.subtitle}</p>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {data.reviews.slice(0, 4).map((rev) => (
-                          <div key={rev.id} className="border border-[#242424] bg-[#121212] p-5 space-y-3">
+                          <div key={rev.id} className="border border-[#262626] bg-[#131313] p-5 space-y-3">
                             <RatingStars rating={rev.rating} />
-                            <p className="text-sm font-semibold text-[#F5F5F5]">{rev.title || rev.product_title}</p>
-                            <p className="text-xs leading-relaxed text-[#9A9A9A]">{rev.body}</p>
-                            <div className="pt-1 flex items-center justify-between text-[11px] text-[#9A9A9A]">
+                            <p className="text-sm font-semibold text-[#f2efe9]">{rev.title || rev.product_title}</p>
+                            <p className="text-xs leading-relaxed text-[#8a8a8a]">{rev.body}</p>
+                            <div className="pt-1 flex items-center justify-between text-[11px] text-[#8a8a8a]">
                               <span className="inline-flex items-center gap-2">
-                                <span className="keep-round flex h-6 w-6 items-center justify-center border border-[#C6A66B]/40 bg-[#0B0B0B] text-[10px] font-semibold uppercase text-[#C6A66B]">
+                                <span className="keep-round flex h-6 w-6 items-center justify-center border border-[#c9a45c]/40 bg-[#0a0a0a] text-[10px] font-semibold uppercase text-[#c9a45c]">
                                   {(rev.author_name || 'P').slice(0, 1)}
                                 </span>
                                 <span>{rev.author_name}</span>
                               </span>
-                              {rev.verified_purchase ? <span className="text-[#C6A66B] font-medium">Verified Buyer</span> : null}
+                              {rev.verified_purchase ? <span className="text-[#c9a45c] font-medium">Verified Buyer</span> : null}
                             </div>
                           </div>
                         ))}
@@ -588,16 +588,16 @@ export function HomePage() {
 
                     {/* Journal Highlights */}
                     <div className="lg:col-span-5 space-y-5">
-                      <div className="flex items-end justify-between border-b border-[#242424] pb-3">
+                      <div className="flex items-end justify-between border-b border-[#262626] pb-3">
                         <div>
-                          <h2 className="font-display text-2xl font-semibold text-[#F5F5F5]">Atelier Journal</h2>
-                          <span className="block mt-2 h-[1px] w-[40px] bg-[#C6A66B]" aria-hidden="true" />
-                          <p className="text-sm text-[#9A9A9A] mt-2">Material notes & craft stories.</p>
+                          <h2 className="font-display text-2xl font-semibold text-[#f2efe9]">Atelier Journal</h2>
+                          <span className="block mt-2 h-[1px] w-[40px] bg-[#c9a45c]" aria-hidden="true" />
+                          <p className="text-sm text-[#8a8a8a] mt-2">Material notes & craft stories.</p>
                         </div>
                         <button
                           type="button"
                           onClick={() => navigate('/blog')}
-                          className="text-xs font-semibold uppercase tracking-[0.1em] text-[#C6A66B] hover:underline cursor-pointer"
+                          className="text-xs font-semibold uppercase tracking-[0.1em] text-[#c9a45c] hover:underline cursor-pointer"
                         >
                           Read All →
                         </button>
@@ -608,15 +608,15 @@ export function HomePage() {
                             key={post.id}
                             type="button"
                             onClick={() => navigate(`/blog/${post.slug}`)}
-                            className="group flex gap-4 border border-[#242424] bg-[#121212] p-3 text-left hover:border-[#C6A66B] transition-colors w-full cursor-pointer"
+                            className="group flex gap-4 border border-[#262626] bg-[#131313] p-3 text-left hover:border-[#c9a45c] transition-colors w-full cursor-pointer"
                           >
                             <ProductImage src={post.cover_image} alt={post.title} className="h-20 w-24 shrink-0" />
                             <div className="min-w-0 space-y-1">
-                              <p className="text-[11px] uppercase tracking-wider text-[#C6A66B]">{post.author}</p>
-                              <h3 className="text-sm font-semibold text-[#F5F5F5] group-hover:text-[#C6A66B] line-clamp-2 transition-colors">
+                              <p className="text-[11px] uppercase tracking-wider text-[#c9a45c]">{post.author}</p>
+                              <h3 className="text-sm font-semibold text-[#f2efe9] group-hover:text-[#c9a45c] line-clamp-2 transition-colors">
                                 {post.title}
                               </h3>
-                              <p className="text-xs text-[#9A9A9A] line-clamp-1">{post.excerpt}</p>
+                              <p className="text-xs text-[#8a8a8a] line-clamp-1">{post.excerpt}</p>
                             </div>
                           </button>
                         ))}
@@ -631,10 +631,10 @@ export function HomePage() {
             return (
               <RevealSection key={section.id}>
                 <section className="mx-auto max-w-[1440px] px-4 md:px-[24px]">
-                  <div className="border border-[#242424] bg-[#121212] px-6 py-10 sm:px-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                  <div className="border border-[#262626] bg-[#131313] px-6 py-10 sm:px-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
                     <div className="max-w-lg space-y-1.5">
-                      <h2 className="font-display text-2xl font-semibold text-[#F5F5F5]">{section.title}</h2>
-                      <p className="text-sm text-[#9A9A9A]">{section.subtitle}</p>
+                      <h2 className="font-display text-2xl font-semibold text-[#f2efe9]">{section.title}</h2>
+                      <p className="text-sm text-[#8a8a8a]">{section.subtitle}</p>
                     </div>
                     <form onSubmit={handleNewsletter} className="flex flex-col sm:flex-row w-full md:w-auto gap-0">
                       <input
@@ -643,7 +643,7 @@ export function HomePage() {
                         value={newsletterEmail}
                         onChange={(e) => setNewsletterEmail(e.target.value)}
                         placeholder="Enter your email"
-                        className="flex-1 md:w-72 border border-[#242424] bg-[#0B0B0B] px-4 py-2.5 text-sm text-[#F5F5F5] placeholder:text-[#6E6E6E] focus:border-[#C6A66B] focus:outline-none"
+                        className="flex-1 md:w-72 border border-[#262626] bg-[#0a0a0a] px-4 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#6E6E6E] focus:border-[#c9a45c] focus:outline-none"
                       />
                       <Button type="submit">Join Dispatch</Button>
                     </form>

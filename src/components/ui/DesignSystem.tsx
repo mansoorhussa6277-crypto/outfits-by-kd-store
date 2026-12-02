@@ -17,18 +17,18 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 font-medium transition-colors duration-200 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C6A66B] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+    'inline-flex items-center justify-center gap-2 font-medium transition-colors duration-200 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c9a45c] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
   const sizes = {
     sm: 'px-3.5 py-2 text-xs min-h-[36px]',
     md: 'px-5 py-2.5 text-xs sm:text-sm min-h-[42px]',
     lg: 'px-7 py-3.5 text-xs sm:text-sm min-h-[48px] uppercase tracking-[0.12em]',
   };
   const variants = {
-    primary: 'border border-[#C6A66B] bg-[#C6A66B] text-[#0B0B0B] hover:bg-[#121212] hover:text-[#C6A66B]',
-    secondary: 'border border-[#2A2A2A] bg-[#161616] text-[#F5F5F5] hover:border-[#C6A66B] hover:text-[#C6A66B]',
-    outline: 'border border-[#2E2E2E] bg-[#121212] text-[#F5F5F5] hover:border-[#C6A66B] hover:text-[#C6A66B]',
-    ghost: 'bg-transparent text-[#9A9A9A] hover:bg-[#161616] hover:text-[#F5F5F5]',
-    danger: 'border border-[#991B1B] bg-[#991B1B] text-[#F5F5F5] hover:bg-[#7F1D1D]',
+    primary: 'border border-[#c9a45c] bg-[#c9a45c] text-[#0a0a0a] hover:bg-[#131313] hover:text-[#c9a45c]',
+    secondary: 'border border-[#262626] bg-[#1a1a1a] text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c]',
+    outline: 'border border-[#262626] bg-[#131313] text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c]',
+    ghost: 'bg-transparent text-[#8a8a8a] hover:bg-[#1a1a1a] hover:text-[#f2efe9]',
+    danger: 'border border-[#e5534b] bg-[#e5534b] text-[#0a0a0a] hover:bg-[#131313] hover:text-[#e5534b]',
   };
   return (
     <button className={`${base} ${sizes[size]} ${variants[variant]} ${className}`} {...rest}>
@@ -48,18 +48,18 @@ export function Input({ label, error, className = '', labelClassName = '', id, .
   return (
     <div className="w-full space-y-1.5">
       {label && (
-        <label htmlFor={inputId} className={`block text-xs font-medium text-[#9A9A9A] ${labelClassName}`.trim()}>
+        <label htmlFor={inputId} className={`block text-xs font-medium text-[#8a8a8a] ${labelClassName}`.trim()}>
           {label}
         </label>
       )}
       <input
         id={inputId}
-        className={`w-full border border-[#242424] bg-[#121212] px-3.5 py-2.5 text-sm text-[#F5F5F5] placeholder:text-[#6E6E6E] focus:border-[#C6A66B] focus:outline-none min-h-[42px] ${
-          error ? 'border-[#EF4444]' : ''
+        className={`w-full border border-[#262626] bg-[#131313] px-3.5 py-2.5 text-sm text-[#f2efe9] placeholder:text-[#6E6E6E] focus:border-[#c9a45c] focus:outline-none min-h-[42px] ${
+          error ? 'border-[#e5534b]' : ''
         } ${className}`}
         {...rest}
       />
-      {error && <p className="text-xs text-[#EF4444]">{error}</p>}
+      {error && <p className="text-xs text-[#e5534b]">{error}</p>}
     </div>
   );
 }
@@ -72,11 +72,11 @@ export function Badge({
   tone?: 'neutral' | 'accent' | 'warning' | 'danger' | 'success';
 }) {
   const tones = {
-    neutral: 'text-[#9A9A9A] border-[#242424] bg-[#141414]',
-    accent: 'text-[#C6A66B] border-[#C6A66B]/40 bg-[#C6A66B]/10',
+    neutral: 'text-[#8a8a8a] border-[#262626] bg-[#131313]',
+    accent: 'text-[#c9a45c] border-[#c9a45c]/40 bg-[#c9a45c]/10',
     warning: 'text-[#EAB308] border-[#EAB308]/35 bg-[#EAB308]/10',
-    danger: 'text-[#F87171] border-[#EF4444]/35 bg-[#EF4444]/10',
-    success: 'text-[#4ADE80] border-[#22C55E]/35 bg-[#22C55E]/10',
+    danger: 'text-[#e5534b] border-[#e5534b]/35 bg-[#e5534b]/10',
+    success: 'text-[#3fb97a] border-[#3fb97a]/35 bg-[#3fb97a]/10',
   };
   return (
     <span className={`inline-flex items-center px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider border ${tones[tone]}`}>
@@ -87,17 +87,17 @@ export function Badge({
 
 export function RatingStars({ rating, count }: { rating: number; count?: number }) {
   return (
-    <div className="inline-flex items-center gap-1.5 text-xs text-[#9A9A9A]">
-      <div className="flex items-center gap-0.5 text-[#C6A66B]" aria-label={`Rated ${rating} out of 5`}>
+    <div className="inline-flex items-center gap-1.5 text-xs text-[#8a8a8a]">
+      <div className="flex items-center gap-0.5 text-[#c9a45c]" aria-label={`Rated ${rating} out of 5`}>
         {[1, 2, 3, 4, 5].map((n) => (
           <Star
             key={n}
-            className={`h-3.5 w-3.5 ${n <= Math.round(rating) ? 'fill-[#C6A66B] text-[#C6A66B]' : 'text-[#2E2E2E]'}`}
+            className={`h-3.5 w-3.5 ${n <= Math.round(rating) ? 'fill-[#c9a45c] text-[#c9a45c]' : 'text-[#262626]'}`}
           />
         ))}
       </div>
-      <span className="tabular-nums font-medium text-[#F5F5F5]">{rating > 0 ? rating.toFixed(1) : 'New'}</span>
-      {count !== undefined && count > 0 && <span className="text-[#9A9A9A] tabular-nums">({count})</span>}
+      <span className="tabular-nums font-medium text-[#f2efe9]">{rating > 0 ? rating.toFixed(1) : 'New'}</span>
+      {count !== undefined && count > 0 && <span className="text-[#8a8a8a] tabular-nums">({count})</span>}
     </div>
   );
 }
@@ -123,20 +123,20 @@ export function Modal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-[2px]" role="dialog" aria-modal="true">
       <div
         className={`relative w-full ${maxWidth} max-h-[90vh] overflow-y-auto border ${
-          isLight ? 'bg-white border-[#E4E1DA] text-[#18181B]' : 'bg-[#121212] border-[#242424] text-[#F5F5F5]'
+          isLight ? 'bg-white border-[#E4E1DA] text-[#18181B]' : 'bg-[#131313] border-[#262626] text-[#f2efe9]'
         }`}
       >
         <div
           className={`flex items-center justify-between border-b px-6 py-4 sticky top-0 z-10 ${
-            isLight ? 'border-[#E4E1DA] bg-white' : 'border-[#242424] bg-[#121212]'
+            isLight ? 'border-[#E4E1DA] bg-white' : 'border-[#262626] bg-[#131313]'
           }`}
         >
-          <h3 className={`font-display text-lg font-semibold ${isLight ? 'text-[#18181B]' : 'text-[#F5F5F5]'}`}>{title || ''}</h3>
+          <h3 className={`font-display text-lg font-semibold ${isLight ? 'text-[#18181B]' : 'text-[#f2efe9]'}`}>{title || ''}</h3>
           <button
             onClick={onClose}
             aria-label="Close modal"
             className={`p-2 cursor-pointer ${
-              isLight ? 'text-[#71717A] hover:text-[#18181B] hover:bg-[#F2F0EB]' : 'text-[#9A9A9A] hover:text-[#F5F5F5] hover:bg-[#1C1C1C]'
+              isLight ? 'text-[#71717A] hover:text-[#18181B] hover:bg-[#F2F0EB]' : 'text-[#8a8a8a] hover:text-[#f2efe9] hover:bg-[#1a1a1a]'
             }`}
           >
             <X className="h-4 w-4" />
@@ -166,16 +166,16 @@ export function Drawer({
     <div className="fixed inset-0 z-50 flex bg-black/70 backdrop-blur-[1px]" role="dialog" aria-modal="true">
       {side === 'right' && <div className="flex-1" onClick={onClose} />}
       <div
-        className={`relative w-full max-w-md bg-[#0B0B0B] text-[#F5F5F5] h-full flex flex-col border-[#242424] ${
+        className={`relative w-full max-w-md bg-[#0a0a0a] text-[#f2efe9] h-full flex flex-col border-[#262626] ${
           side === 'right' ? 'border-l' : 'border-r'
         }`}
       >
-        <div className="flex items-center justify-between border-b border-[#242424] px-6 py-4">
-          <h3 className="font-display text-lg font-semibold text-[#F5F5F5]">{title}</h3>
+        <div className="flex items-center justify-between border-b border-[#262626] px-6 py-4">
+          <h3 className="font-display text-lg font-semibold text-[#f2efe9]">{title}</h3>
           <button
             onClick={onClose}
             aria-label="Close drawer"
-            className="p-2 text-[#9A9A9A] hover:text-[#F5F5F5] hover:bg-[#161616] cursor-pointer"
+            className="p-2 text-[#8a8a8a] hover:text-[#f2efe9] hover:bg-[#1a1a1a] cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -190,7 +190,7 @@ export function Drawer({
 export function Accordion({ items }: { items: Array<{ title: string; content: React.ReactNode }> }) {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
   return (
-    <div className="divide-y divide-[#242424] border-y border-[#242424]">
+    <div className="divide-y divide-[#262626] border-y border-[#262626]">
       {items.map((item, idx) => {
         const isOpen = openIdx === idx;
         return (
@@ -198,12 +198,12 @@ export function Accordion({ items }: { items: Array<{ title: string; content: Re
             <button
               type="button"
               onClick={() => setOpenIdx(isOpen ? null : idx)}
-              className="flex w-full items-center justify-between py-4 text-left text-sm font-medium text-[#F5F5F5] hover:text-[#C6A66B] cursor-pointer"
+              className="flex w-full items-center justify-between py-4 text-left text-sm font-medium text-[#f2efe9] hover:text-[#c9a45c] cursor-pointer"
             >
               <span>{item.title}</span>
-              <ChevronDown className={`h-4 w-4 transition-transform duration-150 ${isOpen ? 'rotate-180 text-[#C6A66B]' : ''}`} />
+              <ChevronDown className={`h-4 w-4 transition-transform duration-150 ${isOpen ? 'rotate-180 text-[#c9a45c]' : ''}`} />
             </button>
-            {isOpen && <div className="pb-4 text-sm leading-relaxed text-[#9A9A9A]">{item.content}</div>}
+            {isOpen && <div className="pb-4 text-sm leading-relaxed text-[#8a8a8a]">{item.content}</div>}
           </div>
         );
       })}
@@ -221,14 +221,14 @@ export function Tabs({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="inline-flex items-center gap-1 p-1 bg-[#121212] border border-[#242424]">
+    <div className="inline-flex items-center gap-1 p-1 bg-[#131313] border border-[#262626]">
       {tabs.map((tab) => (
         <button
           key={tab.id}
           type="button"
           onClick={() => onChange(tab.id)}
           className={`px-4 py-1.5 text-xs font-medium uppercase tracking-[0.08em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            active === tab.id ? 'bg-[#C6A66B] text-[#0B0B0B]' : 'text-[#9A9A9A] hover:text-[#F5F5F5]'
+            active === tab.id ? 'bg-[#c9a45c] text-[#0a0a0a]' : 'text-[#8a8a8a] hover:text-[#f2efe9]'
           }`}
         >
           {tab.label}
@@ -239,7 +239,7 @@ export function Tabs({
 }
 
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <div className={`animate-pulse bg-[#181818] ${className}`} />;
+  return <div className={`animate-pulse bg-[#1a1a1a] ${className}`} />;
 }
 
 /**
@@ -278,11 +278,11 @@ export function ProductImage({
   if (src && src.startsWith('svg:')) {
     const kind = src.replace('svg:', '');
     return (
-      <div className={`relative flex flex-col items-center justify-center bg-[#141414] text-[#F5F5F5] overflow-hidden ${className}`}>
-        <svg viewBox="0 0 240 180" className="w-3/4 h-3/4 text-[#C6A66B]" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <div className={`relative flex flex-col items-center justify-center bg-[#131313] text-[#f2efe9] overflow-hidden ${className}`}>
+        <svg viewBox="0 0 240 180" className="w-3/4 h-3/4 text-[#c9a45c]" fill="none" stroke="currentColor" strokeWidth="1.5">
           {kind === 'wool-waistcoat' ? (
             <>
-              <path d="M80 28 L104 22 L120 46 L136 22 L160 28 L174 62 L162 146 L120 156 L78 146 L66 62 Z" fill="#1C1C1C" />
+              <path d="M80 28 L104 22 L120 46 L136 22 L160 28 L174 62 L162 146 L120 156 L78 146 L66 62 Z" fill="#1a1a1a" />
               <path d="M120 46 L120 156" />
               <circle cx="120" cy="72" r="2" fill="currentColor" />
               <circle cx="120" cy="94" r="2" fill="currentColor" />
@@ -292,14 +292,14 @@ export function ProductImage({
             </>
           ) : kind === 'studio-tote' ? (
             <>
-              <path d="M96 58 C96 28 144 28 144 58" stroke="#C6A66B" strokeWidth="2.5" />
-              <path d="M72 58 H168 L176 150 H64 Z" fill="#1C1C1C" />
-              <path d="M64 82 H176" strokeDasharray="3 3" stroke="#C6A66B" />
-              <rect x="104" y="98" width="32" height="22" stroke="#C6A66B" />
+              <path d="M96 58 C96 28 144 28 144 58" stroke="#c9a45c" strokeWidth="2.5" />
+              <path d="M72 58 H168 L176 150 H64 Z" fill="#1a1a1a" />
+              <path d="M64 82 H176" strokeDasharray="3 3" stroke="#c9a45c" />
+              <rect x="104" y="98" width="32" height="22" stroke="#c9a45c" />
             </>
           ) : (
             <>
-              <path d="M92 28 L120 38 L148 28 L184 52 L170 86 L154 78 L154 152 L86 152 L86 78 L70 86 L56 52 Z" fill="#1C1C1C" />
+              <path d="M92 28 L120 38 L148 28 L184 52 L170 86 L154 78 L154 152 L86 152 L86 78 L70 86 L56 52 Z" fill="#1a1a1a" />
               <path d="M104 26 Q120 34 136 26 L136 36 Q120 44 104 36 Z" fill="#262626" />
               <path d="M120 38 V96" />
               <circle cx="120" cy="54" r="1.8" fill="currentColor" />
@@ -308,22 +308,22 @@ export function ProductImage({
             </>
           )}
         </svg>
-        <span className="mt-1 text-[10px] uppercase tracking-[0.16em] text-[#9A9A9A] font-mono">Atelier Pattern Edition</span>
+        <span className="mt-1 text-[10px] uppercase tracking-[0.16em] text-[#8a8a8a] font-mono">Atelier Pattern Edition</span>
       </div>
     );
   }
 
   if (!src || failed) {
     return (
-      <div className={`flex flex-col items-center justify-center bg-[#141414] p-4 text-center ${className}`}>
-        <span className="font-display text-sm text-[#9A9A9A]">{alt}</span>
+      <div className={`flex flex-col items-center justify-center bg-[#131313] p-4 text-center ${className}`}>
+        <span className="font-display text-sm text-[#8a8a8a]">{alt}</span>
       </div>
     );
   }
 
   return (
-    <div className={`relative overflow-hidden bg-[#141414] ${className}`}>
-      {!loaded && <div className="absolute inset-0 animate-pulse bg-[#181818]" aria-hidden="true" />}
+    <div className={`relative overflow-hidden bg-[#131313] ${className}`}>
+      {!loaded && <div className="absolute inset-0 animate-pulse bg-[#1a1a1a]" aria-hidden="true" />}
       <img
         ref={(el) => {
           if (el && el.complete && el.naturalWidth > 0 && !loaded) {
@@ -381,7 +381,7 @@ export function ProductCard({ product }: { product: Product }) {
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#121212] border border-[#242424] group-hover:border-[#3A3A3A] transition-colors duration-200">
+      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#131313] border border-[#262626] group-hover:border-[#3A3A3A] transition-colors duration-200">
         <button
           type="button"
           onClick={() => navigate(`/products/${product.slug}`)}
@@ -405,10 +405,10 @@ export function ProductCard({ product }: { product: Product }) {
           <span
             className={`pointer-events-none absolute top-2.5 left-2.5 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] border ${
               statusTag === 'SALE'
-                ? 'border-[#C6A66B] bg-[#0B0B0B]/90 text-[#C6A66B]'
+                ? 'border-[#c9a45c] bg-[#0a0a0a]/90 text-[#c9a45c]'
                 : statusTag === 'SOLD OUT'
-                ? 'border-[#3A3A3A] bg-[#0B0B0B]/90 text-[#9A9A9A]'
-                : 'border-[#F5F5F5]/40 bg-[#0B0B0B]/90 text-[#F5F5F5]'
+                ? 'border-[#3A3A3A] bg-[#0a0a0a]/90 text-[#8a8a8a]'
+                : 'border-[#f2efe9]/40 bg-[#0a0a0a]/90 text-[#f2efe9]'
             }`}
           >
             {statusTag}
@@ -420,18 +420,18 @@ export function ProductCard({ product }: { product: Product }) {
           type="button"
           onClick={() => toggleWishlist(product.id)}
           aria-label={isSaved ? 'Remove from wishlist' : 'Save to wishlist'}
-          className="absolute top-2.5 right-2.5 flex h-8 w-8 items-center justify-center bg-[#0B0B0B]/85 border border-[#242424] text-[#F5F5F5] hover:border-[#C6A66B] hover:text-[#C6A66B] transition-colors cursor-pointer"
+          className="absolute top-2.5 right-2.5 flex h-8 w-8 items-center justify-center bg-[#0a0a0a]/85 border border-[#262626] text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer"
         >
-          <Heart className={`h-3.5 w-3.5 ${isSaved ? 'fill-[#C6A66B] text-[#C6A66B]' : ''}`} />
+          <Heart className={`h-3.5 w-3.5 ${isSaved ? 'fill-[#c9a45c] text-[#c9a45c]' : ''}`} />
         </button>
 
         {/* Slide-up Quick Add & WhatsApp Order strip on desktop/tablet hover (hidden on mobile) */}
-        <div className="hidden md:grid grid-cols-2 absolute inset-x-0 bottom-0 z-10 translate-y-full group-hover:translate-y-0 transition-transform duration-200 ease-out border-t border-[#242424] bg-[#0B0B0B]/95">
+        <div className="hidden md:grid grid-cols-2 absolute inset-x-0 bottom-0 z-10 translate-y-full group-hover:translate-y-0 transition-transform duration-200 ease-out border-t border-[#262626] bg-[#0a0a0a]/95">
           {primaryVariant && inStock ? (
             <button
               type="button"
               onClick={() => addToCart(product, primaryVariant, 1, true)}
-              className="flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[#F5F5F5] hover:bg-[#C6A66B] hover:text-[#0B0B0B] border-r border-[#242424] transition-colors cursor-pointer"
+              className="flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[#f2efe9] hover:bg-[#c9a45c] hover:text-[#0a0a0a] border-r border-[#262626] transition-colors cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Quick Add</span>
@@ -440,7 +440,7 @@ export function ProductCard({ product }: { product: Product }) {
             <button
               type="button"
               onClick={() => navigate(`/products/${product.slug}`)}
-              className="flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[#9A9A9A] hover:text-[#F5F5F5] border-r border-[#242424] transition-colors cursor-pointer"
+              className="flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[#8a8a8a] hover:text-[#f2efe9] border-r border-[#262626] transition-colors cursor-pointer"
             >
               <span>View Piece</span>
             </button>
@@ -449,7 +449,7 @@ export function ProductCard({ product }: { product: Product }) {
             href={whatsappUrl}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#C6A66B] hover:bg-[#C6A66B] hover:text-[#0B0B0B] transition-colors"
+            className="flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#c9a45c] hover:bg-[#c9a45c] hover:text-[#0a0a0a] transition-colors"
           >
             <MessageCircle className="h-3.5 w-3.5" />
             <span>WhatsApp</span>
@@ -462,14 +462,14 @@ export function ProductCard({ product }: { product: Product }) {
         <button
           type="button"
           onClick={() => navigate(`/products/${product.slug}`)}
-          className="text-left text-xs font-medium uppercase tracking-[0.08em] text-[#F5F5F5] hover:text-[#C6A66B] transition-colors line-clamp-1 cursor-pointer"
+          className="text-left text-xs font-medium uppercase tracking-[0.08em] text-[#f2efe9] hover:text-[#c9a45c] transition-colors line-clamp-1 cursor-pointer"
         >
           {product.title}
         </button>
         <div className="flex items-baseline gap-2 tabular-nums">
-          <span className="text-sm font-bold text-[#F5F5F5]">{formatMoney(price, currency)}</span>
+          <span className="text-sm font-bold text-[#f2efe9]">{formatMoney(price, currency)}</span>
           {Boolean(compareAt && compareAt > price) && (
-            <span className="text-xs text-[#9A9A9A] line-through">{formatMoney(compareAt!, currency)}</span>
+            <span className="text-xs text-[#8a8a8a] line-through">{formatMoney(compareAt!, currency)}</span>
           )}
         </div>
       </div>

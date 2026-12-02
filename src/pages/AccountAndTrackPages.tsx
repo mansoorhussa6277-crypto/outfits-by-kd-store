@@ -138,12 +138,12 @@ export function AccountPage() {
   if (!customer) {
     return (
       <div className="mx-auto max-w-md px-4 py-16">
-        <div className="border border-[#242424] bg-[#121212] p-8 space-y-6">
+        <div className="border border-[#262626] bg-[#131313] p-8 space-y-6">
           <div className="space-y-1">
-            <h1 className="font-display text-2xl font-semibold text-[#F5F5F5]">
+            <h1 className="font-display text-2xl font-semibold text-[#f2efe9]">
               {authMode === 'login' ? 'Sign In' : authMode === 'signup' ? 'Create Account' : 'Reset Password'}
             </h1>
-            <p className="text-xs text-[#9A9A9A]">
+            <p className="text-xs text-[#8a8a8a]">
               {authMode === 'login'
                 ? 'View order history, saved addresses, and wishlist.'
                 : authMode === 'signup'
@@ -168,18 +168,18 @@ export function AccountPage() {
             </Button>
           </form>
 
-          <div className="flex items-center justify-between text-xs text-[#9A9A9A] pt-2 border-t border-[#242424]">
+          <div className="flex items-center justify-between text-xs text-[#8a8a8a] pt-2 border-t border-[#262626]">
             {authMode === 'login' ? (
               <>
-                <button type="button" onClick={() => setAuthMode('signup')} className="hover:text-[#F5F5F5] underline cursor-pointer">
+                <button type="button" onClick={() => setAuthMode('signup')} className="hover:text-[#f2efe9] underline cursor-pointer">
                   Create account
                 </button>
-                <button type="button" onClick={() => setAuthMode('forgot')} className="hover:text-[#F5F5F5] underline cursor-pointer">
+                <button type="button" onClick={() => setAuthMode('forgot')} className="hover:text-[#f2efe9] underline cursor-pointer">
                   Forgot password?
                 </button>
               </>
             ) : (
-              <button type="button" onClick={() => setAuthMode('login')} className="hover:text-[#F5F5F5] underline cursor-pointer">
+              <button type="button" onClick={() => setAuthMode('login')} className="hover:text-[#f2efe9] underline cursor-pointer">
                 Back to Sign In
               </button>
             )}
@@ -191,23 +191,23 @@ export function AccountPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#242424] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#262626] pb-5">
         <div className="flex items-center gap-3.5">
-          <span className="keep-round flex h-11 w-11 shrink-0 items-center justify-center border border-[#C6A66B]/60 bg-[#121212] font-display text-base font-semibold uppercase text-[#C6A66B]">
+          <span className="keep-round flex h-11 w-11 shrink-0 items-center justify-center border border-[#c9a45c]/60 bg-[#131313] font-display text-base font-semibold uppercase text-[#c9a45c]">
             {customer.name?.slice(0, 1) || 'K'}
           </span>
           <div>
-            <h1 className="font-display text-3xl font-semibold text-[#F5F5F5]">Welcome, {customer.name}</h1>
-            <p className="text-xs text-[#9A9A9A] mt-1">
+            <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Welcome, {customer.name}</h1>
+            <p className="text-xs text-[#8a8a8a] mt-1">
               {customer.email} · {orders.length} order(s)
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex items-center gap-2 border border-[#242424] bg-[#121212] px-3 py-1.5 text-xs">
-            <Wallet className="h-3.5 w-3.5 text-[#C6A66B]" />
-            <span className="text-[#9A9A9A]">Store Credit:</span>
-            <strong className="font-semibold text-[#C6A66B] tabular-nums">{formatMoney(walletBalance, currency)}</strong>
+          <div className="inline-flex items-center gap-2 border border-[#262626] bg-[#131313] px-3 py-1.5 text-xs">
+            <Wallet className="h-3.5 w-3.5 text-[#c9a45c]" />
+            <span className="text-[#8a8a8a]">Store Credit:</span>
+            <strong className="font-semibold text-[#c9a45c] tabular-nums">{formatMoney(walletBalance, currency)}</strong>
           </div>
           <Button variant="outline" size="sm" onClick={logoutCustomer}>
             Sign Out
@@ -230,23 +230,23 @@ export function AccountPage() {
       {tab === 'orders' && (
         <div className="space-y-4">
           {orders.length === 0 ? (
-            <div className="border border-[#242424] bg-[#121212] p-10 text-center space-y-3">
-              <p className="text-sm text-[#9A9A9A]">You have not placed any orders yet.</p>
+            <div className="border border-[#262626] bg-[#131313] p-10 text-center space-y-3">
+              <p className="text-sm text-[#8a8a8a]">You have not placed any orders yet.</p>
               <Button onClick={() => navigate('/collections/all')}>Start Shopping</Button>
             </div>
           ) : (
             orders.map((o) => (
-              <div key={o.id} className="border border-[#242424] bg-[#121212] p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#242424] pb-3">
+              <div key={o.id} className="border border-[#262626] bg-[#131313] p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#262626] pb-3">
                   <div className="flex items-center gap-3">
-                    <span className="font-mono font-semibold text-sm text-[#F5F5F5]">{o.order_number}</span>
+                    <span className="font-mono font-semibold text-sm text-[#f2efe9]">{o.order_number}</span>
                     <Badge tone={o.order_status === 'delivered' ? 'success' : o.order_status === 'cancelled' ? 'danger' : 'accent'}>
                       {o.order_status}
                     </Badge>
                   </div>
-                  <div className="flex items-center gap-4 text-xs text-[#9A9A9A]">
+                  <div className="flex items-center gap-4 text-xs text-[#8a8a8a]">
                     <span>{new Date(o.created_at).toLocaleDateString()}</span>
-                    <span className="font-semibold text-[#F5F5F5] tabular-nums">{formatMoney(o.total, currency)}</span>
+                    <span className="font-semibold text-[#f2efe9] tabular-nums">{formatMoney(o.total, currency)}</span>
                     <Button size="sm" variant="outline" onClick={() => handleReorder(o)}>
                       Reorder
                     </Button>
@@ -254,11 +254,11 @@ export function AccountPage() {
                 </div>
                 <div className="space-y-2 text-xs">
                   {(o.items || []).map((it) => (
-                    <div key={it.id} className="flex justify-between text-[#9A9A9A]">
+                    <div key={it.id} className="flex justify-between text-[#8a8a8a]">
                       <span>
                         {it.title} ({it.variant_title}) × {it.quantity}
                       </span>
-                      <span className="text-[#F5F5F5] tabular-nums">{formatMoney(it.price * it.quantity, currency)}</span>
+                      <span className="text-[#f2efe9] tabular-nums">{formatMoney(it.price * it.quantity, currency)}</span>
                     </div>
                   ))}
                 </div>
@@ -272,16 +272,16 @@ export function AccountPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-7 space-y-3">
             {addresses.map((a) => (
-              <div key={a.id} className="border border-[#242424] bg-[#121212] p-4 flex items-start justify-between">
+              <div key={a.id} className="border border-[#262626] bg-[#131313] p-4 flex items-start justify-between">
                 <div className="text-sm space-y-1">
-                  <p className="font-semibold text-[#F5F5F5]">
+                  <p className="font-semibold text-[#f2efe9]">
                     {a.name} {a.is_default ? <Badge tone="accent">Default</Badge> : null}
                   </p>
-                  <p className="text-xs text-[#9A9A9A]">{a.address_line}</p>
-                  <p className="text-xs text-[#9A9A9A]">
+                  <p className="text-xs text-[#8a8a8a]">{a.address_line}</p>
+                  <p className="text-xs text-[#8a8a8a]">
                     {a.city}, {a.province} {a.postal_code}
                   </p>
-                  <p className="text-xs text-[#9A9A9A]">{a.phone}</p>
+                  <p className="text-xs text-[#8a8a8a]">{a.phone}</p>
                 </div>
                 <button
                   type="button"
@@ -289,15 +289,15 @@ export function AccountPage() {
                     await apiFetch(`/api/account/addresses/${a.id}`, { method: 'DELETE' });
                     loadDashboard();
                   }}
-                  className="text-[#9A9A9A] hover:text-[#F87171] p-1 cursor-pointer"
+                  className="text-[#8a8a8a] hover:text-[#e5534b] p-1 cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             ))}
           </div>
-          <form onSubmit={handleAddAddress} className="lg:col-span-5 border border-[#242424] bg-[#121212] p-6 space-y-3">
-            <h3 className="font-display text-lg font-semibold text-[#F5F5F5]">Add Address</h3>
+          <form onSubmit={handleAddAddress} className="lg:col-span-5 border border-[#262626] bg-[#131313] p-6 space-y-3">
+            <h3 className="font-display text-lg font-semibold text-[#f2efe9]">Add Address</h3>
             <Input label="Recipient Name" required value={addrName} onChange={(e) => setAddrName(e.target.value)} />
             <Input label="Phone" required value={addrPhone} onChange={(e) => setAddrPhone(e.target.value)} />
             <Input label="Street Address" required value={addrLine} onChange={(e) => setAddrLine(e.target.value)} />
@@ -324,13 +324,13 @@ export function AccountPage() {
       {tab === 'returns' && (
         <div className="space-y-3">
           {returns.length === 0 ? (
-            <p className="text-sm text-[#9A9A9A]">No return requests submitted.</p>
+            <p className="text-sm text-[#8a8a8a]">No return requests submitted.</p>
           ) : (
             returns.map((r) => (
-              <div key={r.id} className="border border-[#242424] bg-[#121212] p-4 flex justify-between items-center text-sm">
+              <div key={r.id} className="border border-[#262626] bg-[#131313] p-4 flex justify-between items-center text-sm">
                 <div>
-                  <p className="font-semibold font-mono text-[#F5F5F5]">{r.order_number}</p>
-                  <p className="text-xs text-[#9A9A9A]">{r.reason}</p>
+                  <p className="font-semibold font-mono text-[#f2efe9]">{r.order_number}</p>
+                  <p className="text-xs text-[#8a8a8a]">{r.reason}</p>
                 </div>
                 <Badge tone={r.status === 'refunded' ? 'success' : 'neutral'}>{r.status}</Badge>
               </div>
@@ -349,7 +349,7 @@ export function AccountPage() {
             });
             showToast('Profile updated', 'success');
           }}
-          className="max-w-md border border-[#242424] bg-[#121212] p-6 space-y-4"
+          className="max-w-md border border-[#262626] bg-[#131313] p-6 space-y-4"
         >
           <Input label="Full Name" required value={profName} onChange={(e) => setProfName(e.target.value)} />
           <Input label="Phone" value={profPhone} onChange={(e) => setProfPhone(e.target.value)} />
@@ -417,13 +417,13 @@ export function TrackOrderPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 space-y-8">
       <div className="space-y-2">
-        <h1 className="font-display text-3xl font-semibold text-[#F5F5F5]">Track Order & Request Return</h1>
-        <p className="text-sm text-[#9A9A9A]">
+        <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Track Order & Request Return</h1>
+        <p className="text-sm text-[#8a8a8a]">
           Enter your Order Number (e.g. #1001) and the email or phone used at checkout.
         </p>
       </div>
 
-      <form onSubmit={handleLookup} className="border border-[#242424] bg-[#121212] p-6 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+      <form onSubmit={handleLookup} className="border border-[#262626] bg-[#131313] p-6 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
         <Input label="Order Number" required value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} placeholder="#1001" />
         <Input label="Email or Phone" required value={contact} onChange={(e) => setContact(e.target.value)} placeholder="ayesha.khan@example.pk" />
         <Button type="submit" disabled={loading}>
@@ -432,11 +432,11 @@ export function TrackOrderPage() {
       </form>
 
       {order && (
-        <div className="border border-[#242424] bg-[#121212] p-6 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#242424] pb-4">
+        <div className="border border-[#262626] bg-[#131313] p-6 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#262626] pb-4">
             <div>
-              <p className="font-mono text-lg font-semibold text-[#F5F5F5]">Order {order.order_number}</p>
-              <p className="text-xs text-[#9A9A9A]">
+              <p className="font-mono text-lg font-semibold text-[#f2efe9]">Order {order.order_number}</p>
+              <p className="text-xs text-[#8a8a8a]">
                 {order.shipping_address?.city}, {order.shipping_address?.province} · Total {formatMoney(order.total, currency)}
               </p>
             </div>
@@ -451,8 +451,8 @@ export function TrackOrderPage() {
               const reached = idx <= currentStageIdx;
               return (
                 <div key={st} className="space-y-1.5">
-                  <div className={`h-1.5 ${reached ? 'bg-[#C6A66B]' : 'bg-[#242424]'}`} />
-                  <span className={`block text-[11px] capitalize ${reached ? 'font-semibold text-[#F5F5F5]' : 'text-[#9A9A9A]'}`}>
+                  <div className={`h-1.5 ${reached ? 'bg-[#c9a45c]' : 'bg-[#262626]'}`} />
+                  <span className={`block text-[11px] capitalize ${reached ? 'font-semibold text-[#f2efe9]' : 'text-[#8a8a8a]'}`}>
                     {st}
                   </span>
                 </div>
@@ -461,9 +461,9 @@ export function TrackOrderPage() {
           </div>
 
           {order.courier && (
-            <div className="border border-[#242424] bg-[#0B0B0B] p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[#F5F5F5]">
+            <div className="border border-[#262626] bg-[#0a0a0a] p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[#f2efe9]">
               <div className="flex items-center gap-2">
-                <Truck className="h-4 w-4 text-[#C6A66B]" />
+                <Truck className="h-4 w-4 text-[#c9a45c]" />
                 <span>
                   Courier: <strong>{order.courier}</strong> · Tracking: <strong className="font-mono">{order.tracking_number}</strong>
                 </span>
@@ -473,22 +473,22 @@ export function TrackOrderPage() {
 
           {/* Timeline */}
           <div className="space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9A9A9A]">Status Timeline</h3>
-            <div className="space-y-2.5 border-l border-[#242424] pl-4">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#8a8a8a]">Status Timeline</h3>
+            <div className="space-y-2.5 border-l border-[#262626] pl-4">
               {(order.events || []).map((ev) => (
                 <div key={ev.id} className="text-xs">
-                  <p className="font-medium text-[#F5F5F5] capitalize">{ev.status} — {ev.note}</p>
-                  <p className="text-[#9A9A9A]">{new Date(ev.created_at).toLocaleString()}</p>
+                  <p className="font-medium text-[#f2efe9] capitalize">{ev.status} — {ev.note}</p>
+                  <p className="text-[#8a8a8a]">{new Date(ev.created_at).toLocaleString()}</p>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Return Request Trigger */}
-          <div className="border-t border-[#242424] pt-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="border-t border-[#262626] pt-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="block text-xs font-medium text-[#F5F5F5]">Need a size exchange or return?</span>
-              <span className="block text-[11px] text-[#9A9A9A]">{getReturnPolicyStatement(returnDays)}</span>
+              <span className="block text-xs font-medium text-[#f2efe9]">Need a size exchange or return?</span>
+              <span className="block text-[11px] text-[#8a8a8a]">{getReturnPolicyStatement(returnDays)}</span>
             </div>
             <Button size="sm" variant="outline" onClick={() => setReturnOpen(!returnOpen)}>
               <RotateCcw className="h-3.5 w-3.5" />
@@ -497,11 +497,11 @@ export function TrackOrderPage() {
           </div>
 
           {returnOpen && (
-            <form onSubmit={handleReturnSubmit} className="border border-[#242424] bg-[#0B0B0B] p-4 space-y-3">
-              <p className="text-xs font-medium text-[#C6A66B]">{getReturnPolicyStatement(returnDays)}</p>
+            <form onSubmit={handleReturnSubmit} className="border border-[#262626] bg-[#0a0a0a] p-4 space-y-3">
+              <p className="text-xs font-medium text-[#c9a45c]">{getReturnPolicyStatement(returnDays)}</p>
               <Input label="Reason for Return" required value={returnReason} onChange={(e) => setReturnReason(e.target.value)} />
               <div>
-                <label className="block text-xs font-medium text-[#9A9A9A] mb-1">Attach Photo (optional)</label>
+                <label className="block text-xs font-medium text-[#8a8a8a] mb-1">Attach Photo (optional)</label>
                 <input
                   type="file"
                   accept="image/*"
@@ -512,7 +512,7 @@ export function TrackOrderPage() {
                     r.onload = () => typeof r.result === 'string' && setReturnPhoto(r.result);
                     r.readAsDataURL(f);
                   }}
-                  className="text-xs text-[#9A9A9A]"
+                  className="text-xs text-[#8a8a8a]"
                 />
               </div>
               <Button type="submit" size="sm">
@@ -540,12 +540,12 @@ export function WishlistPage() {
 
   return (
     <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 py-12 space-y-8">
-      <div className="border-b border-[#242424] pb-4">
-        <h1 className="font-display text-3xl font-semibold text-[#F5F5F5]">Saved Wishlist ({products.length})</h1>
+      <div className="border-b border-[#262626] pb-4">
+        <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Saved Wishlist ({products.length})</h1>
       </div>
       {products.length === 0 ? (
         <div className="py-16 text-center space-y-3">
-          <p className="text-sm text-[#9A9A9A]">Your wishlist is currently empty.</p>
+          <p className="text-sm text-[#8a8a8a]">Your wishlist is currently empty.</p>
           <Button onClick={() => navigate('/collections/all')}>Explore Pieces</Button>
         </div>
       ) : (
@@ -575,34 +575,34 @@ export function BlogListPage({ slug }: { slug?: string }) {
   if (slug && single) {
     return (
       <article className="mx-auto max-w-3xl px-4 py-12 space-y-8">
-        <button type="button" onClick={() => navigate('/blog')} className="text-xs text-[#C6A66B] hover:underline cursor-pointer">
+        <button type="button" onClick={() => navigate('/blog')} className="text-xs text-[#c9a45c] hover:underline cursor-pointer">
           ← Back to Atelier Journal
         </button>
         <div className="space-y-3">
-          <p className="text-xs uppercase tracking-wider text-[#9A9A9A]">
+          <p className="text-xs uppercase tracking-wider text-[#8a8a8a]">
             {single.post.author} · {new Date(single.post.published_at).toLocaleDateString()}
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#F5F5F5]">{single.post.title}</h1>
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#f2efe9]">{single.post.title}</h1>
         </div>
-        <div className="aspect-[16/9] overflow-hidden border border-[#242424]">
+        <div className="aspect-[16/9] overflow-hidden border border-[#262626]">
           <ProductImage src={single.post.cover_image} alt={single.post.title} className="h-full w-full" />
         </div>
-        <div className="space-y-4 text-base leading-relaxed text-[#9A9A9A] whitespace-pre-line">
+        <div className="space-y-4 text-base leading-relaxed text-[#8a8a8a] whitespace-pre-line">
           {single.post.content}
         </div>
         {single.related.length > 0 && (
-          <div className="border-t border-[#242424] pt-8 space-y-4">
-            <h2 className="font-display text-2xl font-semibold text-[#F5F5F5]">Related Stories</h2>
+          <div className="border-t border-[#262626] pt-8 space-y-4">
+            <h2 className="font-display text-2xl font-semibold text-[#f2efe9]">Related Stories</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               {single.related.map((rp) => (
                 <button
                   key={rp.id}
                   type="button"
                   onClick={() => navigate(`/blog/${rp.slug}`)}
-                  className="text-left border border-[#242424] bg-[#121212] p-4 hover:border-[#C6A66B] cursor-pointer"
+                  className="text-left border border-[#262626] bg-[#131313] p-4 hover:border-[#c9a45c] cursor-pointer"
                 >
-                  <p className="font-semibold text-sm text-[#F5F5F5]">{rp.title}</p>
-                  <p className="text-xs text-[#9A9A9A] mt-1 line-clamp-2">{rp.excerpt}</p>
+                  <p className="font-semibold text-sm text-[#f2efe9]">{rp.title}</p>
+                  <p className="text-xs text-[#8a8a8a] mt-1 line-clamp-2">{rp.excerpt}</p>
                 </button>
               ))}
             </div>
@@ -614,9 +614,9 @@ export function BlogListPage({ slug }: { slug?: string }) {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8 py-12 space-y-8">
-      <div className="border-b border-[#242424] pb-4">
-        <h1 className="font-display text-3xl font-semibold text-[#F5F5F5]">Atelier Journal</h1>
-        <p className="text-sm text-[#9A9A9A] mt-1">Essays on textile heritage, craft, and Pakistani tailoring.</p>
+      <div className="border-b border-[#262626] pb-4">
+        <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Atelier Journal</h1>
+        <p className="text-sm text-[#8a8a8a] mt-1">Essays on textile heritage, craft, and Pakistani tailoring.</p>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         {posts.map((post) => (
@@ -624,15 +624,15 @@ export function BlogListPage({ slug }: { slug?: string }) {
             key={post.id}
             type="button"
             onClick={() => navigate(`/blog/${post.slug}`)}
-            className="group text-left border border-[#242424] bg-[#121212] overflow-hidden hover:border-[#C6A66B] cursor-pointer"
+            className="group text-left border border-[#262626] bg-[#131313] overflow-hidden hover:border-[#c9a45c] cursor-pointer"
           >
             <div className="aspect-[16/9] overflow-hidden">
               <ProductImage src={post.cover_image} alt={post.title} className="h-full w-full group-hover:scale-105 transition-transform duration-300" />
             </div>
             <div className="p-6 space-y-2">
-              <p className="text-xs uppercase tracking-wider text-[#9A9A9A]">{post.author}</p>
-              <h2 className="font-display text-xl font-semibold text-[#F5F5F5] group-hover:text-[#C6A66B]">{post.title}</h2>
-              <p className="text-sm text-[#9A9A9A] line-clamp-2">{post.excerpt}</p>
+              <p className="text-xs uppercase tracking-wider text-[#8a8a8a]">{post.author}</p>
+              <h2 className="font-display text-xl font-semibold text-[#f2efe9] group-hover:text-[#c9a45c]">{post.title}</h2>
+              <p className="text-sm text-[#8a8a8a] line-clamp-2">{post.excerpt}</p>
             </div>
           </button>
         ))}
@@ -693,27 +693,27 @@ export function StaticContentPage({ slug }: { slug: string }) {
 
     return (
       <div className="mx-auto max-w-4xl px-4 py-12 space-y-10">
-        <div className="space-y-2 border-b border-[#242424] pb-4">
-          <h1 className="font-display text-3xl font-semibold text-[#F5F5F5]">Contact Outfits By KD</h1>
-          <p className="text-sm text-[#9A9A9A]">Reach our team directly on WhatsApp for bespoke sizing, order inquiries, delivery all over Pakistan, or wholesale.</p>
+        <div className="space-y-2 border-b border-[#262626] pb-4">
+          <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Contact Outfits By KD</h1>
+          <p className="text-sm text-[#8a8a8a]">Reach our team directly on WhatsApp for bespoke sizing, order inquiries, delivery all over Pakistan, or wholesale.</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
           <form
             onSubmit={handleContactSubmit}
-            className="md:col-span-7 border border-[#242424] bg-[#121212] p-6 space-y-4"
+            className="md:col-span-7 border border-[#262626] bg-[#131313] p-6 space-y-4"
           >
             <Input label="Name" required value={cName} onChange={(e) => setCName(e.target.value)} placeholder="Your full name" />
             <Input label="Phone / WhatsApp" type="tel" required value={cPhone} onChange={(e) => setCPhone(e.target.value)} placeholder="0300-1234567" />
             <div>
-              <label className="block text-xs font-medium text-[#9A9A9A] uppercase tracking-[0.08em] mb-1">Message</label>
+              <label className="block text-xs font-medium text-[#8a8a8a] uppercase tracking-[0.08em] mb-1">Message</label>
               <textarea
                 required
                 rows={4}
                 value={cMsg}
                 onChange={(e) => setCMsg(e.target.value)}
                 placeholder="How can our studio assist you?"
-                className="w-full border border-[#242424] bg-[#0B0B0B] text-[#F5F5F5] placeholder:text-[#9A9A9A] px-3 py-2 text-sm focus:border-[#C6A66B] focus:outline-none"
+                className="w-full border border-[#262626] bg-[#0a0a0a] text-[#f2efe9] placeholder:text-[#8a8a8a] px-3 py-2 text-sm focus:border-[#c9a45c] focus:outline-none"
               />
             </div>
             <Button type="submit" className="w-full sm:w-auto">
@@ -722,13 +722,13 @@ export function StaticContentPage({ slug }: { slug: string }) {
             </Button>
 
             {lastWaUrl && (
-              <div className="border border-[#C6A66B]/40 bg-[#0B0B0B] p-3 text-xs flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[#9A9A9A]">WhatsApp didn&apos;t open automatically?</span>
+              <div className="border border-[#c9a45c]/40 bg-[#0a0a0a] p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[#8a8a8a]">WhatsApp didn&apos;t open automatically?</span>
                 <a
                   href={lastWaUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-semibold text-[#C6A66B] underline"
+                  className="font-semibold text-[#c9a45c] underline"
                 >
                   Open WhatsApp Chat →
                 </a>
@@ -737,20 +737,20 @@ export function StaticContentPage({ slug }: { slug: string }) {
           </form>
 
           <div className="md:col-span-5 space-y-4">
-            <div className="border border-[#242424] bg-[#121212] p-6 space-y-3 text-sm">
-              <div className="flex items-center gap-2 font-semibold text-[#F5F5F5]">
-                <MapPin className="h-4 w-4 text-[#C6A66B]" />
+            <div className="border border-[#262626] bg-[#131313] p-6 space-y-3 text-sm">
+              <div className="flex items-center gap-2 font-semibold text-[#f2efe9]">
+                <MapPin className="h-4 w-4 text-[#c9a45c]" />
                 <span>Rawalpindi Studio</span>
               </div>
-              <p className="text-xs text-[#9A9A9A]">{settings?.address}</p>
-              <p className="text-xs text-[#9A9A9A]">Mon – Sat: 11:00 AM – 8:00 PM PKT</p>
-              <p className="text-xs text-[#9A9A9A]">{settings?.contact_phone || '+923709317114'}</p>
-              <p className="text-xs text-[#9A9A9A]">{settings?.contact_email || 'mansoorbalti112@gmail.com'}</p>
+              <p className="text-xs text-[#8a8a8a]">{settings?.address}</p>
+              <p className="text-xs text-[#8a8a8a]">Mon – Sat: 11:00 AM – 8:00 PM PKT</p>
+              <p className="text-xs text-[#8a8a8a]">{settings?.contact_phone || '+923709317114'}</p>
+              <p className="text-xs text-[#8a8a8a]">{settings?.contact_email || 'mansoorbalti112@gmail.com'}</p>
               <a
                 href="https://wa.me/923709317114"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 text-xs font-semibold text-[#C6A66B] hover:underline pt-2"
+                className="inline-flex items-center gap-2 text-xs font-semibold text-[#c9a45c] hover:underline pt-2"
               >
                 <MessageCircle className="h-4 w-4" />
                 Chat directly on WhatsApp
@@ -765,7 +765,7 @@ export function StaticContentPage({ slug }: { slug: string }) {
   if (!page) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-20 text-center">
-        <p className="text-sm text-[#9A9A9A]">Loading studio document...</p>
+        <p className="text-sm text-[#8a8a8a]">Loading studio document...</p>
       </div>
     );
   }
@@ -784,7 +784,7 @@ export function StaticContentPage({ slug }: { slug: string }) {
     });
     return (
       <div className="mx-auto max-w-3xl px-4 py-12 space-y-8">
-        <h1 className="font-display text-3xl font-semibold text-[#F5F5F5]">{page.title}</h1>
+        <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">{page.title}</h1>
         <Accordion items={qa} />
       </div>
     );
@@ -792,13 +792,13 @@ export function StaticContentPage({ slug }: { slug: string }) {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 space-y-6">
-      <h1 className="font-display text-3xl font-semibold text-[#F5F5F5] border-b border-[#242424] pb-4">{page.title}</h1>
+      <h1 className="font-display text-3xl font-semibold text-[#f2efe9] border-b border-[#262626] pb-4">{page.title}</h1>
       {showReturnBanner && (
-        <div className="border border-[#C6A66B]/40 bg-[#121212] px-4 py-3 text-sm font-medium text-[#F5F5F5]">
+        <div className="border border-[#c9a45c]/40 bg-[#131313] px-4 py-3 text-sm font-medium text-[#f2efe9]">
           {getReturnPolicyStatement(returnDays)}
         </div>
       )}
-      <div className="text-base leading-relaxed text-[#9A9A9A] whitespace-pre-line">{page.content}</div>
+      <div className="text-base leading-relaxed text-[#8a8a8a] whitespace-pre-line">{page.content}</div>
     </div>
   );
 }
@@ -807,9 +807,9 @@ export function NotFoundPage() {
   const { navigate } = useStore();
   return (
     <div className="mx-auto max-w-xl px-4 py-28 text-center space-y-4">
-      <p className="font-mono text-xs uppercase tracking-[0.2em] text-[#9A9A9A]">404</p>
-      <h1 className="font-display text-4xl font-semibold text-[#F5F5F5]">Page Not Found</h1>
-      <p className="text-sm text-[#9A9A9A]">The route you requested does not exist in our studio catalog.</p>
+      <p className="font-mono text-xs uppercase tracking-[0.2em] text-[#8a8a8a]">404</p>
+      <h1 className="font-display text-4xl font-semibold text-[#f2efe9]">Page Not Found</h1>
+      <p className="text-sm text-[#8a8a8a]">The route you requested does not exist in our studio catalog.</p>
       <Button onClick={() => navigate('/')}>Return to Storefront</Button>
     </div>
   );

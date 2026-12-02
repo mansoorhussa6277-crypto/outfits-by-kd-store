@@ -83,13 +83,13 @@ export function StoreHeader() {
     <div className="sticky top-0 z-40 no-print">
       {/* Slim 1-Line Announcement Bar */}
       {announcementEnabled && !barDismissed && (
-        <div className="relative flex h-8 items-center justify-center border-b border-[#242424] bg-[#121212] px-9 text-[11px] tracking-[0.12em] uppercase text-[#F5F5F5]">
+        <div className="relative flex h-8 items-center justify-center border-b border-[#262626] bg-[#131313] px-9 text-[11px] tracking-[0.12em] uppercase text-[#f2efe9]">
           <p className="truncate whitespace-nowrap text-center">{announcementMessage}</p>
           <button
             type="button"
             onClick={() => setBarDismissed(true)}
             aria-label="Dismiss announcement"
-            className="absolute right-2.5 p-1 text-[#9A9A9A] hover:text-[#C6A66B] transition-colors cursor-pointer"
+            className="absolute right-2.5 p-1 text-[#8a8a8a] hover:text-[#c9a45c] transition-colors cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -98,38 +98,38 @@ export function StoreHeader() {
 
       {/* Slim 3-Zone Sticky Header with Scroll Blur */}
       <header
-        className={`relative border-b border-[#242424] transition-colors duration-200 ${
-          scrolled ? 'bg-[#0B0B0B]/85 backdrop-blur-md' : 'bg-[#0B0B0B]'
+        className={`relative border-b border-[#262626] transition-colors duration-200 ${
+          scrolled ? 'bg-[#0a0a0a]/85 backdrop-blur-md' : 'bg-[#0a0a0a]'
         }`}
         onMouseLeave={() => setMegaOpenId(null)}
       >
-        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-2 md:gap-4 lg:gap-7 px-4 md:px-[24px]">
+        <div className="mx-auto grid h-16 max-w-[1440px] grid-cols-[44px_1fr_auto] items-center gap-[10px] px-[14px] md:flex md:h-14 md:items-center md:justify-between md:gap-4 lg:gap-7 md:px-[24px]">
           {/* Mobile menu trigger + Brand Wordmark with Round KD Logo */}
-          <div className="flex items-center gap-2.5 min-w-0 flex-1 md:flex-initial shrink-0">
+          <div className="contents md:flex md:items-center md:gap-2.5 md:min-w-0 md:shrink-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="md:hidden p-2 -ml-1.5 text-[#F5F5F5] hover:text-[#C6A66B] shrink-0 cursor-pointer"
+              className="flex h-11 w-[44px] items-center justify-center text-[#f2efe9] hover:text-[#c9a45c] shrink-0 cursor-pointer md:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
             <button
               type="button"
               onClick={() => handleLink('/')}
-              className="inline-flex items-center gap-2.5 text-left cursor-pointer group"
+              className="flex items-center gap-2 md:gap-2.5 min-w-0 text-left cursor-pointer group"
             >
-              <span className="keep-round flex h-8 w-8 shrink-0 items-center justify-center border border-[#C6A66B] bg-[#121212] font-display text-xs font-semibold tracking-wider text-[#C6A66B] group-hover:bg-[#C6A66B] group-hover:text-[#0B0B0B] transition-colors">
+              <span className="keep-round flex h-8 w-8 shrink-0 items-center justify-center border border-[#c9a45c] bg-[#131313] font-display text-xs font-semibold tracking-wider text-[#c9a45c] group-hover:bg-[#c9a45c] group-hover:text-[#0a0a0a] transition-colors">
                 KD
               </span>
-              <span className="font-display text-sm sm:text-base lg:text-lg font-semibold tracking-[0.1em] text-[#F5F5F5] truncate">
+              <span className="font-display text-[13px] tracking-[0.12em] max-[380px]:text-[11px] max-[380px]:tracking-[0.08em] sm:text-base lg:text-lg md:tracking-[0.1em] font-semibold text-[#f2efe9] whitespace-nowrap overflow-hidden text-ellipsis">
                 {settings?.logo_text || 'OUTFITS BY KD'}
               </span>
             </button>
           </div>
 
           {/* Concise Navigation Links */}
-          <nav className="hidden md:flex items-center gap-4 lg:gap-7 text-xs font-medium uppercase tracking-[0.12em] text-[#9A9A9A]" aria-label="Main navigation">
+          <nav className="hidden md:flex items-center gap-4 lg:gap-7 text-xs font-medium uppercase tracking-[0.12em] text-[#8a8a8a]" aria-label="Main navigation">
             {navItems.slice(0, 6).map((item) => {
               const hasChildren = Boolean(item.children && item.children.length > 0);
               const active = isNavActive(item.url);
@@ -144,8 +144,8 @@ export function StoreHeader() {
                     onClick={() => handleLink(item.url)}
                     className={`inline-flex items-center gap-1 py-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       active
-                        ? 'text-[#F5F5F5] underline decoration-[#C6A66B] decoration-1 underline-offset-[6px]'
-                        : 'text-[#9A9A9A] hover:text-[#F5F5F5] hover:underline hover:decoration-[#C6A66B] hover:underline-offset-[6px]'
+                        ? 'text-[#f2efe9] underline decoration-[#c9a45c] decoration-1 underline-offset-[6px]'
+                        : 'text-[#8a8a8a] hover:text-[#f2efe9] hover:underline hover:decoration-[#c9a45c] hover:underline-offset-[6px]'
                     }`}
                   >
                     <span>{item.label}</span>
@@ -157,12 +157,12 @@ export function StoreHeader() {
           </nav>
 
           {/* Search, Wishlist, Round Profile Picture & Bag */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search store"
-              className="flex h-9 w-9 items-center justify-center text-[#F5F5F5] hover:text-[#C6A66B] shrink-0 cursor-pointer transition-colors"
+              className="flex h-10 w-10 md:h-9 md:w-9 items-center justify-center text-[#f2efe9] hover:text-[#c9a45c] shrink-0 cursor-pointer transition-colors"
             >
               <Search className="h-[17px] w-[17px]" />
             </button>
@@ -170,11 +170,11 @@ export function StoreHeader() {
               type="button"
               onClick={() => handleLink('/wishlist')}
               aria-label="Wishlist"
-              className="hidden sm:flex relative h-9 w-9 items-center justify-center text-[#F5F5F5] hover:text-[#C6A66B] cursor-pointer transition-colors"
+              className="hidden sm:flex relative h-9 w-9 items-center justify-center text-[#f2efe9] hover:text-[#c9a45c] cursor-pointer transition-colors"
             >
               <Heart className="h-[17px] w-[17px]" />
               {wishlistIds.length > 0 && (
-                <span className="absolute top-1 right-1 h-3.5 min-w-[14px] px-1 bg-[#C6A66B] text-[9px] font-mono font-semibold text-[#0B0B0B] flex items-center justify-center">
+                <span className="absolute top-1 right-1 h-3.5 min-w-[14px] px-1 bg-[#c9a45c] text-[9px] font-mono font-semibold text-[#0a0a0a] flex items-center justify-center">
                   {wishlistIds.length}
                 </span>
               )}
@@ -183,11 +183,11 @@ export function StoreHeader() {
               type="button"
               onClick={() => handleLink('/account')}
               aria-label="Customer account"
-              className="keep-round hidden sm:flex h-8 w-8 items-center justify-center border border-[#2E2E2E] bg-[#141414] text-[#F5F5F5] hover:border-[#C6A66B] hover:text-[#C6A66B] transition-colors cursor-pointer"
+              className="keep-round hidden sm:flex h-8 w-8 items-center justify-center border border-[#262626] bg-[#131313] text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer"
               title={customer ? customer.name : 'Account'}
             >
               {customer?.name ? (
-                <span className="text-[11px] font-semibold uppercase text-[#C6A66B]">
+                <span className="text-[11px] font-semibold uppercase text-[#c9a45c]">
                   {customer.name.trim().slice(0, 1)}
                 </span>
               ) : (
@@ -197,31 +197,33 @@ export function StoreHeader() {
             <button
               type="button"
               onClick={() => setCartDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 sm:gap-2 border border-[#C6A66B] bg-[#C6A66B] px-3 py-1.5 text-xs font-medium uppercase tracking-[0.08em] text-[#0B0B0B] hover:bg-transparent hover:text-[#F5F5F5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex h-10 md:h-auto items-center justify-center gap-1.5 sm:gap-2 border border-[#c9a45c] bg-[#c9a45c] px-3 md:py-1.5 text-xs font-medium uppercase tracking-[0.08em] text-[#0a0a0a] hover:bg-transparent hover:text-[#f2efe9] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <ShoppingBag className="h-3.5 w-3.5" />
-              <span className="tabular-nums">Bag ({cartCount})</span>
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+              <span className="tabular-nums">
+                <span className="max-[380px]:hidden">Bag </span>({cartCount})
+              </span>
             </button>
           </div>
         </div>
 
         {/* Desktop & Tablet Mega Menu Dropdown */}
         {megaOpenId !== null && (
-          <div className="hidden md:block absolute inset-x-0 top-full border-b border-[#242424] bg-[#0B0B0B]">
+          <div className="hidden md:block absolute inset-x-0 top-full border-b border-[#262626] bg-[#0a0a0a]">
             {(() => {
               const parent = navItems.find((m) => m.id === megaOpenId);
               if (!parent || !parent.children?.length) return null;
               return (
                 <div className="mx-auto grid max-w-[1440px] grid-cols-12 gap-8 px-[24px] py-8">
                   <div className="col-span-5 space-y-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#C6A66B]">{parent.label}</p>
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#c9a45c]">{parent.label}</p>
                     <ul className="space-y-2.5">
                       {parent.children.map((child) => (
                         <li key={child.id}>
                           <button
                             type="button"
                             onClick={() => handleLink(child.url)}
-                            className="text-sm font-medium text-[#F5F5F5] hover:text-[#C6A66B] hover:underline underline-offset-4 cursor-pointer"
+                            className="text-sm font-medium text-[#f2efe9] hover:text-[#c9a45c] hover:underline underline-offset-4 cursor-pointer"
                           >
                             {child.label}
                           </button>
@@ -238,11 +240,11 @@ export function StoreHeader() {
                           key={feat.id}
                           type="button"
                           onClick={() => handleLink(feat.url)}
-                          className="group relative aspect-[4/3] overflow-hidden border border-[#242424] text-left cursor-pointer"
+                          className="group relative aspect-[4/3] overflow-hidden border border-[#262626] text-left cursor-pointer"
                         >
                           <ProductImage src={feat.featured_image} alt={feat.label} className="h-full w-full transition-transform duration-500 group-hover:scale-105" />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
-                          <span className="absolute bottom-3 left-3 text-xs uppercase tracking-[0.12em] font-medium text-[#F5F5F5]">
+                          <span className="absolute bottom-3 left-3 text-xs uppercase tracking-[0.12em] font-medium text-[#f2efe9]">
                             {feat.label}
                           </span>
                         </button>
@@ -258,10 +260,10 @@ export function StoreHeader() {
       {/* Mobile Slide-In Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden bg-black/75">
-          <div className="w-80 max-w-[85vw] bg-[#0B0B0B] h-full flex flex-col border-r border-[#242424]">
-            <div className="flex items-center justify-between border-b border-[#242424] px-5 py-4">
-              <span className="inline-flex items-center gap-2 font-display text-base font-semibold tracking-wider text-[#F5F5F5]">
-                <span className="keep-round flex h-7 w-7 items-center justify-center border border-[#C6A66B] text-[11px] text-[#C6A66B]">
+          <div className="w-80 max-w-[85vw] bg-[#0a0a0a] h-full flex flex-col border-r border-[#262626]">
+            <div className="flex items-center justify-between border-b border-[#262626] px-5 py-4">
+              <span className="inline-flex items-center gap-2 font-display text-base font-semibold tracking-wider text-[#f2efe9]">
+                <span className="keep-round flex h-7 w-7 items-center justify-center border border-[#c9a45c] text-[11px] text-[#c9a45c]">
                   KD
                 </span>
                 <span>{settings?.logo_text || 'OUTFITS BY KD'}</span>
@@ -270,13 +272,13 @@ export function StoreHeader() {
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close mobile menu"
-                className="p-2 text-[#9A9A9A] hover:text-[#F5F5F5] cursor-pointer"
+                className="p-2 text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-4 divide-y divide-[#242424]">
+            <div className="flex-1 overflow-y-auto px-5 py-4 divide-y divide-[#262626]">
               {navItems.map((item) => {
                 const hasChildren = Boolean(item.children && item.children.length > 0);
                 const isOpen = mobileAccordionId === item.id;
@@ -289,8 +291,8 @@ export function StoreHeader() {
                         onClick={() => handleLink(item.url)}
                         className={`text-sm uppercase tracking-[0.1em] text-left flex-1 cursor-pointer ${
                           active
-                            ? 'font-semibold text-[#C6A66B] underline decoration-[#C6A66B] underline-offset-4'
-                            : 'font-medium text-[#F5F5F5]'
+                            ? 'font-semibold text-[#c9a45c] underline decoration-[#c9a45c] underline-offset-4'
+                            : 'font-medium text-[#f2efe9]'
                         }`}
                       >
                         {item.label}
@@ -300,20 +302,20 @@ export function StoreHeader() {
                           type="button"
                           onClick={() => setMobileAccordionId(isOpen ? null : item.id)}
                           aria-label={`Toggle ${item.label} submenu`}
-                          className="p-2 text-[#9A9A9A] cursor-pointer"
+                          className="p-2 text-[#8a8a8a] cursor-pointer"
                         >
-                          <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180 text-[#C6A66B]' : ''}`} />
+                          <ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180 text-[#c9a45c]' : ''}`} />
                         </button>
                       )}
                     </div>
                     {hasChildren && isOpen && (
-                      <div className="mt-2 pl-3 space-y-2 border-l border-[#242424]">
+                      <div className="mt-2 pl-3 space-y-2 border-l border-[#262626]">
                         {item.children!.map((sub) => (
                           <button
                             key={sub.id}
                             type="button"
                             onClick={() => handleLink(sub.url)}
-                            className="block w-full text-left py-1 text-sm text-[#9A9A9A] hover:text-[#F5F5F5] cursor-pointer"
+                            className="block w-full text-left py-1 text-sm text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
                           >
                             {sub.label}
                           </button>
@@ -328,9 +330,9 @@ export function StoreHeader() {
                 <button
                   type="button"
                   onClick={() => handleLink('/account')}
-                  className="flex items-center gap-2.5 w-full py-2 text-sm font-medium text-[#F5F5F5] cursor-pointer"
+                  className="flex items-center gap-2.5 w-full py-2 text-sm font-medium text-[#f2efe9] cursor-pointer"
                 >
-                  <span className="keep-round flex h-6 w-6 items-center justify-center border border-[#C6A66B] text-[10px] text-[#C6A66B]">
+                  <span className="keep-round flex h-6 w-6 items-center justify-center border border-[#c9a45c] text-[10px] text-[#c9a45c]">
                     {customer?.name ? customer.name.trim().slice(0, 1).toUpperCase() : <User className="h-3.5 w-3.5" />}
                   </span>
                   <span>{customer ? customer.name : 'Customer Account'}</span>
@@ -338,15 +340,15 @@ export function StoreHeader() {
                 <button
                   type="button"
                   onClick={() => handleLink('/wishlist')}
-                  className="flex items-center gap-2.5 w-full py-2 text-sm font-medium text-[#F5F5F5] cursor-pointer"
+                  className="flex items-center gap-2.5 w-full py-2 text-sm font-medium text-[#f2efe9] cursor-pointer"
                 >
-                  <Heart className="h-4 w-4 text-[#C6A66B]" />
+                  <Heart className="h-4 w-4 text-[#c9a45c]" />
                   <span>Wishlist ({wishlistIds.length})</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleLink('/admin')}
-                  className="flex items-center gap-2.5 w-full py-2 text-sm font-medium text-[#C6A66B] cursor-pointer"
+                  className="flex items-center gap-2.5 w-full py-2 text-sm font-medium text-[#c9a45c] cursor-pointer"
                 >
                   <span>Merchant Admin Console</span>
                 </button>
