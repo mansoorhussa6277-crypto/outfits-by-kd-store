@@ -68,8 +68,8 @@ export interface Product {
 export interface HeroSlide {
   id: string;
   visible: boolean;
-  desktopImage: string;
-  mobileImage: string;
+  heroBannerDesktop: string;
+  heroBannerMobile: string;
   fit: 'cover' | 'contain';
   focalX: number;
   focalY: number;

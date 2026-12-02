@@ -3,7 +3,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, MessageCircle, RotateCcw, Truck 
 import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../utils/api';
-import { hexToRgba, normalizeHeroConfig } from '../utils/themeDefaults';
+import { hexToRgba, normalizeHeroConfig, resolveHeroBannerSources } from '../utils/themeDefaults';
 import { getReturnDays } from '../utils/returnPolicy';
 import { Button, ProductCard, ProductImage, RatingStars, Skeleton, Tabs } from '../components/ui/DesignSystem';
 import type { BlogPost, HeroSlide, HomepageSection, Product, Review } from '../types/store';
@@ -102,8 +102,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
       ? 'justify-center lg:justify-end'
       : 'justify-center lg:justify-start';
 
-  const desktopSrc = current.desktopImage || '/src/assets/images/hero_atelier_campaign_1796040730277.jpg';
-  const mobileSrc = current.mobileImage || desktopSrc;
+  const { displayDesktop, displayMobile, isBothEmpty } = resolveHeroBannerSources(current);
 
   return (
     <section
@@ -129,19 +128,30 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
         }
       }}
     >
-      <picture key={current.id} className="absolute inset-0 h-full w-full overflow-hidden bg-[#0a0a0a]">
-        <source media="(max-width: 767px)" srcSet={mobileSrc} />
-        <img
-          src={desktopSrc}
-          alt={current.heading || section.title}
-          loading="eager"
-          decoding="sync"
-          fetchPriority="high"
-          referrerPolicy="no-referrer"
-          style={current.fit === 'cover' ? { objectPosition: `${current.focalX}% ${current.focalY}%` } : undefined}
-          className={`h-full w-full hero-slow-zoom ${current.fit === 'contain' ? 'object-contain bg-[#0a0a0a]' : 'object-cover'}`}
+      {isBothEmpty ? (
+        <div
+          className="absolute inset-0 h-full w-full bg-[radial-gradient(circle_at_top_right,#1f1c16_0%,#0f0f0f_48%,#0a0a0a_100%)]"
+          aria-hidden="true"
         />
-      </picture>
+      ) : (
+        <picture
+          key={`${current.id}-${displayDesktop}-${displayMobile}`}
+          className="absolute inset-0 h-full w-full overflow-hidden bg-[#0a0a0a]"
+        >
+          <source media="(max-width: 767px)" srcSet={displayMobile} />
+          <img
+            key={displayDesktop}
+            src={displayDesktop}
+            alt={current.heading || section.title}
+            loading="eager"
+            decoding="sync"
+            fetchPriority="high"
+            referrerPolicy="no-referrer"
+            style={current.fit === 'cover' ? { objectPosition: `${current.focalX}% ${current.focalY}%` } : undefined}
+            className={`h-full w-full hero-slow-zoom ${current.fit === 'contain' ? 'object-contain bg-[#0a0a0a]' : 'object-cover'}`}
+          />
+        </picture>
+      )}
 
       {/* Dark Overlay Scrim for Readability */}
       <div

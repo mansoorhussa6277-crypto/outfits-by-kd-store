@@ -276,8 +276,8 @@ function ensureEnhancementSeeds() {
               {
                 id: 'slide-1',
                 visible: true,
-                desktopImage: desktopImg,
-                mobileImage: desktopImg,
+                heroBannerDesktop: desktopImg,
+                heroBannerMobile: '',
                 fit: 'cover',
                 focalX: 50,
                 focalY: 35,
@@ -474,6 +474,66 @@ function ensureEnhancementSeeds() {
       );
 
       db.prepare("INSERT INTO schema_migrations (key) VALUES ('remove_cod_lahore_dispatch_v1')").run();
+    })();
+  }
+
+  if (!db.prepare("SELECT 1 FROM schema_migrations WHERE key = 'hero_banner_separate_fields_v1'").get()) {
+    db.transaction(() => {
+      const hero = db.prepare("SELECT id, title, subtitle, content FROM homepage_sections WHERE type = 'hero'").get() as
+        | { id: number; title: string; subtitle: string; content: string }
+        | undefined;
+      if (hero) {
+        try {
+          const parsed = JSON.parse(hero.content || '{}');
+          if (Array.isArray(parsed.slides) && parsed.slides.length > 0) {
+            parsed.slides = parsed.slides.map((sl: any, idx: number) => {
+              const desk =
+                sl.heroBannerDesktop !== undefined
+                  ? String(sl.heroBannerDesktop || '')
+                  : sl.desktopImage !== undefined
+                  ? String(sl.desktopImage || '')
+                  : idx === 0 && parsed.heroBannerDesktop !== undefined
+                  ? String(parsed.heroBannerDesktop || '')
+                  : idx === 0 && parsed.image !== undefined
+                  ? String(parsed.image || '')
+                  : '';
+              let mob = '';
+              if (sl.heroBannerMobile !== undefined) {
+                mob = String(sl.heroBannerMobile || '');
+              } else if (sl.mobileImage !== undefined) {
+                const legacyMob = String(sl.mobileImage || '');
+                mob = legacyMob && legacyMob !== desk ? legacyMob : '';
+              } else if (idx === 0 && parsed.heroBannerMobile !== undefined) {
+                mob = String(parsed.heroBannerMobile || '');
+              }
+              const nextSlide = { ...sl, heroBannerDesktop: desk, heroBannerMobile: mob };
+              delete nextSlide.desktopImage;
+              delete nextSlide.mobileImage;
+              return nextSlide;
+            });
+            parsed.heroBannerDesktop = parsed.slides[0]?.heroBannerDesktop || '';
+            parsed.heroBannerMobile = parsed.slides[0]?.heroBannerMobile || '';
+          } else {
+            const desk =
+              parsed.heroBannerDesktop !== undefined
+                ? String(parsed.heroBannerDesktop || '')
+                : parsed.image !== undefined
+                ? String(parsed.image || '')
+                : '/src/assets/images/hero_atelier_campaign_1796040730277.jpg';
+            const mob =
+              parsed.heroBannerMobile !== undefined ? String(parsed.heroBannerMobile || '') : '';
+            parsed.heroBannerDesktop = desk;
+            parsed.heroBannerMobile = mob;
+          }
+          db.prepare("UPDATE homepage_sections SET content = ?, updated_at = datetime('now') WHERE id = ?").run(
+            JSON.stringify(parsed),
+            hero.id
+          );
+        } catch {
+          // ignore malformed JSON
+        }
+      }
+      db.prepare("INSERT INTO schema_migrations (key) VALUES ('hero_banner_separate_fields_v1')").run();
     })();
   }
 

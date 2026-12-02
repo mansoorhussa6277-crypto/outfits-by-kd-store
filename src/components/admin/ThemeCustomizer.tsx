@@ -25,6 +25,7 @@ import {
   DEFAULT_HERO_SLIDER,
   hexToRgba,
   normalizeHeroConfig,
+  resolveHeroBannerSources,
 } from '../../utils/themeDefaults';
 import { Button, Input } from '../ui/DesignSystem';
 import type { AnnouncementConfig, HeroSlide, HeroSliderSettings } from '../../types/store';
@@ -135,7 +136,8 @@ export function ThemeCustomizer({
       subtitle: primary?.subheading || copy[heroIdx].subtitle,
       content: {
         ...(copy[heroIdx].content || {}),
-        image: primary?.desktopImage || DEFAULT_HERO_IMAGE,
+        heroBannerDesktop: primary?.heroBannerDesktop || '',
+        heroBannerMobile: primary?.heroBannerMobile || '',
         eyebrow: primary?.eyebrow || '',
         ctaText: primary?.buttonText || 'Shop Now',
         ctaUrl: primary?.buttonLink || '/collections/all',
@@ -161,31 +163,106 @@ export function ThemeCustomizer({
     syncHeroIntoSections(slides, next);
   };
 
+  const patchSingleHeroSlot = (targetIdx: number, slot: 'desktop' | 'mobile', value: string) => {
+    const fieldKey: 'heroBannerDesktop' | 'heroBannerMobile' =
+      slot === 'desktop' ? 'heroBannerDesktop' : 'heroBannerMobile';
+
+    setSlides((prev) => prev.map((s, idx) => (idx === targetIdx ? { ...s, [fieldKey]: value } : s)));
+    setContentData((prev: any) => {
+      if (!prev || !Array.isArray(prev.sections)) return prev;
+      const idxHero = prev.sections.findIndex((s: any) => s.type === 'hero');
+      if (idxHero < 0) return prev;
+      const sec = prev.sections[idxHero];
+      const norm = normalizeHeroConfig(sec);
+      const nextSlides = norm.slides.map((s, idx) => (idx === targetIdx ? { ...s, [fieldKey]: value } : s));
+      const nextContent: Record<string, any> = {
+        ...(sec.content || {}),
+        slides: nextSlides,
+        slider: norm.slider,
+      };
+      if (targetIdx === 0) {
+        nextContent[fieldKey] = value;
+      }
+      delete nextContent.image;
+      const nextSections = [...prev.sections];
+      nextSections[idxHero] = { ...sec, content: nextContent };
+      return { ...prev, sections: nextSections };
+    });
+  };
+
+  const isAllowedBannerFile = (file: File) => {
+    const type = String(file.type || '').toLowerCase();
+    if (type === 'image/jpeg' || type === 'image/jpg' || type === 'image/png' || type === 'image/webp') {
+      return true;
+    }
+    return /\.(jpe?g|png|webp)$/i.test(file.name || '');
+  };
+
   const handleSlideImageUpload = async (file: File, target: 'desktop' | 'mobile') => {
-    if (!file.type.startsWith('image/')) {
-      showToast('Please select a valid image file.', 'error');
+    if (!isAllowedBannerFile(file)) {
+      showToast('Sirf JPG, PNG, ya WebP image allowed hai.', 'error');
       return;
     }
+    if (file.size > 1024 * 1024) {
+      showToast('Image size 1 MB ya us se kam hona chahiye.', 'error');
+      return;
+    }
+    const targetIdx = activeSlideIdx;
+    const targetSlideId = currentSlide?.id;
     setUploadingTarget(target);
     try {
       const compressed = await compressFileToWebP(file, {
-        maxWidth: target === 'desktop' ? 1920 : 1000,
-        maxHeight: target === 'desktop' ? 1200 : 1400,
-        maxBytes: target === 'desktop' ? 1100 * 1024 : 550 * 1024,
+        maxWidth: target === 'desktop' ? 1920 : 1080,
+        maxHeight: target === 'desktop' ? 800 : 1350,
+        maxBytes: 900 * 1024,
       });
-      const url = await uploadDataUrl(compressed.dataUrl);
-      if (target === 'desktop') {
-        updateSlide({
-          desktopImage: url,
-          mobileImage: currentSlide.mobileImage === currentSlide.desktopImage ? url : currentSlide.mobileImage,
-        });
-      } else {
-        updateSlide({ mobileImage: url });
-      }
-      setPreviewSlideIdx(activeSlideIdx);
-      showToast(`${target === 'desktop' ? 'Desktop' : 'Mobile'} banner image uploaded (WebP)`, 'success');
+      const res = await apiFetch<{
+        ok: boolean;
+        url: string;
+        slot: 'desktop' | 'mobile';
+      }>(`/api/admin/hero-banner/${target}`, {
+        method: 'POST',
+        authScope: 'admin',
+        body: JSON.stringify({
+          dataUrl: compressed.dataUrl,
+          slideId: targetSlideId,
+          slideIndex: targetIdx,
+        }),
+      });
+      // Update ONLY the target slot; never touch or overwrite the opposite banner field
+      patchSingleHeroSlot(targetIdx, target, res.url);
+      setPreviewSlideIdx(targetIdx);
+      await refreshBootstrap();
+      showToast(`${target === 'desktop' ? 'Desktop / PC' : 'Mobile'} banner image uploaded`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to upload banner image', 'error');
+    } finally {
+      setUploadingTarget(null);
+    }
+  };
+
+  const handleSlideImageDelete = async (target: 'desktop' | 'mobile') => {
+    const targetIdx = activeSlideIdx;
+    const targetSlideId = currentSlide?.id;
+    setUploadingTarget(target);
+    try {
+      const qs = new URLSearchParams();
+      if (targetSlideId) qs.set('slideId', targetSlideId);
+      qs.set('slideIndex', String(targetIdx));
+      await apiFetch<{ ok: boolean }>(`/api/admin/hero-banner/${target}?${qs.toString()}`, {
+        method: 'DELETE',
+        authScope: 'admin',
+      });
+      // Clear ONLY the deleted slot; the other device banner remains intact
+      patchSingleHeroSlot(targetIdx, target, '');
+      setPreviewSlideIdx(targetIdx);
+      await refreshBootstrap();
+      showToast(
+        `${target === 'desktop' ? 'Desktop / PC' : 'Mobile'} banner deleted — automatic fallback active`,
+        'success'
+      );
+    } catch (err: any) {
+      showToast(err.message || 'Failed to delete banner image', 'error');
     } finally {
       setUploadingTarget(null);
     }
@@ -237,7 +314,13 @@ export function ThemeCustomizer({
   };
 
   const handleResetDefaults = async () => {
-    const defaultSlides = [createDefaultHeroSlide({ id: 'slide-1' })];
+    const defaultSlides = [
+      createDefaultHeroSlide({
+        id: 'slide-1',
+        heroBannerDesktop: DEFAULT_HERO_IMAGE,
+        heroBannerMobile: '',
+      }),
+    ];
     const defaultSlider = { ...DEFAULT_HERO_SLIDER };
     setSlides(defaultSlides);
     setSliderSettings(defaultSlider);
@@ -261,10 +344,10 @@ export function ThemeCustomizer({
   const visiblePreviewSlides = slides.filter((s) => s.visible !== false);
   const previewSlides = visiblePreviewSlides.length > 0 ? visiblePreviewSlides : slides;
   const previewSlide = previewSlides[previewSlideIdx % Math.max(1, previewSlides.length)] || currentSlide;
+  const previewBannerSources = resolveHeroBannerSources(previewSlide);
   const previewImg =
-    previewDevice === 'mobile'
-      ? previewSlide?.mobileImage || previewSlide?.desktopImage || DEFAULT_HERO_IMAGE
-      : previewSlide?.desktopImage || DEFAULT_HERO_IMAGE;
+    previewDevice === 'mobile' ? previewBannerSources.displayMobile : previewBannerSources.displayDesktop;
+  const currentBannerSources = resolveHeroBannerSources(currentSlide);
   const previewHeightPx =
     previewDevice === 'mobile'
       ? Math.round((sliderSettings.heightMobileVh / 100) * 440)
@@ -393,18 +476,25 @@ export function ThemeCustomizer({
                     : 'items-center py-6'
                 }`}
               >
-                <img
-                  src={previewImg}
-                  alt="Hero preview"
-                  style={
-                    previewSlide.fit === 'cover'
-                      ? { objectPosition: `${previewSlide.focalX}% ${previewSlide.focalY}%` }
-                      : undefined
-                  }
-                  className={`absolute inset-0 h-full w-full ${
-                    previewSlide.fit === 'contain' ? 'object-contain bg-[#0a0a0a]' : 'object-cover'
-                  }`}
-                />
+                {previewImg ? (
+                  <img
+                    src={previewImg}
+                    alt="Hero preview"
+                    style={
+                      previewSlide.fit === 'cover'
+                        ? { objectPosition: `${previewSlide.focalX}% ${previewSlide.focalY}%` }
+                        : undefined
+                    }
+                    className={`absolute inset-0 h-full w-full ${
+                      previewSlide.fit === 'contain' ? 'object-contain bg-[#0a0a0a]' : 'object-cover'
+                    }`}
+                  />
+                ) : (
+                  <div
+                    className="absolute inset-0 h-full w-full bg-[radial-gradient(circle_at_top_right,#1f1c16_0%,#0f0f0f_48%,#0a0a0a_100%)]"
+                    aria-hidden="true"
+                  />
+                )}
                 <div
                   className="absolute inset-0"
                   style={{ backgroundColor: hexToRgba(previewSlide.overlayColor, previewSlide.overlayOpacity) }}
@@ -569,7 +659,17 @@ export function ThemeCustomizer({
                   } ${sl.visible === false ? 'opacity-50' : ''}`}
                 >
                   <GripVertical className="h-3.5 w-3.5 text-[#8a8a8a] shrink-0"/>
-                  <img src={sl.desktopImage} alt={sl.heading} className="h-10 w-16 object-cover border border-[#262626]"/>
+                  {resolveHeroBannerSources(sl).displayDesktop ? (
+                    <img
+                      src={resolveHeroBannerSources(sl).displayDesktop}
+                      alt={sl.heading}
+                      className="h-10 w-16 object-cover border border-[#262626]"
+                    />
+                  ) : (
+                    <div className="h-10 w-16 border border-[#262626] bg-[#0a0a0a] flex items-center justify-center text-[9px] uppercase tracking-wider text-[#8a8a8a]">
+                      Dark
+                    </div>
+                  )}
                   <div className="min-w-0 max-w-[140px]">
                     <p className="text-xs font-semibold text-[#f2efe9] truncate">Slide {idx + 1}</p>
                     <p className="text-[10px] text-[#8a8a8a] truncate">{sl.heading || 'Untitled'}</p>
@@ -615,22 +715,55 @@ export function ThemeCustomizer({
               <h3 className="text-sm font-semibold text-[#f2efe9]">Slide {activeSlideIdx + 1} Images & Framing</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Desktop Image */}
-                <div className="border border-[#262626] bg-[#1a1a1a] p-3 space-y-2">
-                  <p className="text-xs font-semibold text-[#f2efe9]">Desktop Image</p>
-                  <p className="text-[10px] text-[#8a8a8a]">Recommended: 1920×700 px (landscape)</p>
-                  <div className="aspect-[16/9] w-full overflow-hidden border border-[#262626] bg-[#0a0a0a]">
-                    <img
-                      src={currentSlide.desktopImage}
-                      alt="Desktop banner"
-                      style={{ objectPosition: `${currentSlide.focalX}% ${currentSlide.focalY}%` }}
-                      className={`h-full w-full ${currentSlide.fit === 'contain' ? 'object-contain' : 'object-cover'}`}
-                    />
+                {/* Desktop / PC Banner */}
+                <div className="border border-[#262626] bg-[#1a1a1a] p-3.5 space-y-2.5 flex flex-col">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs font-semibold text-[#f2efe9] leading-snug">
+                      Desktop / PC Banner (1920 x 800 px)
+                    </p>
+                    <span
+                      className={`shrink-0 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider border ${
+                        currentBannerSources.hasDesktopOwn
+                          ? 'border-[#3fb97a]/40 bg-[#3fb97a]/12 text-[#3fb97a]'
+                          : currentBannerSources.hasMobileOwn
+                          ? 'border-[#e0a43a]/40 bg-[#e0a43a]/12 text-[#e0a43a]'
+                          : 'border-[#262626] bg-[#121212] text-[#8a8a8a]'
+                      }`}
+                    >
+                      {currentBannerSources.hasDesktopOwn
+                        ? 'Own Image'
+                        : currentBannerSources.hasMobileOwn
+                        ? 'Fallback'
+                        : 'Default'}
+                    </span>
                   </div>
+                  <div className="aspect-[16/9] w-full overflow-hidden border border-[#262626] bg-[#0a0a0a] flex items-center justify-center">
+                    {currentBannerSources.displayDesktop ? (
+                      <img
+                        src={currentBannerSources.displayDesktop}
+                        alt="Desktop / PC banner preview"
+                        style={{ objectPosition: `${currentSlide.focalX}% ${currentSlide.focalY}%` }}
+                        className={`h-full w-full ${currentSlide.fit === 'contain' ? 'object-contain' : 'object-cover'}`}
+                      />
+                    ) : (
+                      <div className="h-full w-full bg-[radial-gradient(circle_at_top_right,#1f1c16_0%,#0f0f0f_48%,#0a0a0a_100%)] flex items-center justify-center px-3 text-center">
+                        <span className="text-[10px] uppercase tracking-[0.14em] text-[#8a8a8a]">
+                          Simple Dark Default Banner
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  {!currentBannerSources.hasDesktopOwn && (
+                    <p className="text-[11px] leading-relaxed border border-[#e0a43a]/30 bg-[#e0a43a]/10 px-2.5 py-1.5 text-[#e0a43a]">
+                      {currentBannerSources.hasMobileOwn
+                        ? 'Abhi is device par Mobile wali image dikh rahi hai (automatic). Alag image upload karne ke liye yahan upload karein.'
+                        : 'Abhi is device par simple dark default banner dikh raha hai. Alag image upload karne ke liye yahan upload karein.'}
+                    </p>
+                  )}
                   <input
                     ref={desktopInputRef}
                     type="file"
-                    accept="image/*"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                     className="sr-only"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
@@ -638,35 +771,88 @@ export function ThemeCustomizer({
                       if (f) handleSlideImageUpload(f, 'desktop');
                     }}
                   />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="w-full"
-                    disabled={uploadingTarget !== null}
-                    onClick={() => desktopInputRef.current?.click()}
-                  >
-                    <Upload className="h-3.5 w-3.5"/>
-                    <span>{uploadingTarget === 'desktop' ? 'Uploading...' : 'Upload Desktop'}</span>
-                  </Button>
+                  <div className="grid grid-cols-2 gap-2 mt-auto pt-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="w-full"
+                      disabled={uploadingTarget !== null}
+                      onClick={() => desktopInputRef.current?.click()}
+                    >
+                      <Upload className="h-3.5 w-3.5"/>
+                      <span>
+                        {uploadingTarget === 'desktop'
+                          ? 'Uploading...'
+                          : currentBannerSources.hasDesktopOwn
+                          ? 'Replace'
+                          : 'Upload Desktop'}
+                      </span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger"
+                      className="w-full"
+                      disabled={!currentBannerSources.hasDesktopOwn || uploadingTarget !== null}
+                      onClick={() => handleSlideImageDelete('desktop')}
+                    >
+                      <Trash2 className="h-3.5 w-3.5"/>
+                      <span>Delete</span>
+                    </Button>
+                  </div>
+                  <p className="text-[10px] text-[#8a8a8a]">JPG, PNG, WebP · Max 1 MB</p>
                 </div>
 
-                {/* Mobile Image */}
-                <div className="border border-[#262626] bg-[#1a1a1a] p-3 space-y-2">
-                  <p className="text-xs font-semibold text-[#f2efe9]">Mobile Image</p>
-                  <p className="text-[10px] text-[#8a8a8a]">Recommended: 800×1000 px (portrait)</p>
-                  <div className="aspect-[4/5] max-h-36 mx-auto overflow-hidden border border-[#262626] bg-[#0a0a0a]">
-                    <img
-                      src={currentSlide.mobileImage || currentSlide.desktopImage}
-                      alt="Mobile banner"
-                      style={{ objectPosition: `${currentSlide.focalX}% ${currentSlide.focalY}%` }}
-                      className={`h-full w-full ${currentSlide.fit === 'contain' ? 'object-contain' : 'object-cover'}`}
-                    />
+                {/* Mobile Banner */}
+                <div className="border border-[#262626] bg-[#1a1a1a] p-3.5 space-y-2.5 flex flex-col">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs font-semibold text-[#f2efe9] leading-snug">
+                      Mobile Banner (1080 x 1350 px)
+                    </p>
+                    <span
+                      className={`shrink-0 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider border ${
+                        currentBannerSources.hasMobileOwn
+                          ? 'border-[#3fb97a]/40 bg-[#3fb97a]/12 text-[#3fb97a]'
+                          : currentBannerSources.hasDesktopOwn
+                          ? 'border-[#e0a43a]/40 bg-[#e0a43a]/12 text-[#e0a43a]'
+                          : 'border-[#262626] bg-[#121212] text-[#8a8a8a]'
+                      }`}
+                    >
+                      {currentBannerSources.hasMobileOwn
+                        ? 'Own Image'
+                        : currentBannerSources.hasDesktopOwn
+                        ? 'Fallback'
+                        : 'Default'}
+                    </span>
                   </div>
+                  <div className="aspect-[4/5] max-h-36 mx-auto w-28 overflow-hidden border border-[#262626] bg-[#0a0a0a] flex items-center justify-center">
+                    {currentBannerSources.displayMobile ? (
+                      <img
+                        src={currentBannerSources.displayMobile}
+                        alt="Mobile banner preview"
+                        style={{ objectPosition: `${currentSlide.focalX}% ${currentSlide.focalY}%` }}
+                        className={`h-full w-full ${currentSlide.fit === 'contain' ? 'object-contain' : 'object-cover'}`}
+                      />
+                    ) : (
+                      <div className="h-full w-full bg-[radial-gradient(circle_at_top_right,#1f1c16_0%,#0f0f0f_48%,#0a0a0a_100%)] flex items-center justify-center px-2 text-center">
+                        <span className="text-[9px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                          Dark Default
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  {!currentBannerSources.hasMobileOwn && (
+                    <p className="text-[11px] leading-relaxed border border-[#e0a43a]/30 bg-[#e0a43a]/10 px-2.5 py-1.5 text-[#e0a43a]">
+                      {currentBannerSources.hasDesktopOwn
+                        ? 'Abhi is device par Desktop wali image dikh rahi hai (automatic). Alag image upload karne ke liye yahan upload karein.'
+                        : 'Abhi is device par simple dark default banner dikh raha hai. Alag image upload karne ke liye yahan upload karein.'}
+                    </p>
+                  )}
                   <input
                     ref={mobileInputRef}
                     type="file"
-                    accept="image/*"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                     className="sr-only"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
@@ -674,17 +860,37 @@ export function ThemeCustomizer({
                       if (f) handleSlideImageUpload(f, 'mobile');
                     }}
                   />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="w-full"
-                    disabled={uploadingTarget !== null}
-                    onClick={() => mobileInputRef.current?.click()}
-                  >
-                    <Upload className="h-3.5 w-3.5"/>
-                    <span>{uploadingTarget === 'mobile' ? 'Uploading...' : 'Upload Mobile'}</span>
-                  </Button>
+                  <div className="grid grid-cols-2 gap-2 mt-auto pt-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="w-full"
+                      disabled={uploadingTarget !== null}
+                      onClick={() => mobileInputRef.current?.click()}
+                    >
+                      <Upload className="h-3.5 w-3.5"/>
+                      <span>
+                        {uploadingTarget === 'mobile'
+                          ? 'Uploading...'
+                          : currentBannerSources.hasMobileOwn
+                          ? 'Replace'
+                          : 'Upload Mobile'}
+                      </span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger"
+                      className="w-full"
+                      disabled={!currentBannerSources.hasMobileOwn || uploadingTarget !== null}
+                      onClick={() => handleSlideImageDelete('mobile')}
+                    >
+                      <Trash2 className="h-3.5 w-3.5"/>
+                      <span>Delete</span>
+                    </Button>
+                  </div>
+                  <p className="text-[10px] text-[#8a8a8a]">JPG, PNG, WebP · Max 1 MB</p>
                 </div>
               </div>
 
@@ -751,7 +957,13 @@ export function ThemeCustomizer({
                     }}
                     className="relative aspect-[16/10] w-full overflow-hidden border border-[#262626] bg-[#0a0a0a] cursor-crosshair"
                   >
-                    <img src={currentSlide.desktopImage} alt="Focal target" className="h-full w-full object-contain"/>
+                    {currentBannerSources.displayDesktop ? (
+                      <img src={currentBannerSources.displayDesktop} alt="Focal target" className="h-full w-full object-contain"/>
+                    ) : (
+                      <div className="h-full w-full bg-[#0a0a0a] flex items-center justify-center text-[10px] text-[#8a8a8a]">
+                        Default Dark Banner
+                      </div>
+                    )}
                     <span
                       className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 border-2 border-[#f2efe9] bg-[#c9a45c]"
                       style={{ left: `${currentSlide.focalX}%`, top: `${currentSlide.focalY}%` }}

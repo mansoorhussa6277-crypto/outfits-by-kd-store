@@ -70,7 +70,14 @@ app.use(
     res.setHeader('X-Content-Type-Options', 'nosniff');
     next();
   },
-  express.static(uploadsDir, { maxAge: '7d' })
+  express.static(uploadsDir, {
+    maxAge: '7d',
+    setHeaders: (res, filePath) => {
+      if (path.basename(filePath).startsWith('hero-')) {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      }
+    },
+  })
 );
 
 app.use('/api', verifyCsrfIfCookieAuth);
@@ -2099,11 +2106,25 @@ async function startServer() {
     await initDatabase();
     initSchema();
     seedDatabaseIfEmpty();
-    processPaymentDeadlines(true);
-    setInterval(() => processPaymentDeadlines(true), 5 * 60_000);
     console.log('[Startup] Database ready.');
 
-    const PORT = Number(process.env.PORT) || 3000;
+    const parseCliFlag = (flag: string): string | undefined => {
+      const idx = process.argv.indexOf(flag);
+      if (idx !== -1 && process.argv[idx + 1]) return process.argv[idx + 1];
+      const prefixed = process.argv.find((arg) => arg.startsWith(`${flag}=`));
+      return prefixed ? prefixed.slice(flag.length + 1) : undefined;
+    };
+    const cliPortRaw = parseCliFlag('--port');
+    const cliPort = cliPortRaw ? Number(cliPortRaw) : 0;
+    const envPort = Number(process.env.PORT);
+    const isProd = process.env.NODE_ENV === 'production';
+    const PORT =
+      Number.isFinite(cliPort) && cliPort > 0
+        ? cliPort
+        : isProd
+          ? (Number.isFinite(envPort) && envPort > 0 ? envPort : 3000)
+          : (Number.isFinite(envPort) && envPort > 0 && envPort !== 8080 ? envPort : 3000);
+    const HOST = parseCliFlag('--host') || '0.0.0.0';
     const publicDir = path.resolve(process.cwd(), 'public');
     if (fs.existsSync(publicDir)) {
       app.get(['/favicon.ico', '/favicon.svg'], (req, res, next) => {
@@ -2189,15 +2210,31 @@ export class ErrorOverlay extends HTMLElement {}
 `);
         });
       }
-      const { createServer: createViteServer } = await import('vite');
-      const vite = await createViteServer({
-        server: {
-          middlewareMode: true,
-          ...(hmrDisabled ? { hmr: false, ws: false } : {}),
-        },
-        appType: 'spa',
+
+      const vitePromise = (async () => {
+        const { createServer: createViteServer } = await import('vite');
+        return createViteServer({
+          server: {
+            middlewareMode: true,
+            ...(hmrDisabled ? { hmr: false, ws: false } : {}),
+          },
+          appType: 'spa',
+        });
+      })();
+
+      vitePromise.catch((err) => {
+        console.error('[FATAL] Vite initialization error:', err);
+        process.exit(1);
       });
-      app.use(vite.middlewares);
+
+      app.use(async (req, res, next) => {
+        try {
+          const vite = await vitePromise;
+          vite.middlewares(req, res, next);
+        } catch (err) {
+          next(err);
+        }
+      });
     } else {
       const distPath = path.resolve(process.cwd(), 'dist');
       if (!fs.existsSync(path.join(distPath, 'index.html'))) {
@@ -2212,8 +2249,10 @@ export class ErrorOverlay extends HTMLElement {}
       });
     }
 
-    const httpServer = app.listen(PORT, '0.0.0.0', () => {
-      console.log(`Outfits By KD storefront & admin server running on http://0.0.0.0:${PORT}`);
+    const httpServer = app.listen(PORT, HOST, () => {
+      console.log(`Outfits By KD storefront & admin server running on http://${HOST}:${PORT}`);
+      processPaymentDeadlines(true);
+      setInterval(() => processPaymentDeadlines(true), 5 * 60_000);
     });
     httpServer.on('error', (err) => {
       console.error('[FATAL] HTTP server error:', err);

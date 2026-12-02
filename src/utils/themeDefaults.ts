@@ -12,12 +12,38 @@ export const DEFAULT_HERO_SLIDER: HeroSliderSettings = {
   heightMobileVh: 70,
 };
 
+export function resolveHeroBannerSources(
+  slide?: Partial<Pick<HeroSlide, 'heroBannerDesktop' | 'heroBannerMobile'>> | null
+): {
+  desktopRaw: string;
+  mobileRaw: string;
+  displayDesktop: string;
+  displayMobile: string;
+  hasDesktopOwn: boolean;
+  hasMobileOwn: boolean;
+  isBothEmpty: boolean;
+} {
+  const desktopRaw = String(slide?.heroBannerDesktop || '').trim();
+  const mobileRaw = String(slide?.heroBannerMobile || '').trim();
+  const displayDesktop = desktopRaw || mobileRaw || '';
+  const displayMobile = mobileRaw || desktopRaw || '';
+  return {
+    desktopRaw,
+    mobileRaw,
+    displayDesktop,
+    displayMobile,
+    hasDesktopOwn: Boolean(desktopRaw),
+    hasMobileOwn: Boolean(mobileRaw),
+    isBothEmpty: !desktopRaw && !mobileRaw,
+  };
+}
+
 export function createDefaultHeroSlide(overrides: Partial<HeroSlide> = {}): HeroSlide {
   return {
     id: overrides.id || `slide-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     visible: true,
-    desktopImage: DEFAULT_HERO_IMAGE,
-    mobileImage: DEFAULT_HERO_IMAGE,
+    heroBannerDesktop: '',
+    heroBannerMobile: '',
     fit: 'cover',
     focalX: 50,
     focalY: 35,
@@ -56,12 +82,35 @@ export function normalizeHeroConfig(section?: Partial<HomepageSection> | null): 
   };
 
   if (Array.isArray(content.slides) && content.slides.length > 0) {
-    const slides: HeroSlide[] = content.slides.map((s: any, i: number) =>
-      createDefaultHeroSlide({
+    const slides: HeroSlide[] = content.slides.map((s: any, i: number) => {
+      const hasExplicitDesktop = s.heroBannerDesktop !== undefined;
+      const legacyDesktop =
+        s.desktopImage !== undefined
+          ? String(s.desktopImage || '')
+          : i === 0 && content.heroBannerDesktop !== undefined
+          ? String(content.heroBannerDesktop || '')
+          : i === 0 && content.image !== undefined
+          ? String(content.image || '')
+          : '';
+      const resolvedDesktop = hasExplicitDesktop ? String(s.heroBannerDesktop || '') : legacyDesktop;
+
+      const hasExplicitMobile = s.heroBannerMobile !== undefined;
+      let resolvedMobile = '';
+      if (hasExplicitMobile) {
+        resolvedMobile = String(s.heroBannerMobile || '');
+      } else if (s.mobileImage !== undefined) {
+        const legacyMob = String(s.mobileImage || '');
+        // Legacy bug copied desktop image directly into mobileImage; do not treat duplicate as separate upload
+        resolvedMobile = legacyMob && legacyMob !== resolvedDesktop ? legacyMob : '';
+      } else if (i === 0 && content.heroBannerMobile !== undefined) {
+        resolvedMobile = String(content.heroBannerMobile || '');
+      }
+
+      return createDefaultHeroSlide({
         id: String(s.id || `slide-${i + 1}`),
         visible: s.visible !== false,
-        desktopImage: s.desktopImage || content.image || DEFAULT_HERO_IMAGE,
-        mobileImage: s.mobileImage || s.desktopImage || content.image || DEFAULT_HERO_IMAGE,
+        heroBannerDesktop: resolvedDesktop,
+        heroBannerMobile: resolvedMobile,
         fit: s.fit === 'contain' ? 'contain' : 'cover',
         focalX: clampNum(s.focalX, 0, 100, 50),
         focalY: clampNum(s.focalY, 0, 100, 35),
@@ -78,17 +127,26 @@ export function normalizeHeroConfig(section?: Partial<HomepageSection> | null): 
         verticalAlign: s.verticalAlign === 'top' || s.verticalAlign === 'bottom' ? s.verticalAlign : 'middle',
         textColor: s.textColor || '#FFFFFF',
         fontSize: ['sm', 'md', 'lg', 'xl'].includes(s.fontSize) ? s.fontSize : 'lg',
-      })
-    );
+      });
+    });
     return { slides, slider };
   }
+
+  const topDesktop =
+    content.heroBannerDesktop !== undefined
+      ? String(content.heroBannerDesktop || '')
+      : content.image !== undefined
+      ? String(content.image || '')
+      : DEFAULT_HERO_IMAGE;
+  const topMobile =
+    content.heroBannerMobile !== undefined ? String(content.heroBannerMobile || '') : '';
 
   return {
     slides: [
       createDefaultHeroSlide({
         id: 'slide-1',
-        desktopImage: content.image || DEFAULT_HERO_IMAGE,
-        mobileImage: content.image || DEFAULT_HERO_IMAGE,
+        heroBannerDesktop: topDesktop,
+        heroBannerMobile: topMobile,
         eyebrow: content.eyebrow || 'Autumn / Summer Atelier Edit',
         heading: section?.title || 'Crafted for Warm Days & Quiet Evenings',
         subheading: section?.subtitle || '',

@@ -1349,6 +1349,76 @@ adminRouter.patch('/announcement-bar', (req: AuthedRequest, res) => {
   res.json({ ok: true, announcementMessages: nextMessages, announcementConfig: nextConfig });
 });
 
+function normalizeHeroSectionContentForDb(rawContent: any, heroRow: { title?: string; subtitle?: string }) {
+  const content = rawContent && typeof rawContent === 'object' ? { ...rawContent } : {};
+  let slides: any[];
+  if (Array.isArray(content.slides) && content.slides.length > 0) {
+    slides = content.slides.map((sl: any, idx: number) => {
+      const desk =
+        sl.heroBannerDesktop !== undefined
+          ? String(sl.heroBannerDesktop || '')
+          : sl.desktopImage !== undefined
+          ? String(sl.desktopImage || '')
+          : idx === 0 && content.heroBannerDesktop !== undefined
+          ? String(content.heroBannerDesktop || '')
+          : idx === 0 && content.image !== undefined
+          ? String(content.image || '')
+          : '';
+      let mob = '';
+      if (sl.heroBannerMobile !== undefined) {
+        mob = String(sl.heroBannerMobile || '');
+      } else if (sl.mobileImage !== undefined) {
+        const legacyMob = String(sl.mobileImage || '');
+        mob = legacyMob && legacyMob !== desk ? legacyMob : '';
+      } else if (idx === 0 && content.heroBannerMobile !== undefined) {
+        mob = String(content.heroBannerMobile || '');
+      }
+      const next = { ...sl, heroBannerDesktop: desk, heroBannerMobile: mob };
+      delete next.desktopImage;
+      delete next.mobileImage;
+      return next;
+    });
+  } else {
+    const desk =
+      content.heroBannerDesktop !== undefined
+        ? String(content.heroBannerDesktop || '')
+        : content.image !== undefined
+        ? String(content.image || '')
+        : '';
+    const mob = content.heroBannerMobile !== undefined ? String(content.heroBannerMobile || '') : '';
+    slides = [
+      {
+        id: 'slide-1',
+        visible: true,
+        heroBannerDesktop: desk,
+        heroBannerMobile: mob,
+        fit: 'cover',
+        focalX: 50,
+        focalY: 35,
+        overlayColor: '#000000',
+        overlayOpacity: 45,
+        eyebrow: content.eyebrow || 'Autumn / Summer Atelier Edit',
+        heading: heroRow?.title || 'Crafted for Warm Days & Quiet Evenings',
+        subheading: heroRow?.subtitle || '',
+        buttonText: content.ctaText || 'Shop Now',
+        buttonLink: content.ctaUrl || '/collections/all',
+        secondaryText: content.secondaryText || '',
+        secondaryLink: content.secondaryUrl || '/collections/new-arrivals',
+        textAlign: 'left',
+        verticalAlign: 'middle',
+        textColor: '#FFFFFF',
+        fontSize: 'lg',
+      },
+    ];
+  }
+
+  content.slides = slides;
+  content.heroBannerDesktop = String(slides[0]?.heroBannerDesktop || '');
+  content.heroBannerMobile = String(slides[0]?.heroBannerMobile || '');
+  delete content.image;
+  return content;
+}
+
 adminRouter.put('/homepage-sections', (req: AuthedRequest, res) => {
   const { sections } = req.body as { sections: any[] };
   if (!Array.isArray(sections)) return res.status(400).json({ error: 'Invalid sections array.' });
@@ -1357,11 +1427,200 @@ adminRouter.put('/homepage-sections', (req: AuthedRequest, res) => {
   );
   db.transaction(() => {
     sections.forEach((s, idx) => {
-      stmt.run(s.title, s.subtitle || '', JSON.stringify(s.content || {}), idx + 1, s.is_visible ? 1 : 0, s.id);
+      const nextContent =
+        s.type === 'hero'
+          ? normalizeHeroSectionContentForDb(s.content || {}, { title: s.title, subtitle: s.subtitle })
+          : s.content || {};
+      stmt.run(s.title, s.subtitle || '', JSON.stringify(nextContent), idx + 1, s.is_visible ? 1 : 0, s.id);
     });
   })();
   recordAudit(req.staff, 'UPDATE_THEME_SECTIONS', 'homepage_sections', null);
   res.json({ ok: true });
+});
+
+adminRouter.post('/hero-banner/:slot', (req: AuthedRequest, res) => {
+  const slot = String(req.params.slot || '').toLowerCase();
+  if (slot !== 'desktop' && slot !== 'mobile') {
+    return res.status(400).json({ error: 'Banner slot must be desktop or mobile.' });
+  }
+
+  const parsed = z
+    .object({
+      dataUrl: z.string().min(20),
+      slideId: z.string().optional(),
+      slideIndex: z.number().int().min(0).max(20).optional(),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Valid image data is required.' });
+  }
+
+  const match = parsed.data.dataUrl.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) {
+    return res.status(400).json({ error: 'Only JPG, PNG, or WebP images are allowed for hero banners.' });
+  }
+
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length === 0 || buffer.length > 1024 * 1024) {
+    return res.status(400).json({ error: 'Hero banner image must be 1 MB or smaller.' });
+  }
+
+  const heroRow = db.prepare("SELECT * FROM homepage_sections WHERE type = 'hero'").get() as any;
+  if (!heroRow) {
+    return res.status(404).json({ error: 'Hero section not found.' });
+  }
+
+  const content = normalizeHeroSectionContentForDb(safeJsonParse(heroRow.content, {}), heroRow);
+  const reqSlideId = String(parsed.data.slideId || '').trim();
+  const reqSlideIndex = parsed.data.slideIndex;
+  let targetIdx = reqSlideId ? content.slides.findIndex((s: any) => String(s.id) === reqSlideId) : -1;
+  if (targetIdx === -1 && typeof reqSlideIndex === 'number') {
+    if (reqSlideIndex < content.slides.length) {
+      targetIdx = reqSlideIndex;
+    } else if (reqSlideIndex === content.slides.length) {
+      content.slides.push({
+        ...content.slides[0],
+        id: reqSlideId || `slide-${Date.now()}`,
+        heroBannerDesktop: '',
+        heroBannerMobile: '',
+        heading: `Slide ${reqSlideIndex + 1}`,
+      });
+      targetIdx = content.slides.length - 1;
+    }
+  }
+  if (targetIdx < 0) targetIdx = 0;
+
+  const targetSlide = content.slides[targetIdx];
+  const safeSlideSuffix = String(targetSlide.id || `slide-${targetIdx + 1}`).replace(/[^a-zA-Z0-9_-]/g, '');
+  const filename =
+    targetIdx === 0
+      ? slot === 'desktop'
+        ? 'hero-desktop.webp'
+        : 'hero-mobile.webp'
+      : slot === 'desktop'
+        ? `hero-desktop-${safeSlideSuffix}.webp`
+        : `hero-mobile-${safeSlideSuffix}.webp`;
+
+  const uploadsDir = path.resolve(process.cwd(), 'data', 'uploads');
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+  }
+
+  const targetPath = path.resolve(uploadsDir, filename);
+  if (!targetPath.startsWith(uploadsDir + path.sep)) {
+    return res.status(400).json({ error: 'Invalid upload path.' });
+  }
+
+  fs.writeFileSync(targetPath, buffer);
+  const url = `/uploads/${filename}?v=${Date.now()}`;
+
+  // Update ONLY the requested slot field; never touch or overwrite the opposite field
+  if (slot === 'desktop') {
+    targetSlide.heroBannerDesktop = url;
+    if (targetIdx === 0) {
+      content.heroBannerDesktop = url;
+    }
+  } else {
+    targetSlide.heroBannerMobile = url;
+    if (targetIdx === 0) {
+      content.heroBannerMobile = url;
+    }
+  }
+
+  db.prepare("UPDATE homepage_sections SET content = ?, updated_at = datetime('now') WHERE id = ?").run(
+    JSON.stringify(content),
+    heroRow.id
+  );
+  recordAudit(req.staff, `UPLOAD_HERO_BANNER_${slot.toUpperCase()}`, 'homepage_sections', heroRow.id, url);
+
+  const updated = db.prepare('SELECT * FROM homepage_sections WHERE id = ?').get(heroRow.id) as any;
+  res.json({
+    ok: true,
+    slot,
+    url,
+    slideId: targetSlide.id,
+    slideIndex: targetIdx,
+    heroBannerDesktop: String(targetSlide.heroBannerDesktop || ''),
+    heroBannerMobile: String(targetSlide.heroBannerMobile || ''),
+    section: { ...updated, content: safeJsonParse(updated.content, {}) },
+  });
+});
+
+adminRouter.delete('/hero-banner/:slot', (req: AuthedRequest, res) => {
+  const slot = String(req.params.slot || '').toLowerCase();
+  if (slot !== 'desktop' && slot !== 'mobile') {
+    return res.status(400).json({ error: 'Banner slot must be desktop or mobile.' });
+  }
+
+  const heroRow = db.prepare("SELECT * FROM homepage_sections WHERE type = 'hero'").get() as any;
+  if (!heroRow) {
+    return res.status(404).json({ error: 'Hero section not found.' });
+  }
+
+  const content = normalizeHeroSectionContentForDb(safeJsonParse(heroRow.content, {}), heroRow);
+  const reqSlideId = String(req.query.slideId || req.body?.slideId || '').trim();
+  const reqSlideIndexRaw = req.query.slideIndex ?? req.body?.slideIndex;
+  const reqSlideIndex = reqSlideIndexRaw !== undefined ? Number(reqSlideIndexRaw) : undefined;
+
+  let targetIdx = reqSlideId ? content.slides.findIndex((s: any) => String(s.id) === reqSlideId) : -1;
+  if (targetIdx === -1 && reqSlideIndex !== undefined && Number.isInteger(reqSlideIndex) && reqSlideIndex >= 0 && reqSlideIndex < content.slides.length) {
+    targetIdx = reqSlideIndex;
+  }
+  if (targetIdx < 0) targetIdx = 0;
+
+  const targetSlide = content.slides[targetIdx];
+  const oldUrl = slot === 'desktop' ? String(targetSlide.heroBannerDesktop || '') : String(targetSlide.heroBannerMobile || '');
+
+  // Clear ONLY the deleted slot field; keep the other slot untouched
+  if (slot === 'desktop') {
+    targetSlide.heroBannerDesktop = '';
+    if (targetIdx === 0) {
+      content.heroBannerDesktop = '';
+    }
+  } else {
+    targetSlide.heroBannerMobile = '';
+    if (targetIdx === 0) {
+      content.heroBannerMobile = '';
+    }
+  }
+
+  db.prepare("UPDATE homepage_sections SET content = ?, updated_at = datetime('now') WHERE id = ?").run(
+    JSON.stringify(content),
+    heroRow.id
+  );
+
+  // Remove orphaned uploaded file from disk if no slide references it anymore
+  if (oldUrl.startsWith('/uploads/')) {
+    const bareName = oldUrl.split('?')[0].replace(/^\/uploads\//, '');
+    const stillReferenced = content.slides.some((s: any) => {
+      const d = String(s.heroBannerDesktop || '').split('?')[0].replace(/^\/uploads\//, '');
+      const m = String(s.heroBannerMobile || '').split('?')[0].replace(/^\/uploads\//, '');
+      return d === bareName || m === bareName;
+    });
+    if (!stillReferenced) {
+      const uploadsDir = path.resolve(process.cwd(), 'data', 'uploads');
+      const filePath = path.resolve(uploadsDir, bareName);
+      if (filePath.startsWith(uploadsDir + path.sep) && fs.existsSync(filePath)) {
+        try {
+          fs.unlinkSync(filePath);
+        } catch {
+          // ignore disk unlink warning
+        }
+      }
+    }
+  }
+
+  recordAudit(req.staff, `DELETE_HERO_BANNER_${slot.toUpperCase()}`, 'homepage_sections', heroRow.id);
+  const updated = db.prepare('SELECT * FROM homepage_sections WHERE id = ?').get(heroRow.id) as any;
+  res.json({
+    ok: true,
+    slot,
+    slideId: targetSlide.id,
+    slideIndex: targetIdx,
+    heroBannerDesktop: String(targetSlide.heroBannerDesktop || ''),
+    heroBannerMobile: String(targetSlide.heroBannerMobile || ''),
+    section: { ...updated, content: safeJsonParse(updated.content, {}) },
+  });
 });
 
 adminRouter.put('/pages/:id', (req: AuthedRequest, res) => {
