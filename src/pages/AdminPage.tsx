@@ -25,6 +25,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingCart,
+  Sparkles,
   Store,
   Trash2,
   Truck,
@@ -40,6 +41,7 @@ import { RETURN_DAYS } from '../utils/returnPolicy';
 import { Badge, Button, Input, Modal, ProductImage, Skeleton, Tabs } from '../components/ui/DesignSystem';
 import { ProductImageManager } from '../components/admin/ProductImageManager';
 import { ThemeCustomizer } from '../components/admin/ThemeCustomizer';
+import { AiWebsiteEditor } from '../components/admin/AiWebsiteEditor';
 import type { Collection, Order, Product, Review, ShippingZone, StaffUser } from '../types/store';
 
 function AdminSectionHeading({
@@ -75,6 +77,7 @@ type AdminTab =
   | 'reviews'
   | 'marketing'
   | 'theme'
+  | 'ai-editor'
   | 'settings';
 
 export function AdminPage() {
@@ -482,6 +485,9 @@ export function AdminPage() {
     { id: 'reviews', label: 'Reviews', icon: MessageSquare },
     { id: 'marketing', label: 'Marketing', icon: Mail },
     { id: 'theme', label: 'Theme Customizer', icon: Palette },
+    ...(staff.role === 'owner' || staff.role === 'manager'
+      ? [{ id: 'ai-editor' as AdminTab, label: 'AI Website Editor', icon: Sparkles }]
+      : []),
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -1810,6 +1816,16 @@ export function AdminPage() {
               uploadDataUrl={uploadDataUrl}
               refreshBootstrap={refreshBootstrap}
               loadTab={loadTab}
+              showToast={showToast}
+            />
+          )}
+
+          {/* 10b. AI WEBSITE EDITOR (OWNER / MANAGER ONLY) */}
+          {tab === 'ai-editor' && (staff.role === 'owner' || staff.role === 'manager') && (
+            <AiWebsiteEditor
+              staffRole={staff.role}
+              onOpenSettings={() => setTab('settings')}
+              onStoreMutated={refreshBootstrap}
               showToast={showToast}
             />
           )}

@@ -714,4 +714,71 @@ export function initSchema() {
   addOrderCol('idempotency_key', 'idempotency_key TEXT');
 
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL');
+
+  // --- AI Website Editor Safety, History, Chat & Usage Tables (Phase 2) ---
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_change_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      staff_id INTEGER,
+      staff_email TEXT NOT NULL,
+      staff_name TEXT NOT NULL DEFAULT '',
+      mode TEXT NOT NULL CHECK(mode IN ('data','design')),
+      command_text TEXT NOT NULL,
+      action_name TEXT NOT NULL,
+      target_table TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      action_json TEXT NOT NULL,
+      old_value TEXT NOT NULL,
+      new_value TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'applied' CHECK(status IN ('pending','applied','rolled_back','auto_rolled_back','failed')),
+      target_hash_before TEXT NOT NULL DEFAULT '',
+      error_message TEXT NOT NULL DEFAULT '',
+      rolled_back_at TEXT,
+      rolled_back_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_ai_history_status_created ON ai_change_history(status, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS ai_chat_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      staff_id INTEGER,
+      staff_email TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('user','assistant','system')),
+      language TEXT NOT NULL DEFAULT 'en',
+      mode TEXT NOT NULL DEFAULT 'data' CHECK(mode IN ('data','design','qa','refusal')),
+      content TEXT NOT NULL,
+      proposed_action_json TEXT,
+      history_id INTEGER REFERENCES ai_change_history(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_ai_chat_created ON ai_chat_messages(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS ai_usage_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      staff_id INTEGER,
+      staff_email TEXT NOT NULL,
+      month_key TEXT NOT NULL,
+      model TEXT NOT NULL,
+      input_tokens INTEGER NOT NULL DEFAULT 0,
+      output_tokens INTEGER NOT NULL DEFAULT 0,
+      estimated_cost_usd REAL NOT NULL DEFAULT 0,
+      endpoint TEXT NOT NULL DEFAULT 'chat',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_ai_usage_month ON ai_usage_logs(month_key, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS ai_settings (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      monthly_budget_usd REAL NOT NULL DEFAULT 5.0,
+      updated_by TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    INSERT OR IGNORE INTO ai_settings (id, monthly_budget_usd) VALUES (1, 5.0);
+  `);
 }

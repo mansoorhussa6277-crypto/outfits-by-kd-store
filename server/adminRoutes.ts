@@ -22,6 +22,7 @@ import {
   resolveBankDetails,
   signProofAccess,
 } from './paymentGateways.ts';
+import { aiRouter } from './aiRoutes.ts';
 
 export const adminRouter = Router();
 
@@ -1914,3 +1915,6 @@ adminRouter.post('/launch-cleanup', requireStaff(['owner']), (req: AuthedRequest
   recordAudit(req.staff, 'LAUNCH_CLEANUP', 'orders', null, `Removed ${deletedOrders} sample demo order(s)`);
   res.json({ ok: true, deletedOrders });
 });
+
+// --- 6.13 Admin-Only AI Website Editor Routes (Phase 3+) ---
+adminRouter.use('/ai', aiRouter);

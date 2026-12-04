@@ -553,7 +553,8 @@ function ensureEnhancementSeeds() {
           ctaUrl: '/collections/all',
           secondaryText: 'New Arrivals',
           secondaryUrl: '/collections/new-arrivals',
-          image: '/src/assets/images/hero_atelier_campaign_1796040730277.jpg',
+          heroBannerDesktop: '/src/assets/images/hero_atelier_campaign_1796040730277.jpg',
+          heroBannerMobile: '',
           eyebrow: 'Autumn / Summer Atelier Edit',
         }),
         1
@@ -733,16 +734,17 @@ function ensurePaymentFlowMigration() {
 }
 
 export function seedDatabaseIfEmpty() {
-  migrateLegacyBrand();
-  resetAdminOwnerOnce();
-  ensureEnhancementSeeds();
   const hasSettings = (db.prepare('SELECT COUNT(*) as c FROM site_settings').get() as { c: number }).c > 0;
   if (hasSettings) {
+    migrateLegacyBrand();
+    resetAdminOwnerOnce();
+    ensureEnhancementSeeds();
     ensurePaymentFlowMigration();
     return;
   }
 
   const saleEndsAt = new Date(Date.now() + 1000 * 60 * 60 * 72).toISOString();
+  db.transaction(() => {
 
   // 1. Site Settings
   db.prepare(`
@@ -1048,7 +1050,7 @@ export function seedDatabaseIfEmpty() {
 
   // 6. Discounts & Gift Cards
   const insertDisc = db.prepare(`
-    INSERT INTO discounts (code, type, value, min_order, usage_limit, used_count, per_customer_limit, starts_at, ends_at, applies_to, is_active)
+    INSERT OR IGNORE INTO discounts (code, type, value, min_order, usage_limit, used_count, per_customer_limit, starts_at, ends_at, applies_to, is_active)
     VALUES (?, ?, ?, ?, ?, 0, 1, NULL, ?, 'all', 1)
   `);
   insertDisc.run('WELCOME10', 'percentage', 10, 3000, 500, saleEndsAt);
@@ -1057,7 +1059,7 @@ export function seedDatabaseIfEmpty() {
   insertDisc.run('FREESHIP', 'free_shipping', 0, 2000, 1000, null);
   insertDisc.run('EIDBOGO', 'bogo', 100, 10000, 100, saleEndsAt);
 
-  db.prepare('INSERT INTO gift_cards (code, balance, initial_balance, expires_at, is_active) VALUES (?, ?, ?, ?, 1)').run(
+  db.prepare('INSERT OR IGNORE INTO gift_cards (code, balance, initial_balance, expires_at, is_active) VALUES (?, ?, ?, ?, 1)').run(
     'KD-GIFT-5000',
     5000,
     5000,
@@ -1096,7 +1098,8 @@ export function seedDatabaseIfEmpty() {
       ctaUrl: '/collections/all',
       secondaryText: 'New Arrivals',
       secondaryUrl: '/collections/new-arrivals',
-      image: '/src/assets/images/hero_atelier_campaign_1796040730277.jpg',
+      heroBannerDesktop: '/src/assets/images/hero_atelier_campaign_1796040730277.jpg',
+      heroBannerMobile: '',
       eyebrow: 'Autumn / Summer Atelier Edit'
     }),
     1
@@ -1158,7 +1161,7 @@ export function seedDatabaseIfEmpty() {
 
   // 9. Blog Posts & Static Pages
   const insertPost = db.prepare(`
-    INSERT INTO blog_posts (title, slug, excerpt, content, cover_image, author, seo_title, seo_description)
+    INSERT OR IGNORE INTO blog_posts (title, slug, excerpt, content, cover_image, author, seo_title, seo_description)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
   insertPost.run(
@@ -1182,7 +1185,7 @@ export function seedDatabaseIfEmpty() {
     'How our cordwainers craft cushioned full-grain leather sandals.'
   );
 
-  const insertPage = db.prepare('INSERT INTO pages (title, slug, content) VALUES (?, ?, ?)');
+  const insertPage = db.prepare('INSERT OR IGNORE INTO pages (title, slug, content) VALUES (?, ?, ?)');
   insertPage.run(
     'About Outfits By KD',
     'about',
@@ -1213,6 +1216,10 @@ export function seedDatabaseIfEmpty() {
     'terms',
     'By placing an order on Outfits By KD, you confirm that shipping information and contact numbers are accurate for courier verification. Promotional codes apply per order and cannot be combined unless specified.\n\nReturn & Exchange Policy: Exchange or return is allowed within 7 days of delivery only. No exchange or return after 7 days.'
   );
+  })();
 
+  migrateLegacyBrand();
+  resetAdminOwnerOnce();
+  ensureEnhancementSeeds();
   ensurePaymentFlowMigration();
 }
