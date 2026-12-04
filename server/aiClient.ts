@@ -8,7 +8,7 @@ import {
   type SupportedAiLanguage,
 } from './aiLanguage.ts';
 
-export const AI_MODEL_NAME = 'gemini-4-hydrogen';
+export const AI_MODEL_NAME = 'gemini-3.1-flash-lite';
 
 // Conservative per-1M token cost estimate for budget tracking (USD)
 const INPUT_COST_PER_1M_USD = 0.15;
@@ -94,11 +94,48 @@ export interface AiCallResult {
   estimatedCostUsd: number;
 }
 
+export function resolveServerGeminiApiKey(): string {
+  return process.env.MY_GEMINI_KEY?.trim() || process.env.GEMINI_API_KEY?.trim() || '';
+}
+
+export function formatGeminiApiError(err: any, apiKey?: string): { statusCode: number; message: string } {
+  const rawStatus = Number(err?.status ?? err?.statusCode ?? err?.code);
+  const hasHttpStatus = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus < 600;
+  let reason = String(err?.message || err?.statusText || 'Upstream Gemini API request failed.').trim();
+
+  if (reason.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(reason);
+      const apiErr = parsed?.error || parsed;
+      const innerMsg = apiErr?.message ? String(apiErr.message).trim() : '';
+      const innerStatus = apiErr?.status ? String(apiErr.status).trim() : '';
+      if (innerMsg) {
+        reason = innerStatus ? `${innerStatus}: ${innerMsg}` : innerMsg;
+      }
+    } catch {
+      // Keep original reason string if not JSON
+    }
+  }
+
+  if (apiKey) {
+    reason = reason.split(apiKey).join('[REDACTED]');
+  }
+  reason = reason
+    .replace(/AQ\.[A-Za-z0-9_.-]{8,}/g, '[REDACTED]')
+    .replace(/AIza[0-9A-Za-z_-]{12,}/g, '[REDACTED]');
+
+  const statusLabel = hasHttpStatus ? `status ${rawStatus}` : 'status unknown';
+  return {
+    statusCode: hasHttpStatus && rawStatus === 429 ? 429 : 502,
+    message: `Gemini API error (${statusLabel}): ${reason}`,
+  };
+}
+
 export function getServerAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = resolveServerGeminiApiKey();
   if (!apiKey) {
     throw new AiConfigurationError(
-      'GEMINI_API_KEY is not configured on the server environment yet.',
+      'Neither MY_GEMINI_KEY nor GEMINI_API_KEY is configured on the server.',
       503
     );
   }
@@ -422,17 +459,8 @@ export async function generateAiStructuredReply(params: {
       },
     });
   } catch (err: any) {
-    const rawMsg = String(err?.message || 'Upstream Gemini API request failed.');
-    if (/API_KEY_INVALID|PERMISSION_DENIED|401|403/i.test(rawMsg)) {
-      throw new AiConfigurationError(
-        'Gemini API key was rejected or lacks permission. Please verify GEMINI_API_KEY in Settings > Secrets.',
-        502
-      );
-    }
-    if (/RESOURCE_EXHAUSTED|429/i.test(rawMsg)) {
-      throw new AiConfigurationError('AI rate/quota limit reached temporarily. Please wait a moment and try again.', 429);
-    }
-    throw new AiConfigurationError(`AI service error: ${rawMsg}`, 502);
+    const formatted = formatGeminiApiError(err, resolveServerGeminiApiKey());
+    throw new AiConfigurationError(formatted.message, formatted.statusCode);
   }
 
   const rawText = (response.text ?? '').trim();

@@ -217,6 +217,16 @@ export function AiWebsiteEditor({
     } catch (err: any) {
       const msg = err?.message || 'Chat request failed.';
       setErrorMsg(msg);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `local-err-${Date.now()}`,
+          role: 'assistant',
+          mode: 'refusal',
+          content: msg,
+          created_at: new Date().toISOString(),
+        },
+      ]);
       showToast(msg, 'error');
     } finally {
       setSending(false);

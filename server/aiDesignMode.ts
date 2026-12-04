@@ -7,7 +7,13 @@ import { ThinkingLevel, Type, type GenerateContentResponse } from '@google/genai
 import { db } from './db.ts';
 import { type AuthedRequest, recordAudit } from './auth.ts';
 import { getConfirmationQuestion, type SupportedAiLanguage } from './aiLanguage.ts';
-import { AI_MODEL_NAME, AiConfigurationError, getServerAiClient } from './aiClient.ts';
+import {
+  AI_MODEL_NAME,
+  AiConfigurationError,
+  formatGeminiApiError,
+  getServerAiClient,
+  resolveServerGeminiApiKey,
+} from './aiClient.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -253,17 +259,8 @@ RULES:
       },
     });
   } catch (err: any) {
-    const rawMsg = String(err?.message || 'Upstream Gemini API request failed.');
-    if (/API_KEY_INVALID|PERMISSION_DENIED|401|403/i.test(rawMsg)) {
-      throw new AiConfigurationError(
-        'Gemini API key was rejected or lacks permission. Please verify GEMINI_API_KEY in Settings > Secrets.',
-        502
-      );
-    }
-    if (/RESOURCE_EXHAUSTED|429/i.test(rawMsg)) {
-      throw new AiConfigurationError('AI rate/quota limit reached temporarily. Please wait a moment and try again.', 429);
-    }
-    throw new AiConfigurationError(`AI service error: ${rawMsg}`, 502);
+    const formatted = formatGeminiApiError(err, resolveServerGeminiApiKey());
+    throw new AiConfigurationError(formatted.message, formatted.statusCode);
   }
 
   const rawText = (resp.text ?? '').trim();

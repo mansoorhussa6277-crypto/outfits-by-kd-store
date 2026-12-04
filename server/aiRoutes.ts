@@ -9,7 +9,12 @@ import {
   rollbackHistoryEntry,
   undoLastAiChange,
 } from './aiSafety.ts';
-import { AiConfigurationError, generateAiStructuredReply, runStoreDiagnostics } from './aiClient.ts';
+import {
+  AiConfigurationError,
+  generateAiStructuredReply,
+  resolveServerGeminiApiKey,
+  runStoreDiagnostics,
+} from './aiClient.ts';
 import {
   ALLOWED_AI_ACTIONS,
   executePreparedAction,
@@ -84,7 +89,7 @@ aiRouter.get('/status', (req: AuthedRequest, res) => {
       email: req.staff!.email,
       role: req.staff!.role,
     },
-    aiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0),
+    aiConfigured: Boolean(resolveServerGeminiApiKey()),
     passwordSettingsPath: '/admin (Settings -> Admin Account & Login Credentials)',
   });
 });
