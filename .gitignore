@@ -5,6 +5,8 @@ dist-server/
 coverage/
 .DS_Store
 *.log
+*.zip
+.aistudio/
 .env*
 !.env.example
 data/
