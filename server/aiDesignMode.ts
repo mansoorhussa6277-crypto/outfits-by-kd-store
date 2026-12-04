@@ -3,12 +3,11 @@ import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { Type } from '@google/genai';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { ThinkingLevel, Type, type GenerateContentResponse } from '@google/genai';
 import { db } from './db.ts';
 import { type AuthedRequest, recordAudit } from './auth.ts';
 import { getConfirmationQuestion, type SupportedAiLanguage } from './aiLanguage.ts';
-import { AI_MODEL_NAME, AiConfigurationError } from './aiClient.ts';
+import { AI_MODEL_NAME, AiConfigurationError, getServerAiClient } from './aiClient.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -213,13 +212,7 @@ export async function generateValidatedDesignProposal(params: {
   | { ok: true; proposal: PreparedDesignProposal; reply: string; suggestion?: string }
   | { ok: false; reply: string }
 > {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new AiConfigurationError(
-      'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to enable Design Mode.',
-      503
-    );
-  }
+  const ai = getServerAiClient();
 
   const targetRelPath =
     params.targetFileHint && ALLOWED_DESIGN_FILES.has(params.targetFileHint)
@@ -238,11 +231,6 @@ export async function generateValidatedDesignProposal(params: {
       ? 'natural Roman Urdu'
       : 'English';
 
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
-
   const sys = `You are a senior UI/UX designer working on "Outfits By KD", a luxury Pakistani clothing store (React + TypeScript + Tailwind CSS).
 RULES:
 1. Output strictly JSON matching the schema.
@@ -252,16 +240,31 @@ RULES:
 
   const prompt = `ADMIN DESIGN COMMAND:\n${params.userMessage}\n\nTARGET FILE: ${targetRelPath}\n\`\`\`tsx\n${clippedContent}\n\`\`\``;
 
-  const resp = await ai.models.generateContent({
-    model: AI_MODEL_NAME,
-    contents: prompt,
-    config: {
-      systemInstruction: sys,
-      responseMimeType: 'application/json',
-      responseSchema: DESIGN_RESPONSE_SCHEMA,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-    },
-  });
+  let resp: GenerateContentResponse;
+  try {
+    resp = await ai.models.generateContent({
+      model: AI_MODEL_NAME,
+      contents: prompt,
+      config: {
+        systemInstruction: sys,
+        responseMimeType: 'application/json',
+        responseSchema: DESIGN_RESPONSE_SCHEMA,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      },
+    });
+  } catch (err: any) {
+    const rawMsg = String(err?.message || 'Upstream Gemini API request failed.');
+    if (/API_KEY_INVALID|PERMISSION_DENIED|401|403/i.test(rawMsg)) {
+      throw new AiConfigurationError(
+        'Gemini API key was rejected or lacks permission. Please verify GEMINI_API_KEY in Settings > Secrets.',
+        502
+      );
+    }
+    if (/RESOURCE_EXHAUSTED|429/i.test(rawMsg)) {
+      throw new AiConfigurationError('AI rate/quota limit reached temporarily. Please wait a moment and try again.', 429);
+    }
+    throw new AiConfigurationError(`AI service error: ${rawMsg}`, 502);
+  }
 
   const rawText = (resp.text ?? '').trim();
   if (!rawText) {

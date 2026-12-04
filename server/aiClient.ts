@@ -94,11 +94,11 @@ export interface AiCallResult {
   estimatedCostUsd: number;
 }
 
-function getServerAiClient(): GoogleGenAI {
+export function getServerAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new AiConfigurationError(
-      'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to enable AI responses.',
+      'GEMINI_API_KEY is not configured on the server environment yet.',
       503
     );
   }
