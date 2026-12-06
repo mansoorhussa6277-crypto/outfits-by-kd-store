@@ -416,6 +416,30 @@ export function AiWebsiteEditor({
     loadEditorMeta();
   }, [loadEditorMeta]);
 
+  // Initial scroll to bottom when opening AI Editor with existing session messages
+  useEffect(() => {
+    const el = messagesScrollRef.current;
+    if (!el || messagesRef.current.length === 0) return;
+    requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+  }, []);
+
+  // Keep latest message visible when mobile keyboard resizes visualViewport
+  useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!vv) return;
+    const handleViewportResize = () => {
+      const el = messagesScrollRef.current;
+      if (!el) return;
+      requestAnimationFrame(() => {
+        el.scrollTop = el.scrollHeight;
+      });
+    };
+    vv.addEventListener('resize', handleViewportResize);
+    return () => vv.removeEventListener('resize', handleViewportResize);
+  }, []);
+
   // Smooth auto-scroll strictly when a message is appended or typing indicator begins
   useEffect(() => {
     const countIncreased = messages.length > prevMsgCountRef.current;
@@ -1040,6 +1064,7 @@ export function AiWebsiteEditor({
           {/* Scrollable Messages Area */}
           <div
             ref={messagesScrollRef}
+            style={{ overflowAnchor: 'none' }}
             className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 sm:py-4 space-y-3"
           >
             {messages.length === 0 ? (
@@ -1117,6 +1142,7 @@ export function AiWebsiteEditor({
                 </div>
               </div>
             )}
+            <div style={{ overflowAnchor: 'auto', height: 1 }} aria-hidden="true" />
           </div>
 
           {/* Error Notice */}
