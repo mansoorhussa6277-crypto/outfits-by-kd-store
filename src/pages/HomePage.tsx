@@ -83,9 +83,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
   const verticalClass =
     current.verticalAlign === 'top'
       ? 'items-start pt-14 sm:pt-20 pb-10'
-      : current.verticalAlign === 'bottom'
-      ? 'items-end pt-10 pb-14 sm:pb-20'
-      : 'items-center py-14 sm:py-20';
+      : 'items-end pt-12 pb-8 md:pb-[52px]';
 
   const alignWrapperClass =
     current.textAlign === 'center'
