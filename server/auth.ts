@@ -76,6 +76,29 @@ export function verifyToken(token: string): TokenPayload | null {
   }
 }
 
+export function signSignedData(payload: unknown): string {
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifySignedData<T = unknown>(token: string): T | null {
+  try {
+    if (typeof token !== 'string') return null;
+    const parts = token.split('.');
+    if (parts.length !== 2) return null;
+    const [encoded, sig] = parts;
+    if (!encoded || !sig) return null;
+    const expectedSig = crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest('base64url');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expectedSig);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
 export function extractBearerOrCookie(req: Request, cookieName: string): TokenPayload | null {
   const authHeader = req.headers.authorization;
   if (authHeader?.startsWith('Bearer ')) {

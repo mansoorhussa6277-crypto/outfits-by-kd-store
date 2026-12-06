@@ -305,12 +305,18 @@ export function captureTargetSnapshot(targetTable: AllowedTargetTable, targetId:
   return null;
 }
 
+let sessionHistoryCounter = 0;
+export function nextSessionHistoryId(): number {
+  sessionHistoryCounter = (sessionHistoryCounter + 1) % 1000;
+  return Date.now() * 1000 + sessionHistoryCounter;
+}
+
 /**
  * Executes a validated AI data change inside an atomic transaction with:
  * 1) concurrency check against expectedTargetHash
  * 2) exact old_value snapshot
  * 3) post-apply integrity check (and automatic rollback on failure)
- * 4) permanent ai_change_history record
+ * Chat & rollback history stay session-only on client while the DB change itself is permanent.
  */
 export function executeWithSafetyRollback<TOld = Record<string, unknown>, TNew = Record<string, unknown>>(
   params: SafetyApplyParams<TOld, TNew>
@@ -333,7 +339,7 @@ export function executeWithSafetyRollback<TOld = Record<string, unknown>, TNew =
   }
 
   let newValue!: TNew;
-  let historyId = 0;
+  const historyId = nextSessionHistoryId();
 
   try {
     db.transaction(() => {
@@ -342,57 +348,9 @@ export function executeWithSafetyRollback<TOld = Record<string, unknown>, TNew =
       if (params.verifyAfterApply) {
         params.verifyAfterApply();
       }
-      const res = db
-        .prepare(
-          `INSERT INTO ai_change_history
-             (staff_id, staff_email, staff_name, mode, command_text, action_name, target_table, target_id,
-              action_json, old_value, new_value, summary, status, target_hash_before)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'applied', ?)`
-        )
-        .run(
-          params.staff.id ?? null,
-          params.staff.email,
-          params.staff.name || '',
-          params.mode,
-          params.commandText,
-          params.actionName,
-          params.targetTable,
-          String(params.targetId),
-          JSON.stringify(params.actionPayload),
-          JSON.stringify(initialSnapshot ?? {}),
-          JSON.stringify(newValue ?? {}),
-          params.summary,
-          params.expectedTargetHash || computeTargetHash(initialSnapshot)
-        );
-      historyId = Number(res.lastInsertRowid);
     })();
   } catch (err: any) {
-    // Transaction already rolled back DB changes atomically. Record failed/auto_rolled_back audit entry.
     const msg = err?.message || 'Unknown safety error';
-    try {
-      db.prepare(
-        `INSERT INTO ai_change_history
-           (staff_id, staff_email, staff_name, mode, command_text, action_name, target_table, target_id,
-            action_json, old_value, new_value, summary, status, target_hash_before, error_message)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, 'auto_rolled_back', ?, ?)`
-      ).run(
-        params.staff.id ?? null,
-        params.staff.email,
-        params.staff.name || '',
-        params.mode,
-        params.commandText,
-        params.actionName,
-        params.targetTable,
-        String(params.targetId),
-        JSON.stringify(params.actionPayload),
-        JSON.stringify(initialSnapshot ?? {}),
-        params.summary,
-        params.expectedTargetHash || computeTargetHash(initialSnapshot),
-        msg
-      );
-    } catch {
-      // ignore secondary log error
-    }
     throw new Error(`Change was automatically rolled back for safety: ${msg}`);
   }
 
@@ -404,40 +362,37 @@ export function executeWithSafetyRollback<TOld = Record<string, unknown>, TNew =
   };
 }
 
+export interface SessionDataRollbackPayload {
+  historyId: number;
+  mode: 'data';
+  actionName: string;
+  targetTable: string;
+  targetId: string;
+  summary: string;
+  oldValue: Record<string, unknown>;
+  newValue: Record<string, unknown>;
+}
+
 /**
- * Restores ONLY the fields/rows touched by a single ai_change_history entry.
- * Never resets unrelated site data or other entries.
+ * Restores ONLY the fields/rows touched by a single session rollback entry.
+ * Never resets unrelated site data or persists rollback history in DB.
  */
-export function rollbackHistoryEntry(
-  historyId: number,
-  staff: NonNullable<AuthedRequest['staff']>
+export function rollbackSessionEntry(
+  entry: SessionDataRollbackPayload,
+  _staff: NonNullable<AuthedRequest['staff']>
 ): { ok: true; historyId: number; summary: string } {
-  const row = db.prepare('SELECT * FROM ai_change_history WHERE id = ?').get(historyId) as AiChangeHistoryRow | undefined;
-  if (!row) {
-    throw new Error('History entry not found.');
-  }
-  if (row.status !== 'applied') {
-    throw new Error(`Entry #${historyId} cannot be rolled back (current status: ${row.status}).`);
-  }
-  if (row.mode !== 'data') {
+  if (entry.mode !== 'data') {
     throw new Error('Design-mode rollback uses Design Mode snapshot restoration.');
   }
 
-  let oldVal: any = {};
-  let newVal: any = {};
-  try {
-    oldVal = JSON.parse(row.old_value || '{}');
-    newVal = JSON.parse(row.new_value || '{}');
-  } catch {
-    throw new Error('Corrupted snapshot data; cannot safely roll back.');
-  }
-
+  const oldVal: any = entry.oldValue || {};
+  const newVal: any = entry.newValue || {};
   const baseline = captureIntegrityBaseline();
 
   db.transaction(() => {
-    const tid = Number(row.target_id);
+    const tid = Number(entry.targetId);
 
-    if (row.action_name === 'update_product') {
+    if (entry.actionName === 'update_product') {
       const existing = db.prepare('SELECT id FROM products WHERE id = ?').get(tid);
       if (!existing) throw new Error(`Product #${tid} no longer exists.`);
 
@@ -472,13 +427,13 @@ export function rollbackHistoryEntry(
           ins.run(tid, img.url, img.alt_text || '', img.position ?? idx, img.focal_x ?? 50, img.focal_y ?? 0);
         });
       }
-    } else if (row.action_name === 'create_collection') {
-      const createdId = Number(newVal?.id || row.target_id);
+    } else if (entry.actionName === 'create_collection') {
+      const createdId = Number(newVal?.id || entry.targetId);
       if (createdId > 0) {
         db.prepare('DELETE FROM collection_products WHERE collection_id = ?').run(createdId);
         db.prepare('DELETE FROM collections WHERE id = ?').run(createdId);
       }
-    } else if (row.action_name === 'delete_collection') {
+    } else if (entry.actionName === 'delete_collection') {
       if (!oldVal || !oldVal.title || !oldVal.slug) {
         throw new Error('Deleted collection snapshot is incomplete.');
       }
@@ -503,7 +458,7 @@ export function rollbackHistoryEntry(
           ins.run(oldVal.id, link.product_id, link.position ?? 0);
         }
       }
-    } else if (row.action_name === 'update_collection') {
+    } else if (entry.actionName === 'update_collection') {
       const colFields = ['title', 'slug', 'description', 'seo_title', 'seo_description', 'sort_order'] as const;
       const setClauses: string[] = [];
       const values: unknown[] = [];
@@ -517,21 +472,21 @@ export function rollbackHistoryEntry(
         setClauses.push("updated_at = datetime('now')");
         db.prepare(`UPDATE collections SET ${setClauses.join(', ')} WHERE id = ?`).run(...values, tid);
       }
-    } else if (row.action_name === 'reorder_collection') {
+    } else if (entry.actionName === 'reorder_collection') {
       if (Array.isArray(oldVal.order)) {
         const upd = db.prepare("UPDATE collections SET sort_order = ?, updated_at = datetime('now') WHERE id = ?");
         for (const item of oldVal.order) {
           upd.run(item.sort_order, item.id);
         }
       }
-    } else if (row.action_name === 'update_banner') {
+    } else if (entry.actionName === 'update_banner') {
       db.prepare("UPDATE homepage_sections SET title = ?, subtitle = ?, content = ?, updated_at = datetime('now') WHERE id = ?").run(
         oldVal.title,
         oldVal.subtitle || '',
         typeof oldVal.content === 'string' ? oldVal.content : JSON.stringify(oldVal.content || {}),
         tid
       );
-    } else if (row.action_name === 'update_announcement_bar') {
+    } else if (entry.actionName === 'update_announcement_bar') {
       const setClauses: string[] = [];
       const values: unknown[] = [];
       if (Object.prototype.hasOwnProperty.call(newVal, 'announcement_messages') && Object.prototype.hasOwnProperty.call(oldVal, 'announcement_messages')) {
@@ -554,7 +509,7 @@ export function rollbackHistoryEntry(
         setClauses.push("updated_at = datetime('now')");
         db.prepare(`UPDATE site_settings SET ${setClauses.join(', ')} WHERE id = 1`).run(...values);
       }
-    } else if (row.action_name === 'update_policy_text') {
+    } else if (entry.actionName === 'update_policy_text') {
       const setClauses: string[] = [];
       const values: unknown[] = [];
       for (const f of ['title', 'content'] as const) {
@@ -567,7 +522,7 @@ export function rollbackHistoryEntry(
         setClauses.push("updated_at = datetime('now')");
         db.prepare(`UPDATE pages SET ${setClauses.join(', ')} WHERE id = ?`).run(...values, Number(oldVal.id || tid));
       }
-    } else if (row.action_name === 'update_footer_popup' || row.action_name === 'update_contact_info' || row.action_name === 'update_theme_setting') {
+    } else if (entry.actionName === 'update_footer_popup' || entry.actionName === 'update_contact_info' || entry.actionName === 'update_theme_setting') {
       const allowedSettingsCols = [
         'popup_enabled',
         'popup_title',
@@ -596,14 +551,9 @@ export function rollbackHistoryEntry(
         db.prepare(`UPDATE site_settings SET ${setClauses.join(', ')} WHERE id = 1`).run(...values);
       }
     } else {
-      throw new Error(`Unsupported rollback action "${row.action_name}".`);
+      throw new Error(`Unsupported rollback action "${entry.actionName}".`);
     }
 
-    db.prepare(
-      "UPDATE ai_change_history SET status = 'rolled_back', rolled_back_at = datetime('now'), rolled_back_by = ?, updated_at = datetime('now') WHERE id = ?"
-    ).run(staff.email, historyId);
-
-    // Ensure rollback didn't disturb uploads or unrelated tables
     const after = captureIntegrityBaseline();
     const afterUploadSet = new Set(after.existingUploadFiles);
     for (const fname of baseline.existingUploadFiles) {
@@ -613,22 +563,9 @@ export function rollbackHistoryEntry(
     }
   })();
 
-  return { ok: true, historyId, summary: row.summary };
+  return { ok: true, historyId: entry.historyId, summary: entry.summary };
 }
 
-export function undoLastAiChange(staff: NonNullable<AuthedRequest['staff']>): { ok: true; historyId: number; summary: string } {
-  const latest = db
-    .prepare("SELECT id FROM ai_change_history WHERE status = 'applied' ORDER BY id DESC LIMIT 1")
-    .get() as { id: number } | undefined;
-  if (!latest) {
-    throw new Error('There is no applied AI change available to undo.');
-  }
-  return rollbackHistoryEntry(latest.id, staff);
-}
-
-export function listAiChangeHistory(limit = 50): AiChangeHistoryRow[] {
-  const safeLimit = Math.max(1, Math.min(200, Math.round(limit)));
-  return db
-    .prepare('SELECT * FROM ai_change_history ORDER BY id DESC LIMIT ?')
-    .all(safeLimit) as AiChangeHistoryRow[];
+export function listAiChangeHistory(_limit = 50): AiChangeHistoryRow[] {
+  return [];
 }

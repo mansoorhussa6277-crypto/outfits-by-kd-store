@@ -42,13 +42,36 @@
   }
 }
 
-/* Sharp edges globally across the app; only logo & profile avatar opt into .keep-round */
-*:not(.keep-round) {
+/* Sharp edges globally across the app; only logo, profile avatar & AI chat bubbles opt out */
+*:not(.keep-round):not(.chat-bubble-user):not(.chat-bubble-ai) {
   border-radius: 0 !important;
 }
 
 .keep-round {
   border-radius: 9999px !important;
+}
+
+.chat-bubble-user {
+  border-radius: 16px 16px 4px 16px !important;
+}
+
+.chat-bubble-ai {
+  border-radius: 16px 16px 16px 4px !important;
+}
+
+@keyframes aiTypingBounce {
+  0%, 80%, 100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+.ai-typing-dot {
+  animation: aiTypingBounce 1.2s infinite ease-in-out;
 }
 
 /* Dark thin scrollbars */

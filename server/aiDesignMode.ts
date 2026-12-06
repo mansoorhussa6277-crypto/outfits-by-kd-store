@@ -1,11 +1,12 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { ThinkingLevel, Type, type GenerateContentResponse } from '@google/genai';
-import { db } from './db.ts';
 import { type AuthedRequest, recordAudit } from './auth.ts';
+import { nextSessionHistoryId } from './aiSafety.ts';
 import { getConfirmationQuestion, type SupportedAiLanguage } from './aiLanguage.ts';
 import {
   AI_MODEL_NAME,
@@ -28,14 +29,7 @@ export const ALLOWED_DESIGN_FILES: ReadonlySet<string> = new Set([
   'src/components/ui/DesignSystem.tsx',
 ]);
 
-const DESIGN_SNAPSHOT_DIR = path.resolve(process.cwd(), 'data', 'ai-design-snapshots');
 const SRC_ROOT = path.resolve(process.cwd(), 'src');
-
-function ensureSnapshotDir() {
-  if (!fs.existsSync(DESIGN_SNAPSHOT_DIR)) {
-    fs.mkdirSync(DESIGN_SNAPSHOT_DIR, { recursive: true });
-  }
-}
 
 export function resolveSafeDesignFile(relativePath: string): string {
   const normalized = String(relativePath || '')
@@ -322,16 +316,30 @@ async function runTypeScriptVerification(): Promise<void> {
   }
 }
 
+export interface SessionDesignRollbackPayload {
+  historyId: number;
+  mode: 'design';
+  filePath: string;
+  contentBeforeGzip: string;
+  summary: string;
+}
+
 /**
- * Applies a validated Design Mode minimal-diff edit with pre-edit file snapshot,
- * live `tsc --noEmit` verification, automatic rollback on error, and history logging.
+ * Applies a validated Design Mode minimal-diff edit with live `tsc --noEmit` verification,
+ * automatic rollback on error, and session-only rollback snapshot data (never written to DB).
  */
 export async function executeDesignProposal(params: {
   proposal: PreparedDesignProposal;
   commandText: string;
   staff: NonNullable<AuthedRequest['staff']>;
-}): Promise<{ ok: true; historyId: number }> {
-  const { proposal, commandText, staff } = params;
+}): Promise<{
+  ok: true;
+  historyId: number;
+  oldRecord: { filePath: string; snippets: string[] };
+  newRecord: { filePath: string; snippets: string[] };
+  contentBeforeGzip: string;
+}> {
+  const { proposal, staff } = params;
   const absPath = resolveSafeDesignFile(proposal.filePath);
   const currentContent = fs.readFileSync(absPath, 'utf8');
   const currentHash = hashFileContent(currentContent);
@@ -343,123 +351,46 @@ export async function executeDesignProposal(params: {
   }
 
   const { patchedContent, oldSnippets, newSnippets } = assertSafeDesignPatch(currentContent, proposal.edits);
-
-  ensureSnapshotDir();
-  const snapshotFilename = `snap_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.json`;
-  const snapshotAbs = path.join(DESIGN_SNAPSHOT_DIR, snapshotFilename);
-  fs.writeFileSync(
-    snapshotAbs,
-    JSON.stringify({
-      filePath: proposal.filePath,
-      hashBefore: currentHash,
-      contentBefore: currentContent,
-      createdAt: new Date().toISOString(),
-    }),
-    'utf8'
-  );
+  const contentBeforeGzip = zlib.gzipSync(Buffer.from(currentContent, 'utf8')).toString('base64');
 
   try {
     fs.writeFileSync(absPath, patchedContent, 'utf8');
     await runTypeScriptVerification();
 
-    const oldRecord = {
-      filePath: proposal.filePath,
-      snapshotFile: snapshotFilename,
-      snippets: oldSnippets,
-    };
-    const newRecord = {
-      filePath: proposal.filePath,
-      snippets: newSnippets,
-    };
-
-    const res = db
-      .prepare(
-        `INSERT INTO ai_change_history
-           (staff_id, staff_email, staff_name, mode, command_text, action_name, target_table, target_id,
-            action_json, old_value, new_value, summary, status, target_hash_before)
-         VALUES (?, ?, ?, 'design', ?, 'design_minimal_diff', 'design_file', ?, ?, ?, ?, ?, 'applied', ?)`
-      )
-      .run(
-        staff.id ?? null,
-        staff.email,
-        staff.name || '',
-        commandText,
-        proposal.filePath,
-        JSON.stringify(proposal),
-        JSON.stringify(oldRecord),
-        JSON.stringify(newRecord),
-        proposal.summary,
-        currentHash
-      );
-
-    const historyId = Number(res.lastInsertRowid);
+    const historyId = nextSessionHistoryId();
     recordAudit(staff, 'AI_DESIGN_APPLY', 'design_file', proposal.filePath, proposal.summary);
-    return { ok: true, historyId };
+    return {
+      ok: true,
+      historyId,
+      oldRecord: { filePath: proposal.filePath, snippets: oldSnippets },
+      newRecord: { filePath: proposal.filePath, snippets: newSnippets },
+      contentBeforeGzip,
+    };
   } catch (err: any) {
-    // Immediate automatic rollback of the edited source file!
     fs.writeFileSync(absPath, currentContent, 'utf8');
     const errMsg = err?.message || 'Verification failed.';
-    try {
-      db.prepare(
-        `INSERT INTO ai_change_history
-           (staff_id, staff_email, staff_name, mode, command_text, action_name, target_table, target_id,
-            action_json, old_value, new_value, summary, status, target_hash_before, error_message)
-         VALUES (?, ?, ?, 'design', ?, 'design_minimal_diff', 'design_file', ?, ?, ?, '{}', ?, 'auto_rolled_back', ?, ?)`
-      ).run(
-        staff.id ?? null,
-        staff.email,
-        staff.name || '',
-        commandText,
-        proposal.filePath,
-        JSON.stringify(proposal),
-        JSON.stringify({ filePath: proposal.filePath, snapshotFile: snapshotFilename, snippets: oldSnippets }),
-        proposal.summary,
-        currentHash,
-        errMsg
-      );
-    } catch {
-      // ignore secondary log error
-    }
     throw new Error(`Design edit failed verification and was automatically rolled back: ${errMsg}`);
   }
 }
 
 /**
- * Restores the exact pre-edit file snapshot for a single Design Mode history entry.
+ * Restores the exact pre-edit file snapshot for a single session Design Mode history entry.
  */
-export async function rollbackDesignHistoryEntry(
-  historyId: number,
+export async function rollbackSessionDesignEntry(
+  entry: SessionDesignRollbackPayload,
   staff: NonNullable<AuthedRequest['staff']>
 ): Promise<{ ok: true; historyId: number; summary: string }> {
-  const row = db.prepare('SELECT * FROM ai_change_history WHERE id = ?').get(historyId) as any;
-  if (!row) throw new Error('History entry not found.');
-  if (row.mode !== 'design') throw new Error('Not a Design Mode history entry.');
-  if (row.status !== 'applied') throw new Error(`Entry #${historyId} is already ${row.status}.`);
-
-  const oldVal = JSON.parse(row.old_value || '{}') as { filePath?: string; snapshotFile?: string };
-  if (!oldVal.filePath || !oldVal.snapshotFile) {
-    throw new Error('Design Mode snapshot reference missing.');
+  if (entry.mode !== 'design') throw new Error('Not a Design Mode history entry.');
+  if (!entry.filePath || !entry.contentBeforeGzip) {
+    throw new Error('Design Mode snapshot data missing.');
   }
 
-  const absTarget = resolveSafeDesignFile(oldVal.filePath);
-  const safeSnapName = path.basename(oldVal.snapshotFile);
-  const absSnap = path.resolve(DESIGN_SNAPSHOT_DIR, safeSnapName);
-  if (!absSnap.startsWith(DESIGN_SNAPSHOT_DIR + path.sep) || !fs.existsSync(absSnap)) {
-    throw new Error('Saved Design Mode snapshot file not found on disk.');
-  }
+  const absTarget = resolveSafeDesignFile(entry.filePath);
+  const contentBefore = zlib.gunzipSync(Buffer.from(entry.contentBeforeGzip, 'base64')).toString('utf8');
 
-  const snapData = JSON.parse(fs.readFileSync(absSnap, 'utf8')) as { contentBefore: string };
-  if (typeof snapData.contentBefore !== 'string') {
-    throw new Error('Corrupted Design Mode snapshot file.');
-  }
-
-  fs.writeFileSync(absTarget, snapData.contentBefore, 'utf8');
+  fs.writeFileSync(absTarget, contentBefore, 'utf8');
   await runTypeScriptVerification();
 
-  db.prepare(
-    "UPDATE ai_change_history SET status = 'rolled_back', rolled_back_at = datetime('now'), rolled_back_by = ?, updated_at = datetime('now') WHERE id = ?"
-  ).run(staff.email, historyId);
-
-  recordAudit(staff, 'AI_DESIGN_ROLLBACK', 'design_file', oldVal.filePath, row.summary);
-  return { ok: true, historyId, summary: row.summary };
+  recordAudit(staff, 'AI_DESIGN_ROLLBACK', 'design_file', entry.filePath, entry.summary);
+  return { ok: true, historyId: entry.historyId, summary: entry.summary };
 }

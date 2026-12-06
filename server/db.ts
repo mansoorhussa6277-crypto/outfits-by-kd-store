@@ -780,5 +780,8 @@ export function initSchema() {
     );
 
     INSERT OR IGNORE INTO ai_settings (id, monthly_budget_usd) VALUES (1, 5.0);
+
+    DELETE FROM ai_chat_messages;
+    DELETE FROM ai_change_history;
   `);
 }

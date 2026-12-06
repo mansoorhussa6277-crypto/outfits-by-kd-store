@@ -558,10 +558,12 @@ export function AdminPage() {
 
   const currentNavLabel = navItems.find((n) => n.id === tab)?.label || tab;
 
+  const isAiEditorTab = tab === 'ai-editor';
+
   return (
-    <div className="min-h-screen flex bg-[#0a0a0a] text-[#f2efe9]">
+    <div className={isAiEditorTab ? 'h-[100dvh] overflow-hidden flex bg-[#0a0a0a] text-[#f2efe9]' : 'min-h-screen flex bg-[#0a0a0a] text-[#f2efe9]'}>
       {/* Left Sidebar */}
-      <aside className="w-60 shrink-0 border-r border-[#262626] bg-[#121212] hidden md:flex flex-col justify-between no-print">
+      <aside className="w-60 shrink-0 border-r border-[#262626] bg-[#121212] hidden md:flex flex-col justify-between no-print overflow-y-auto">
         <div className="py-5 space-y-6">
           <div className="px-4 space-y-2 border-b border-[#262626] pb-4">
             <div className="flex items-center gap-2.5">
@@ -620,6 +622,12 @@ export function AdminPage() {
             type="button"
             onClick={async () => {
               await apiFetch('/api/admin/auth/logout', { method: 'POST', authScope: 'admin' });
+              try {
+                window.sessionStorage.removeItem('obkd_ai_session_messages');
+                window.sessionStorage.removeItem('obkd_ai_session_history');
+              } catch {
+                // ignore storage access errors
+              }
               setAdminMemoryToken(null);
               setStaff(null);
             }}
@@ -632,9 +640,9 @@ export function AdminPage() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 flex flex-col bg-[#0a0a0a]">
+      <main className={isAiEditorTab ? 'flex-1 min-w-0 min-h-0 flex flex-col bg-[#0a0a0a]' : 'flex-1 min-w-0 flex flex-col bg-[#0a0a0a]'}>
         {/* Topbar matching Storefront Header Height */}
-        <header className="h-[64px] md:h-14 flex items-center justify-between gap-3 border-b border-[#262626] bg-[#0a0a0a] px-4 md:px-6 no-print sticky top-0 z-30">
+        <header className="h-[64px] md:h-14 shrink-0 flex items-center justify-between gap-3 border-b border-[#262626] bg-[#0a0a0a] px-4 md:px-6 no-print sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <select
               value={tab}
@@ -701,7 +709,7 @@ export function AdminPage() {
           </div>
         </header>
 
-        <div className="p-4 sm:p-6 space-y-6 max-w-[1280px] w-full">
+        <div className={isAiEditorTab ? 'flex-1 min-h-0 flex flex-col w-full max-w-[1440px] px-2 sm:px-6 pt-2 sm:pt-4 pb-0' : 'p-4 sm:p-6 space-y-6 max-w-[1280px] w-full'}>
           {/* 1. DASHBOARD & ANALYTICS */}
           {tab === 'dashboard' && !dashData && (
             <div className="space-y-6">

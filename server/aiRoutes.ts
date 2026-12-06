@@ -1,13 +1,20 @@
 import { Router, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { db } from './db.ts';
-import { type AuthedRequest, rateLimit, recordAudit, requireStaff } from './auth.ts';
+import {
+  type AuthedRequest,
+  rateLimit,
+  recordAudit,
+  requireStaff,
+  signSignedData,
+  verifySignedData,
+} from './auth.ts';
 import {
   assertNoResetOrDestructiveOperation,
   isPasswordOrSecretRequest,
-  listAiChangeHistory,
-  rollbackHistoryEntry,
-  undoLastAiChange,
+  nextSessionHistoryId,
+  rollbackSessionEntry,
+  type SessionDataRollbackPayload,
 } from './aiSafety.ts';
 import {
   AiConfigurationError,
@@ -24,8 +31,9 @@ import {
 import {
   executeDesignProposal,
   generateValidatedDesignProposal,
-  rollbackDesignHistoryEntry,
+  rollbackSessionDesignEntry,
   type PreparedDesignProposal,
+  type SessionDesignRollbackPayload,
 } from './aiDesignMode.ts';
 import {
   detectQuickClarificationNeeded,
@@ -46,8 +54,6 @@ const ALLOWED_AI_ROLES = new Set(['owner', 'manager']);
 
 /**
  * Defense-in-depth server-side admin verification on EVERY AI route.
- * Even though adminRouter already runs requireStaff(), aiRouter enforces its own
- * independent session + active staff_users + role verification and disables HTTP caching.
  */
 function requireAiAdminAccess(req: AuthedRequest, res: Response, next: NextFunction) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
@@ -79,6 +85,14 @@ function getEffectiveMonthlyBudget(): number {
   return 5.0;
 }
 
+function normalizeLang(raw?: unknown): SupportedAiLanguage {
+  return raw === 'ur' || raw === 'roman_urdu' ? raw : 'en';
+}
+
+type SignedProposal = (PreparedActionCard | PreparedDesignProposal) & {
+  _proposalToken?: string;
+};
+
 // 1. Admin verification & AI readiness status
 aiRouter.get('/status', (req: AuthedRequest, res) => {
   res.json({
@@ -94,24 +108,14 @@ aiRouter.get('/status', (req: AuthedRequest, res) => {
   });
 });
 
-// 2. Load recent AI chat messages (admin-only)
+// 2. Chat messages are session-only (never stored in DB)
 aiRouter.get('/messages', (_req: AuthedRequest, res) => {
-  const messages = db
-    .prepare(
-      `SELECT id, staff_email, role, language, mode, content, proposed_action_json, history_id, created_at
-       FROM ai_chat_messages
-       ORDER BY id DESC
-       LIMIT 60`
-    )
-    .all()
-    .reverse();
-  res.json({ messages });
+  res.json({ messages: [] });
 });
 
-// 3. Load AI change history (admin-only)
+// 3. Rollback history is session-only (never stored in DB)
 aiRouter.get('/history', (_req: AuthedRequest, res) => {
-  const history = listAiChangeHistory(60);
-  res.json({ history });
+  res.json({ history: [] });
 });
 
 // 4. Load monthly AI usage & budget cap (admin-only)
@@ -143,7 +147,7 @@ aiRouter.get('/usage', (_req: AuthedRequest, res) => {
   });
 });
 
-// 4c. Phase 12: Update monthly AI budget limit (Owner/Manager only)
+// 4c. Update monthly AI budget limit (Owner/Manager only)
 aiRouter.put('/usage/budget', rateLimit('ai_budget', 10, 60_000), (req: AuthedRequest, res) => {
   const parsed = z
     .object({
@@ -165,13 +169,13 @@ aiRouter.put('/usage/budget', rateLimit('ai_budget', 10, 60_000), (req: AuthedRe
   return res.json({ ok: true, monthlyBudgetUsd: nextBudget });
 });
 
-// 4b. Phase 10: Read-only store diagnostic scan for Q&A and problem solving
+// 4b. Read-only store diagnostic scan for Q&A and problem solving
 aiRouter.get('/diagnostics', (_req: AuthedRequest, res) => {
   const report = runStoreDiagnostics();
   res.json({ ok: true, ...report });
 });
 
-// 5. Protected AI chat endpoint (server-side Gemini call, rate-limited, strict guards, language mirroring)
+// 5. Protected AI chat endpoint (server-side Gemini call, rate-limited, session-only history)
 aiRouter.post('/chat', rateLimit('ai_chat', 20, 60_000), async (req: AuthedRequest, res) => {
   const parsed = z
     .object({
@@ -180,6 +184,15 @@ aiRouter.post('/chat', rateLimit('ai_chat', 20, 60_000), async (req: AuthedReque
         .trim()
         .min(1, 'Please enter a command or question.')
         .max(1500, 'Message is too long (max 1500 characters).'),
+      recentTurns: z
+        .array(
+          z.object({
+            role: z.enum(['user', 'assistant']),
+            content: z.string().max(1500),
+          })
+        )
+        .max(6)
+        .optional(),
     })
     .safeParse(req.body);
 
@@ -199,34 +212,26 @@ aiRouter.post('/chat', rateLimit('ai_chat', 20, 60_000), async (req: AuthedReque
     return res.status(400).json({ error: getResetBlockedMessage(userLang) });
   }
 
-  // 2) Enforce password/secret ban BEFORE calling AI or persisting sensitive text
+  // 2) Enforce password/secret ban BEFORE calling AI
   if (isPasswordOrSecretRequest(userText)) {
     recordAudit(staff, 'AI_CHAT_BLOCKED_PASSWORD', 'ai_chat', null);
     return res.json({
       ok: true,
+      messageId: nextSessionHistoryId(),
       mode: 'refusal',
       language: userLang,
       reply: getPasswordRefusalMessage(userLang),
       redirectTab: 'settings',
+      proposedAction: null,
     });
   }
 
-  // 3) Check if command is obviously ambiguous/incomplete -> ask 1 short clarifying question in user's language
+  // 3) Check if command is obviously ambiguous/incomplete
   const quickClarify = detectQuickClarificationNeeded(userText, userLang);
   if (quickClarify) {
-    let clarifyMsgId = 0;
-    db.transaction(() => {
-      db.prepare(
-        'INSERT INTO ai_chat_messages (staff_id, staff_email, role, language, mode, content) VALUES (?, ?, ?, ?, ?, ?)'
-      ).run(staff.id ?? null, staff.email, 'user', userLang, 'qa', userText);
-      const resMsg = db.prepare(
-        'INSERT INTO ai_chat_messages (staff_id, staff_email, role, language, mode, content) VALUES (?, ?, ?, ?, ?, ?)'
-      ).run(staff.id ?? null, staff.email, 'assistant', userLang, 'qa', quickClarify);
-      clarifyMsgId = Number(resMsg.lastInsertRowid);
-    })();
     return res.json({
       ok: true,
-      messageId: clarifyMsgId,
+      messageId: nextSessionHistoryId(),
       mode: 'clarify',
       language: userLang,
       reply: quickClarify,
@@ -247,18 +252,15 @@ aiRouter.post('/chat', rateLimit('ai_chat', 20, 60_000), async (req: AuthedReque
     });
   }
 
-  // 5) Load short recent context from ai_chat_messages (keep prompts small)
-  const recentRows = db
-    .prepare("SELECT role, content FROM ai_chat_messages WHERE role IN ('user', 'assistant') ORDER BY id DESC LIMIT 4")
-    .all() as Array<{ role: 'user' | 'assistant'; content: string }>;
+  const recentTurns = (parsed.data.recentTurns || []).slice(-4);
 
-  // 6) Call Gemini on the server with strict system instruction, detected language, & structured JSON output
+  // 5) Call Gemini on the server
   let aiResult;
   try {
     aiResult = await generateAiStructuredReply({
       userMessage: userText,
       detectedLanguage: userLang,
-      recentTurns: recentRows.reverse(),
+      recentTurns,
     });
   } catch (err: any) {
     if (err instanceof AiConfigurationError) {
@@ -273,7 +275,7 @@ aiRouter.post('/chat', rateLimit('ai_chat', 20, 60_000), async (req: AuthedReque
     ? `${structured.reply}\n\n${structured.language === 'ur' ? 'تجویز' : 'Suggestion'}: ${structured.suggestion}`
     : structured.reply;
 
-  let proposedCardPayload: PreparedActionCard | PreparedDesignProposal | null = null;
+  let proposedCardPayload: SignedProposal | null = null;
 
   if (finalMode === 'data') {
     if (!structured.action) {
@@ -285,7 +287,10 @@ aiRouter.post('/chat', rateLimit('ai_chat', 20, 60_000), async (req: AuthedReque
         finalReply = prepared.reason;
         proposedCardPayload = null;
       } else {
-        proposedCardPayload = prepared.proposal;
+        proposedCardPayload = {
+          ...prepared.proposal,
+          _proposalToken: signSignedData(prepared.proposal),
+        };
         if (!finalReply.includes('?') && !finalReply.includes('؟')) {
           finalReply = `${finalReply}\n\n${prepared.confirmQuestion}`;
         }
@@ -302,7 +307,10 @@ aiRouter.post('/chat', rateLimit('ai_chat', 20, 60_000), async (req: AuthedReque
         finalReply = designRes.reply;
         proposedCardPayload = null;
       } else {
-        proposedCardPayload = designRes.proposal;
+        proposedCardPayload = {
+          ...designRes.proposal,
+          _proposalToken: signSignedData(designRes.proposal),
+        };
         finalReply = designRes.suggestion
           ? `${designRes.reply}\n\n${structured.language === 'ur' ? 'تجویز' : 'Suggestion'}: ${designRes.suggestion}`
           : designRes.reply;
@@ -317,37 +325,14 @@ aiRouter.post('/chat', rateLimit('ai_chat', 20, 60_000), async (req: AuthedReque
     }
   }
 
-  const dbMode: 'data' | 'design' | 'qa' | 'refusal' =
-    finalMode === 'clarify' ? 'qa' : finalMode;
-
-  // 7) Persist messages & AI usage cost atomically
-  let assistantMessageId = 0;
-  db.transaction(() => {
-    db.prepare(
-      'INSERT INTO ai_chat_messages (staff_id, staff_email, role, language, mode, content) VALUES (?, ?, ?, ?, ?, ?)'
-    ).run(staff.id ?? null, staff.email, 'user', structured.language, dbMode, userText);
-
-    const insAssistant = db.prepare(
-      'INSERT INTO ai_chat_messages (staff_id, staff_email, role, language, mode, content, proposed_action_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).run(
-      staff.id ?? null,
-      staff.email,
-      'assistant',
-      structured.language,
-      dbMode,
-      finalReply,
-      proposedCardPayload ? JSON.stringify(proposedCardPayload) : null
-    );
-    assistantMessageId = Number(insAssistant.lastInsertRowid);
-
-    db.prepare(
-      'INSERT INTO ai_usage_logs (staff_id, staff_email, month_key, model, input_tokens, output_tokens, estimated_cost_usd, endpoint) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(staff.id ?? null, staff.email, month, model, inputTokens, outputTokens, estimatedCostUsd, 'chat');
-  })();
+  // 6) Log token usage only (chat messages remain session-only)
+  db.prepare(
+    'INSERT INTO ai_usage_logs (staff_id, staff_email, month_key, model, input_tokens, output_tokens, estimated_cost_usd, endpoint) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(staff.id ?? null, staff.email, month, model, inputTokens, outputTokens, estimatedCostUsd, 'chat');
 
   return res.json({
     ok: true,
-    messageId: assistantMessageId,
+    messageId: nextSessionHistoryId(),
     mode: finalMode,
     language: structured.language,
     reply: finalReply,
@@ -360,43 +345,25 @@ aiRouter.post('/chat', rateLimit('ai_chat', 20, 60_000), async (req: AuthedReque
   });
 });
 
-// 6. Phase 8 + 11: Confirm & apply a pending AI Data or Design proposed change card (never auto-applies)
+// 6. Confirm & permanently apply a pending AI Data or Design change card
 aiRouter.post('/confirm', rateLimit('ai_confirm', 30, 60_000), async (req: AuthedRequest, res) => {
   const parsed = z
     .object({
-      messageId: z.number().int().positive(),
+      proposalToken: z.string().min(10, 'Valid signed proposal token is required.'),
+      commandText: z.string().max(1500).optional(),
+      language: z.enum(['en', 'ur', 'roman_urdu']).optional(),
       confirmDangerous: z.boolean().optional(),
     })
     .safeParse(req.body);
 
   if (!parsed.success) {
-    return res.status(400).json({ error: 'Valid numeric messageId is required.' });
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid confirm request.' });
   }
 
   const staff = req.staff!;
-  const msgRow = db
-    .prepare('SELECT id, role, language, mode, content, proposed_action_json, history_id FROM ai_chat_messages WHERE id = ?')
-    .get(parsed.data.messageId) as
-    | {
-        id: number;
-        role: string;
-        language: string;
-        mode: string;
-        content: string;
-        proposed_action_json: string | null;
-        history_id: number | null;
-      }
-    | undefined;
-
-  if (!msgRow || msgRow.role !== 'assistant' || !msgRow.proposed_action_json) {
-    return res.status(404).json({ error: 'Pending proposed change card not found.' });
-  }
-
-  let proposal: PreparedActionCard | PreparedDesignProposal;
-  try {
-    proposal = JSON.parse(msgRow.proposed_action_json) as PreparedActionCard | PreparedDesignProposal;
-  } catch {
-    return res.status(400).json({ error: 'Stored proposal JSON is invalid.' });
+  const proposal = verifySignedData<PreparedActionCard | PreparedDesignProposal>(parsed.data.proposalToken);
+  if (!proposal || !proposal.mode || !proposal.action) {
+    return res.status(400).json({ error: 'Invalid or tampered proposal signature.' });
   }
 
   if (proposal.action_status !== 'pending') {
@@ -416,53 +383,102 @@ aiRouter.post('/confirm', rateLimit('ai_confirm', 30, 60_000), async (req: Authe
     }
   }
 
-  const lang: SupportedAiLanguage =
-    msgRow.language === 'ur' || msgRow.language === 'roman_urdu' ? msgRow.language : 'en';
-
-  const prevUserMsg = db
-    .prepare("SELECT content FROM ai_chat_messages WHERE role = 'user' AND id < ? ORDER BY id DESC LIMIT 1")
-    .get(msgRow.id) as { content: string } | undefined;
-  const commandText = prevUserMsg?.content || proposal.summary;
+  const lang = normalizeLang(parsed.data.language);
+  const commandText = (parsed.data.commandText || proposal.summary).trim();
 
   try {
-    const applied =
-      proposal.mode === 'design'
-        ? await executeDesignProposal({ proposal, commandText, staff })
-        : executePreparedAction({ proposal, commandText, staff });
+    if (proposal.mode === 'design') {
+      const applied = await executeDesignProposal({ proposal, commandText, staff });
+      const rollbackPayload: SessionDesignRollbackPayload = {
+        historyId: applied.historyId,
+        mode: 'design',
+        filePath: proposal.filePath,
+        contentBeforeGzip: applied.contentBeforeGzip,
+        summary: proposal.summary,
+      };
+      const rollbackToken = signSignedData(rollbackPayload);
+      const updatedProposal: SignedProposal = { ...proposal, action_status: 'applied' };
+      const confirmText = getAppliedSuccessMessage(lang, proposal.summary, applied.historyId);
 
-    const updatedProposal: PreparedActionCard | PreparedDesignProposal = {
-      ...proposal,
-      action_status: 'applied',
+      return res.json({
+        ok: true,
+        status: 'applied',
+        historyId: applied.historyId,
+        updatedProposal,
+        historyEntry: {
+          id: applied.historyId,
+          staff_email: staff.email,
+          staff_name: staff.name || '',
+          mode: 'design' as const,
+          command_text: commandText,
+          action_name: 'design_minimal_diff',
+          target_table: 'design_file',
+          target_id: proposal.filePath,
+          summary: proposal.summary,
+          old_value: JSON.stringify(applied.oldRecord, null, 2),
+          new_value: JSON.stringify(applied.newRecord, null, 2),
+          status: 'applied' as const,
+          created_at: new Date().toISOString(),
+          rollbackToken,
+        },
+        confirmationMessage: {
+          id: nextSessionHistoryId(),
+          role: 'assistant' as const,
+          language: lang,
+          mode: 'design' as const,
+          content: confirmText,
+          history_id: applied.historyId,
+          created_at: new Date().toISOString(),
+        },
+      });
+    }
+
+    const applied = executePreparedAction({ proposal, commandText, staff });
+    const targetIdForRollback =
+      proposal.action === 'create_collection' && (applied.newValue as any)?.id
+        ? String((applied.newValue as any).id)
+        : String(proposal.targetId);
+
+    const rollbackPayload: SessionDataRollbackPayload = {
+      historyId: applied.historyId,
+      mode: 'data',
+      actionName: proposal.action,
+      targetTable: proposal.targetTable,
+      targetId: targetIdForRollback,
+      summary: proposal.summary,
+      oldValue: applied.oldSnapshot ?? {},
+      newValue: applied.newValue ?? {},
     };
+    const rollbackToken = signSignedData(rollbackPayload);
+    const updatedProposal: SignedProposal = { ...proposal, action_status: 'applied' };
     const confirmText = getAppliedSuccessMessage(lang, proposal.summary, applied.historyId);
-    const appliedDbMode = proposal.mode === 'design' ? 'design' : 'data';
-    let confirmMsgId = 0;
-
-    db.transaction(() => {
-      db.prepare('UPDATE ai_chat_messages SET proposed_action_json = ?, history_id = ? WHERE id = ?').run(
-        JSON.stringify(updatedProposal),
-        applied.historyId,
-        msgRow.id
-      );
-      const ins = db
-        .prepare(
-          'INSERT INTO ai_chat_messages (staff_id, staff_email, role, language, mode, content, history_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
-        )
-        .run(staff.id ?? null, staff.email, 'assistant', lang, appliedDbMode, confirmText, applied.historyId);
-      confirmMsgId = Number(ins.lastInsertRowid);
-    })();
 
     return res.json({
       ok: true,
-      messageId: msgRow.id,
       status: 'applied',
       historyId: applied.historyId,
       updatedProposal,
+      historyEntry: {
+        id: applied.historyId,
+        staff_email: staff.email,
+        staff_name: staff.name || '',
+        mode: 'data' as const,
+        command_text: commandText,
+        action_name: proposal.action,
+        target_table: proposal.targetTable,
+        target_id: targetIdForRollback,
+        summary: proposal.summary,
+        old_value: JSON.stringify(applied.oldSnapshot ?? {}, null, 2),
+        new_value: JSON.stringify(applied.newValue ?? {}, null, 2),
+        status: 'applied' as const,
+        created_at: new Date().toISOString(),
+        rollbackToken,
+      },
       confirmationMessage: {
-        id: confirmMsgId,
+        id: nextSessionHistoryId(),
         role: 'assistant' as const,
         language: lang,
-        mode: appliedDbMode,
+        mode: 'data' as const,
         content: confirmText,
         history_id: applied.historyId,
         created_at: new Date().toISOString(),
@@ -470,35 +486,18 @@ aiRouter.post('/confirm', rateLimit('ai_confirm', 30, 60_000), async (req: Authe
     });
   } catch (err: any) {
     const rawReason = err?.message || 'Verification failed.';
-    const failedProposal: PreparedActionCard | PreparedDesignProposal = {
-      ...proposal,
-      action_status: 'failed',
-    };
+    const failedProposal: SignedProposal = { ...proposal, action_status: 'failed' };
     const failText = getApplyFailedRollbackMessage(lang, rawReason);
-    const failedDbMode = proposal.mode === 'design' ? 'design' : 'data';
-    let failMsgId = 0;
-
-    db.transaction(() => {
-      db.prepare('UPDATE ai_chat_messages SET proposed_action_json = ? WHERE id = ?').run(
-        JSON.stringify(failedProposal),
-        msgRow.id
-      );
-      const ins = db
-        .prepare(
-          'INSERT INTO ai_chat_messages (staff_id, staff_email, role, language, mode, content) VALUES (?, ?, ?, ?, ?, ?)'
-        )
-        .run(staff.id ?? null, staff.email, 'assistant', lang, failedDbMode, failText);
-      failMsgId = Number(ins.lastInsertRowid);
-    })();
+    const failedMode = proposal.mode === 'design' ? 'design' : 'data';
 
     return res.status(409).json({
       error: failText,
       updatedProposal: failedProposal,
       failureMessage: {
-        id: failMsgId,
+        id: nextSessionHistoryId(),
         role: 'assistant' as const,
         language: lang,
-        mode: failedDbMode,
+        mode: failedMode,
         content: failText,
         created_at: new Date().toISOString(),
       },
@@ -506,34 +505,23 @@ aiRouter.post('/confirm', rateLimit('ai_confirm', 30, 60_000), async (req: Authe
   }
 });
 
-// 7. Phase 8: Cancel a pending AI proposed change card without touching store data
+// 7. Cancel a pending AI proposed change card without touching store data
 aiRouter.post('/cancel', rateLimit('ai_cancel', 30, 60_000), (req: AuthedRequest, res) => {
   const parsed = z
     .object({
-      messageId: z.number().int().positive(),
+      proposalToken: z.string().min(10, 'Valid signed proposal token is required.'),
+      language: z.enum(['en', 'ur', 'roman_urdu']).optional(),
     })
     .safeParse(req.body);
 
   if (!parsed.success) {
-    return res.status(400).json({ error: 'Valid numeric messageId is required.' });
+    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid cancel request.' });
   }
 
   const staff = req.staff!;
-  const msgRow = db
-    .prepare('SELECT id, role, language, proposed_action_json FROM ai_chat_messages WHERE id = ?')
-    .get(parsed.data.messageId) as
-    | { id: number; role: string; language: string; proposed_action_json: string | null }
-    | undefined;
-
-  if (!msgRow || msgRow.role !== 'assistant' || !msgRow.proposed_action_json) {
-    return res.status(404).json({ error: 'Pending proposed change card not found.' });
-  }
-
-  let proposal: PreparedActionCard | PreparedDesignProposal;
-  try {
-    proposal = JSON.parse(msgRow.proposed_action_json) as PreparedActionCard | PreparedDesignProposal;
-  } catch {
-    return res.status(400).json({ error: 'Stored proposal JSON is invalid.' });
+  const proposal = verifySignedData<PreparedActionCard | PreparedDesignProposal>(parsed.data.proposalToken);
+  if (!proposal || !proposal.mode || !proposal.action) {
+    return res.status(400).json({ error: 'Invalid or tampered proposal signature.' });
   }
 
   if (proposal.action_status !== 'pending') {
@@ -542,29 +530,10 @@ aiRouter.post('/cancel', rateLimit('ai_cancel', 30, 60_000), (req: AuthedRequest
     });
   }
 
-  const lang: SupportedAiLanguage =
-    msgRow.language === 'ur' || msgRow.language === 'roman_urdu' ? msgRow.language : 'en';
-
-  const cancelledProposal: PreparedActionCard | PreparedDesignProposal = {
-    ...proposal,
-    action_status: 'cancelled',
-  };
+  const lang = normalizeLang(parsed.data.language);
+  const cancelledProposal: SignedProposal = { ...proposal, action_status: 'cancelled' };
   const cancelText = getCancelledMessage(lang, proposal.summary);
-  const cancelDbMode = proposal.mode === 'design' ? 'design' : 'data';
-  let cancelMsgId = 0;
-
-  db.transaction(() => {
-    db.prepare('UPDATE ai_chat_messages SET proposed_action_json = ? WHERE id = ?').run(
-      JSON.stringify(cancelledProposal),
-      msgRow.id
-    );
-    const ins = db
-      .prepare(
-        'INSERT INTO ai_chat_messages (staff_id, staff_email, role, language, mode, content) VALUES (?, ?, ?, ?, ?, ?)'
-      )
-      .run(staff.id ?? null, staff.email, 'assistant', lang, cancelDbMode, cancelText);
-    cancelMsgId = Number(ins.lastInsertRowid);
-  })();
+  const cancelMode = proposal.mode === 'design' ? 'design' : 'data';
 
   if (proposal.mode === 'design') {
     recordAudit(staff, 'AI_ACTION_CANCELLED', 'design_file', proposal.filePath, proposal.summary);
@@ -574,115 +543,56 @@ aiRouter.post('/cancel', rateLimit('ai_cancel', 30, 60_000), (req: AuthedRequest
 
   return res.json({
     ok: true,
-    messageId: msgRow.id,
     status: 'cancelled',
     updatedProposal: cancelledProposal,
     cancelMessage: {
-      id: cancelMsgId,
+      id: nextSessionHistoryId(),
       role: 'assistant' as const,
       language: lang,
-      mode: cancelDbMode,
+      mode: cancelMode,
       content: cancelText,
       created_at: new Date().toISOString(),
     },
   });
 });
 
-// 8. Phase 9 + 11: Undo the most recent applied AI change (Data or Design mode)
-aiRouter.post('/undo', rateLimit('ai_undo', 20, 60_000), async (req: AuthedRequest, res) => {
-  const staff = req.staff!;
-  try {
-    const latest = db
-      .prepare("SELECT id, mode FROM ai_change_history WHERE status = 'applied' ORDER BY id DESC LIMIT 1")
-      .get() as { id: number; mode: 'data' | 'design' } | undefined;
-    if (!latest) {
-      return res.status(400).json({ error: 'There is no applied AI change available to undo.' });
-    }
+async function handleSessionRollbackRequest(req: AuthedRequest, res: Response, auditAction: 'AI_UNDO_LAST' | 'AI_ROLLBACK_ENTRY') {
+  const parsed = z
+    .object({
+      rollbackToken: z.string().min(10, 'Valid session rollback token is required.'),
+      language: z.enum(['en', 'ur', 'roman_urdu']).optional(),
+    })
+    .safeParse(req.body);
 
-    const undone =
-      latest.mode === 'design'
-        ? await rollbackDesignHistoryEntry(latest.id, staff)
-        : undoLastAiChange(staff);
-
-    const lastMsg = db
-      .prepare("SELECT language FROM ai_chat_messages WHERE role = 'user' ORDER BY id DESC LIMIT 1")
-      .get() as { language?: string } | undefined;
-    const lang: SupportedAiLanguage =
-      lastMsg?.language === 'ur' || lastMsg?.language === 'roman_urdu' ? lastMsg.language : 'en';
-    const undoText = getRollbackSuccessMessage(lang, undone.summary, undone.historyId);
-
-    const ins = db
-      .prepare(
-        'INSERT INTO ai_chat_messages (staff_id, staff_email, role, language, mode, content, history_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
-      )
-      .run(staff.id ?? null, staff.email, 'assistant', lang, latest.mode, undoText, undone.historyId);
-
-    recordAudit(staff, 'AI_UNDO_LAST', 'ai_change_history', undone.historyId, undone.summary);
-
-    return res.json({
-      ok: true,
-      historyId: undone.historyId,
-      summary: undone.summary,
-      rollbackMessage: {
-        id: Number(ins.lastInsertRowid),
-        role: 'assistant' as const,
-        language: lang,
-        mode: latest.mode,
-        content: undoText,
-        history_id: undone.historyId,
-        created_at: new Date().toISOString(),
-      },
-    });
-  } catch (err: any) {
-    return res.status(400).json({ error: err?.message || 'Unable to undo last change.' });
-  }
-});
-
-// 9. Phase 9 + 11: Rollback any single applied history entry (Data or Design mode)
-aiRouter.post('/rollback/:historyId', rateLimit('ai_rollback', 20, 60_000), async (req: AuthedRequest, res) => {
-  const historyId = Number(req.params.historyId);
-  if (!Number.isInteger(historyId) || historyId <= 0) {
-    return res.status(400).json({ error: 'Valid numeric historyId parameter is required.' });
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'There is no session change available to undo.' });
   }
 
   const staff = req.staff!;
-  try {
-    const rowMeta = db
-      .prepare('SELECT id, mode FROM ai_change_history WHERE id = ?')
-      .get(historyId) as { id: number; mode: 'data' | 'design' } | undefined;
-    if (!rowMeta) {
-      return res.status(404).json({ error: 'History entry not found.' });
-    }
+  const payload = verifySignedData<SessionDataRollbackPayload | SessionDesignRollbackPayload>(parsed.data.rollbackToken);
+  if (!payload || !payload.mode || !payload.historyId) {
+    return res.status(400).json({ error: 'Invalid or tampered rollback token.' });
+  }
 
+  try {
     const restored =
-      rowMeta.mode === 'design'
-        ? await rollbackDesignHistoryEntry(historyId, staff)
-        : rollbackHistoryEntry(historyId, staff);
+      payload.mode === 'design'
+        ? await rollbackSessionDesignEntry(payload, staff)
+        : rollbackSessionEntry(payload, staff);
 
-    const lastMsg = db
-      .prepare("SELECT language FROM ai_chat_messages WHERE role = 'user' ORDER BY id DESC LIMIT 1")
-      .get() as { language?: string } | undefined;
-    const lang: SupportedAiLanguage =
-      lastMsg?.language === 'ur' || lastMsg?.language === 'roman_urdu' ? lastMsg.language : 'en';
+    const lang = normalizeLang(parsed.data.language);
     const rbText = getRollbackSuccessMessage(lang, restored.summary, restored.historyId);
-
-    const ins = db
-      .prepare(
-        'INSERT INTO ai_chat_messages (staff_id, staff_email, role, language, mode, content, history_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
-      )
-      .run(staff.id ?? null, staff.email, 'assistant', lang, rowMeta.mode, rbText, restored.historyId);
-
-    recordAudit(staff, 'AI_ROLLBACK_ENTRY', 'ai_change_history', restored.historyId, restored.summary);
+    recordAudit(staff, auditAction, 'ai_session_rollback', restored.historyId, restored.summary);
 
     return res.json({
       ok: true,
       historyId: restored.historyId,
       summary: restored.summary,
       rollbackMessage: {
-        id: Number(ins.lastInsertRowid),
+        id: nextSessionHistoryId(),
         role: 'assistant' as const,
         language: lang,
-        mode: rowMeta.mode,
+        mode: payload.mode,
         content: rbText,
         history_id: restored.historyId,
         created_at: new Date().toISOString(),
@@ -691,4 +601,14 @@ aiRouter.post('/rollback/:historyId', rateLimit('ai_rollback', 20, 60_000), asyn
   } catch (err: any) {
     return res.status(400).json({ error: err?.message || 'Unable to roll back history entry.' });
   }
+}
+
+// 8. Undo the most recent applied session AI change (Data or Design mode)
+aiRouter.post('/undo', rateLimit('ai_undo', 20, 60_000), async (req: AuthedRequest, res) => {
+  return handleSessionRollbackRequest(req, res, 'AI_UNDO_LAST');
+});
+
+// 9. Rollback any single applied session history entry (Data or Design mode)
+aiRouter.post('/rollback/:historyId', rateLimit('ai_rollback', 20, 60_000), async (req: AuthedRequest, res) => {
+  return handleSessionRollbackRequest(req, res, 'AI_ROLLBACK_ENTRY');
 });
