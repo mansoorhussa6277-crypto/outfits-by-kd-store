@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -38,11 +38,19 @@ import { apiFetch, setAdminMemoryToken } from '../utils/api';
 import { formatMoney } from '../utils/format';
 import { getPaymentStatusMeta } from '../utils/paymentHelpers';
 import { RETURN_DAYS } from '../utils/returnPolicy';
+import { compressFileToWebP } from '../utils/themeDefaults';
 import { Badge, Button, Input, Modal, ProductImage, Skeleton, Tabs } from '../components/ui/DesignSystem';
-import { ProductImageManager } from '../components/admin/ProductImageManager';
-import { ThemeCustomizer } from '../components/admin/ThemeCustomizer';
-import { AiWebsiteEditor } from '../components/admin/AiWebsiteEditor';
 import type { Collection, Order, Product, Review, ShippingZone, StaffUser } from '../types/store';
+
+const ProductImageManager = lazy(() =>
+  import('../components/admin/ProductImageManager').then((m) => ({ default: m.ProductImageManager }))
+);
+const ThemeCustomizer = lazy(() =>
+  import('../components/admin/ThemeCustomizer').then((m) => ({ default: m.ThemeCustomizer }))
+);
+const AiWebsiteEditor = lazy(() =>
+  import('../components/admin/AiWebsiteEditor').then((m) => ({ default: m.AiWebsiteEditor }))
+);
 
 function AdminSectionHeading({
   eyebrow,
@@ -126,6 +134,7 @@ export function AdminPage() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [productSearch, setProductSearch] = useState('');
+  const [productPage, setProductPage] = useState(1);
   const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]);
   const [editingProduct, setEditingProduct] = useState<any | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
@@ -157,60 +166,33 @@ export function AdminPage() {
   const [newStaff, setNewStaff] = useState({ name: '', email: '', password: '', role: 'manager' as 'owner' | 'manager' | 'staff' });
   const [uploadingThemeTarget, setUploadingThemeTarget] = useState<'bg' | 'hero' | 'product' | 'collection' | null>(null);
 
-  const uploadDataUrl = async (dataUrl: string): Promise<string> => {
+  const uploadDataUrl = async (
+    dataUrl: string,
+    category: 'product' | 'hero' | 'general' = 'product'
+  ): Promise<string> => {
     const uploaded = await apiFetch<{ url: string }>('/api/admin/upload', {
       method: 'POST',
       authScope: 'admin',
-      body: JSON.stringify({ dataUrl }),
+      body: JSON.stringify({ dataUrl, category }),
     });
     return uploaded.url;
   };
 
-  const uploadGalleryPhoto = async (file: File): Promise<string> => {
+  const uploadGalleryPhoto = async (
+    file: File,
+    opts?: { maxWidth?: number; maxHeight?: number; maxBytes?: number; category?: 'product' | 'hero' | 'general' }
+  ): Promise<string> => {
     if (!file.type.startsWith('image/')) {
       throw new Error('Please select a valid image file from your gallery.');
     }
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Could not read the selected image.'));
-      reader.onload = () => {
-        const raw = String(reader.result || '');
-        if (file.type === 'image/gif') {
-          resolve(raw);
-          return;
-        }
-        const img = new Image();
-        img.onerror = () => reject(new Error('Invalid image file.'));
-        img.onload = () => {
-          const maxWidth = 2000;
-          let { width, height } = img;
-          if (width > maxWidth || height > maxWidth) {
-            const ratio = Math.min(maxWidth / width, maxWidth / height);
-            width = Math.round(width * ratio);
-            height = Math.round(height * ratio);
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            resolve(raw);
-            return;
-          }
-          ctx.drawImage(img, 0, 0, width, height);
-          const webpUrl = canvas.toDataURL('image/webp', 0.8);
-          if (webpUrl.startsWith('data:image/webp')) {
-            resolve(webpUrl);
-            return;
-          }
-          resolve(canvas.toDataURL('image/jpeg', 0.8));
-        };
-        img.src = raw;
-      };
-      reader.readAsDataURL(file);
+    const category = opts?.category ?? 'general';
+    const maxBytes = opts?.maxBytes ?? (category === 'hero' ? 200 * 1024 : 100 * 1024);
+    const compressed = await compressFileToWebP(file, {
+      maxWidth: opts?.maxWidth ?? (category === 'hero' ? 1920 : 1200),
+      maxHeight: opts?.maxHeight ?? (category === 'hero' ? 1080 : 1600),
+      maxBytes,
     });
-
-    return uploadDataUrl(dataUrl);
+    return uploadDataUrl(compressed.dataUrl, category);
   };
 
   const checkAuth = useCallback(async () => {
@@ -924,6 +906,8 @@ export function AdminPage() {
                                   <img
                                     src={o.payment_proof_signed_url}
                                     alt={`Receipt ${o.order_number}`}
+                                    loading="lazy"
+                                    decoding="async"
                                     className="h-14 w-14 object-cover"
                                   />
                                   <span className="block text-[10px] text-[#c9a45c] text-center mt-0.5">View</span>
@@ -1193,7 +1177,10 @@ export function AdminPage() {
                     <input
                       type="text"
                       value={productSearch}
-                      onChange={(e) => setProductSearch(e.target.value)}
+                      onChange={(e) => {
+                        setProductSearch(e.target.value);
+                        setProductPage(1);
+                      }}
                       placeholder="Filter products..."
                       className="border border-[#262626] bg-[#1a1a1a] px-3 py-1.5 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none min-h-[36px]"
                     />
@@ -1260,9 +1247,14 @@ export function AdminPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#262626] bg-[#121212]">
-                    {products
-                      .filter((p) => p.title.toLowerCase().includes(productSearch.toLowerCase()))
-                      .map((p) => {
+                    {(() => {
+                      const filtered = products.filter((p) =>
+                        p.title.toLowerCase().includes(productSearch.toLowerCase())
+                      );
+                      const pageSize = 12;
+                      const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+                      const safePage = Math.min(productPage, totalPages);
+                      return filtered.slice((safePage - 1) * pageSize, safePage * pageSize).map((p) => {
                         const totalStock = p.variants.reduce((s, v) => s + v.stock_quantity, 0);
                         return (
                           <tr key={p.id} className="hover:bg-[#1a1a1a] transition-colors">
@@ -1344,10 +1336,50 @@ export function AdminPage() {
                             </td>
                           </tr>
                         );
-                      })}
+                      });
+                    })()}
                   </tbody>
                 </table>
               </div>
+
+              {(() => {
+                const filteredCount = products.filter((p) =>
+                  p.title.toLowerCase().includes(productSearch.toLowerCase())
+                ).length;
+                const totalPages = Math.max(1, Math.ceil(filteredCount / 12));
+                const safePage = Math.min(productPage, totalPages);
+                if (totalPages <= 1) return null;
+                return (
+                  <div className="flex items-center justify-between text-xs text-[#8a8a8a] pt-1">
+                    <span className="tabular-nums">
+                      Showing {(safePage - 1) * 12 + 1}–{Math.min(safePage * 12, filteredCount)} of {filteredCount} products
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={safePage <= 1}
+                        onClick={() => setProductPage((prev) => Math.max(1, prev - 1))}
+                      >
+                        Prev
+                      </Button>
+                      <span className="px-2 tabular-nums text-[#f2efe9]">
+                        {safePage} / {totalPages}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setProductPage((prev) => Math.min(totalPages, prev + 1))}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -1816,26 +1848,44 @@ export function AdminPage() {
             </div>
           )}
           {tab === 'theme' && contentData && (
-            <ThemeCustomizer
-              contentData={contentData}
-              setContentData={setContentData}
-              settings={settings}
-              uploadGalleryPhoto={uploadGalleryPhoto}
-              uploadDataUrl={uploadDataUrl}
-              refreshBootstrap={refreshBootstrap}
-              loadTab={loadTab}
-              showToast={showToast}
-            />
+            <Suspense
+              fallback={
+                <div className="space-y-4">
+                  <Skeleton className="h-24 w-full bg-[#121212] border border-[#262626]" />
+                  <Skeleton className="h-80 w-full bg-[#121212] border border-[#262626]" />
+                </div>
+              }
+            >
+              <ThemeCustomizer
+                contentData={contentData}
+                setContentData={setContentData}
+                settings={settings}
+                uploadGalleryPhoto={uploadGalleryPhoto}
+                uploadDataUrl={uploadDataUrl}
+                refreshBootstrap={refreshBootstrap}
+                loadTab={loadTab}
+                showToast={showToast}
+              />
+            </Suspense>
           )}
 
           {/* 10b. AI WEBSITE EDITOR (OWNER / MANAGER ONLY) */}
           {tab === 'ai-editor' && (staff.role === 'owner' || staff.role === 'manager') && (
-            <AiWebsiteEditor
-              staffRole={staff.role}
-              onOpenSettings={() => setTab('settings')}
-              onStoreMutated={refreshBootstrap}
-              showToast={showToast}
-            />
+            <Suspense
+              fallback={
+                <div className="space-y-4">
+                  <Skeleton className="h-16 w-full bg-[#121212] border border-[#262626]" />
+                  <Skeleton className="h-[60vh] w-full bg-[#121212] border border-[#262626]" />
+                </div>
+              }
+            >
+              <AiWebsiteEditor
+                staffRole={staff.role}
+                onOpenSettings={() => setTab('settings')}
+                onStoreMutated={refreshBootstrap}
+                showToast={showToast}
+              />
+            </Suspense>
           )}
 
           {/* 11. SETTINGS */}
@@ -2786,19 +2836,21 @@ export function AdminPage() {
             </div>
 
             {/* Images (Cropper, Focal Point, Drag Reorder & Live Card/Detail Previews) */}
-            <ProductImageManager
-              productTitle={editingProduct.title || ''}
-              images={editingProduct.images || []}
-              imageFit={editingProduct.image_fit === 'contain' ? 'contain' : 'cover'}
-              onChangeImages={(nextImages) =>
-                setEditingProduct((prev: any) => ({ ...prev, images: nextImages }))
-              }
-              onChangeImageFit={(nextFit) =>
-                setEditingProduct((prev: any) => ({ ...prev, image_fit: nextFit }))
-              }
-              uploadDataUrl={uploadDataUrl}
-              showToast={showToast}
-            />
+            <Suspense fallback={<Skeleton className="h-56 w-full bg-[#121212] border border-[#262626]" />}>
+              <ProductImageManager
+                productTitle={editingProduct.title || ''}
+                images={editingProduct.images || []}
+                imageFit={editingProduct.image_fit === 'contain' ? 'contain' : 'cover'}
+                onChangeImages={(nextImages) =>
+                  setEditingProduct((prev: any) => ({ ...prev, images: nextImages }))
+                }
+                onChangeImageFit={(nextFit) =>
+                  setEditingProduct((prev: any) => ({ ...prev, image_fit: nextFit }))
+                }
+                uploadDataUrl={uploadDataUrl}
+                showToast={showToast}
+              />
+            </Suspense>
 
             {/* Variants Matrix */}
             <div className="space-y-2 border-t border-[#262626] pt-4">
@@ -3245,6 +3297,8 @@ export function AdminPage() {
               <img
                 src={approvingOrder.payment_proof_signed_url}
                 alt="Payment receipt"
+                loading="lazy"
+                decoding="async"
                 className="w-full max-h-60 object-contain border border-[#262626] bg-[#0a0a0a]"
               />
             )}
@@ -3366,6 +3420,8 @@ export function AdminPage() {
             <img
               src={proofPreviewUrl}
               alt="Customer payment receipt"
+              loading="lazy"
+              decoding="async"
               className="w-full max-h-[75vh] object-contain border border-[#262626] bg-[#0a0a0a]"
             />
             <div className="flex justify-end">

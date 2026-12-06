@@ -30,7 +30,7 @@ interface ProductImageManagerProps {
   imageFit: 'cover' | 'contain';
   onChangeImages: (next: EditableProductImage[]) => void;
   onChangeImageFit: (fit: 'cover' | 'contain') => void;
-  uploadDataUrl: (dataUrl: string) => Promise<string>;
+  uploadDataUrl: (dataUrl: string, category?: 'product' | 'hero' | 'general') => Promise<string>;
   showToast: (msg: string, tone?: 'neutral' | 'success' | 'error') => void;
 }
 
@@ -112,7 +112,7 @@ export function ProductImageManager({
       return;
     }
 
-    // Multiple files: auto-compress each to WebP <= 480KB and upload
+    // Multiple files: auto-compress each to WebP <= 100KB and upload
     setUploading(true);
     try {
       const added: EditableProductImage[] = [];
@@ -121,9 +121,9 @@ export function ProductImageManager({
         const compressed = await compressFileToWebP(file, {
           maxWidth: 1200,
           maxHeight: 1600,
-          maxBytes: 480 * 1024,
+          maxBytes: 100 * 1024,
         });
-        const uploadedUrl = await uploadDataUrl(compressed.dataUrl);
+        const uploadedUrl = await uploadDataUrl(compressed.dataUrl, 'product');
         added.push({
           url: uploadedUrl,
           alt_text: productTitle || 'Product photo',
@@ -135,7 +135,7 @@ export function ProductImageManager({
         const next = [...images, ...added];
         onChangeImages(next);
         setSelectedIdx(images.length);
-        showToast(`Uploaded ${added.length} WebP image(s) (under 500KB each)`, 'success');
+        showToast(`Uploaded ${added.length} WebP image(s) (≤100KB each)`, 'success');
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to upload images', 'error');
@@ -222,8 +222,8 @@ export function ProductImageManager({
         ctx.drawImage(imgEl, 0, 0, outW, outH);
       }
 
-      const compressed = await canvasToCompressedWebP(canvas, 480 * 1024);
-      const uploadedUrl = await uploadDataUrl(compressed.dataUrl);
+      const compressed = await canvasToCompressedWebP(canvas, 100 * 1024);
+      const uploadedUrl = await uploadDataUrl(compressed.dataUrl, 'product');
 
       if (cropSession.replaceIdx !== null && images[cropSession.replaceIdx]) {
         const next = [...images];

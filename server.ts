@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import fs from 'fs';
 import path from 'path';
@@ -55,7 +56,8 @@ process.on('unhandledRejection', (reason) => {
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '8mb' }));
+app.use(compression({ threshold: 1024 }));
+app.use(express.json({ limit: '12mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(cookieParser());
 
@@ -66,17 +68,19 @@ if (!fs.existsSync(uploadsDir)) {
 getProofsDir();
 app.use(
   '/uploads',
-  (_req, res, next) => {
+  (req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    const filename = path.basename(req.path || '');
+    if (filename.startsWith('hero-') && !req.query.v) {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    }
     next();
   },
   express.static(uploadsDir, {
-    maxAge: '7d',
-    setHeaders: (res, filePath) => {
-      if (path.basename(filePath).startsWith('hero-')) {
-        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-      }
-    },
+    etag: true,
+    lastModified: true,
   })
 );
 
@@ -361,9 +365,13 @@ app.get('/api/bootstrap', attachCustomer, (req: AuthedRequest, res) => {
 // --- Home Page Aggregated Data ---
 app.get('/api/home', (_req, res) => {
   const allProducts = hydrateProducts();
-  const featuredProducts = allProducts.filter((p) => p.is_featured === 1);
-  const newArrivals = [...allProducts].sort((a, b) => (b.is_new - a.is_new) || b.created_at.localeCompare(a.created_at));
-  const bestSellers = [...allProducts].sort((a, b) => (b.sales_count || 0) - (a.sales_count || 0));
+  const featuredProducts = allProducts.filter((p) => p.is_featured === 1).slice(0, 12);
+  const newArrivals = [...allProducts]
+    .sort((a, b) => (b.is_new - a.is_new) || b.created_at.localeCompare(a.created_at))
+    .slice(0, 12);
+  const bestSellers = [...allProducts]
+    .sort((a, b) => (b.sales_count || 0) - (a.sales_count || 0))
+    .slice(0, 12);
 
   const reviews = db
     .prepare(
@@ -382,7 +390,6 @@ app.get('/api/home', (_req, res) => {
     featuredProducts,
     newArrivals,
     bestSellers,
-    allProducts,
     reviews,
     blogPosts,
   });
@@ -435,7 +442,7 @@ app.get('/api/collections/:slug', (req, res) => {
   const minRating = req.query.rating ? Number(req.query.rating) : 0;
   const sort = String(req.query.sort || 'featured');
   const page = Math.max(1, Number(req.query.page || 1));
-  const limit = Math.min(48, Math.max(1, Number(req.query.limit || 24)));
+  const limit = Math.min(48, Math.max(1, Number(req.query.limit || 12)));
 
   let filtered = baseProducts.filter((p) => {
     const prices = p.variants.map((v) => v.price);
@@ -2130,6 +2137,7 @@ async function startServer() {
       app.get(['/favicon.ico', '/favicon.svg'], (req, res, next) => {
         const target = path.join(publicDir, req.path.replace(/^\/+/, ''));
         if (fs.existsSync(target)) {
+          res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
           return res.sendFile(target);
         }
         return next();
@@ -2240,11 +2248,29 @@ export class ErrorOverlay extends HTMLElement {}
       if (!fs.existsSync(path.join(distPath, 'index.html'))) {
         console.warn('[Startup] Warning: dist/index.html not found. Run "npm run build" before starting in production.');
       }
-      app.use(express.static(distPath));
+      app.use(
+        express.static(distPath, {
+          etag: true,
+          lastModified: true,
+          setHeaders: (res, filePath) => {
+            const rel = path.relative(distPath, filePath).replace(/\\/g, '/');
+            if (rel === 'index.html') {
+              res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+            } else if (rel.startsWith('assets/')) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            } else if (rel.startsWith('src/assets/')) {
+              res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+            } else {
+              res.setHeader('Cache-Control', 'public, max-age=86400');
+            }
+          },
+        })
+      );
       app.get('*', (req, res) => {
         if (req.path.startsWith('/api/')) {
           return res.status(404).json({ error: 'Not found.' });
         }
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
         res.sendFile(path.join(distPath, 'index.html'));
       });
     }

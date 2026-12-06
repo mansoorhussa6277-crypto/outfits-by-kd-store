@@ -16,13 +16,15 @@
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
+    "@types/compression": "^1.8.1",
+    "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
+    "sharp": "^0.35.6",
     "sql.js": "^1.17.0",
     "zod": "^4.6.7"
   },

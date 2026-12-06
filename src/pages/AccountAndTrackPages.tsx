@@ -5,7 +5,7 @@ import { apiFetch } from '../utils/api';
 import { formatMoney } from '../utils/format';
 import { getReturnDays, getReturnPolicyStatement } from '../utils/returnPolicy';
 import { canPayOrderNow, getPaymentStatusMeta, saveOrderPaymentToken } from '../utils/paymentHelpers';
-import { Accordion, Badge, Button, Input, ProductCard, ProductImage, Tabs } from '../components/ui/DesignSystem';
+import { Accordion, Badge, Button, Input, ProductCard, ProductCardSkeleton, ProductImage, Skeleton, Tabs } from '../components/ui/DesignSystem';
 import type { BlogPost, CustomerAddress, Order, Product, ReturnRequest, StaticPage } from '../types/store';
 
 export function AccountPage() {
@@ -572,13 +572,24 @@ export function TrackOrderPage() {
 export function WishlistPage() {
   const { wishlistIds, navigate } = useStore();
   const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
     apiFetch<{ products: Product[] }>('/api/collections/all?limit=48')
       .then((res) => {
-        setProducts((res.products || []).filter((p) => wishlistIds.includes(p.id)));
+        if (!cancelled) {
+          setProducts((res.products || []).filter((p) => wishlistIds.includes(p.id)));
+        }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [wishlistIds]);
 
   return (
@@ -586,7 +597,13 @@ export function WishlistPage() {
       <div className="border-b border-[#262626] pb-4">
         <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Saved Wishlist ({products.length})</h1>
       </div>
-      {products.length === 0 ? (
+      {loading ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-[12px] md:gap-[20px]">
+          {[1, 2, 3, 4].map((i) => (
+            <ProductCardSkeleton key={i} />
+          ))}
+        </div>
+      ) : products.length === 0 ? (
         <div className="py-16 text-center space-y-3">
           <p className="text-sm text-[#8a8a8a]">Your wishlist is currently empty.</p>
           <Button onClick={() => navigate('/collections/all')}>Explore Pieces</Button>
@@ -606,14 +623,68 @@ export function BlogListPage({ slug }: { slug?: string }) {
   const { navigate } = useStore();
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [single, setSingle] = useState<{ post: BlogPost; related: BlogPost[] } | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
     if (slug) {
-      apiFetch<any>(`/api/blog/${slug}`).then(setSingle).catch(() => setSingle(null));
+      apiFetch<any>(`/api/blog/${slug}`)
+        .then((res) => {
+          if (!cancelled) setSingle(res);
+        })
+        .catch(() => {
+          if (!cancelled) setSingle(null);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
     } else {
-      apiFetch<{ posts: BlogPost[] }>('/api/blog').then((r) => setPosts(r.posts || []));
+      apiFetch<{ posts: BlogPost[] }>('/api/blog')
+        .then((r) => {
+          if (!cancelled) setPosts(r.posts || []);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
     }
+    return () => {
+      cancelled = true;
+    };
   }, [slug]);
+
+  if (loading) {
+    return slug ? (
+      <div className="mx-auto max-w-3xl px-4 py-12 space-y-6">
+        <Skeleton className="h-4 w-36" />
+        <Skeleton className="h-10 w-3/4" />
+        <Skeleton className="aspect-[16/9] w-full border border-[#262626]" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="h-4 w-2/3" />
+      </div>
+    ) : (
+      <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8 py-12 space-y-8">
+        <div className="border-b border-[#262626] pb-4 space-y-2">
+          <Skeleton className="h-9 w-56" />
+          <Skeleton className="h-4 w-80" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          {[1, 2].map((i) => (
+            <div key={i} className="border border-[#262626] bg-[#131313] overflow-hidden">
+              <Skeleton className="aspect-[16/9] w-full" />
+              <div className="p-6 space-y-2">
+                <Skeleton className="h-3 w-28" />
+                <Skeleton className="h-6 w-3/4" />
+                <Skeleton className="h-4 w-full" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   if (slug && single) {
     return (
@@ -807,8 +878,16 @@ export function StaticContentPage({ slug }: { slug: string }) {
 
   if (!page) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-20 text-center">
-        <p className="text-sm text-[#8a8a8a]">Loading studio document...</p>
+      <div className="mx-auto max-w-3xl px-4 py-12 space-y-6">
+        <Skeleton className="h-9 w-64 border-b border-[#262626]" />
+        <Skeleton className="h-12 w-full border border-[#262626]" />
+        <div className="space-y-3">
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-11/12" />
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-3/4" />
+        </div>
       </div>
     );
   }

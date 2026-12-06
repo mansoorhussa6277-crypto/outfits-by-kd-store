@@ -3,7 +3,7 @@ import { Filter, SlidersHorizontal } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../utils/api';
 import { formatMoney } from '../utils/format';
-import { Button, Drawer, ProductCard, ProductImage, Skeleton } from '../components/ui/DesignSystem';
+import { Button, Drawer, ProductCard, ProductCardSkeleton, ProductImage, Skeleton } from '../components/ui/DesignSystem';
 import type { Collection, Product } from '../types/store';
 
 export function CollectionPage({ slug, isSearch = false }: { slug: string; isSearch?: boolean }) {
@@ -49,6 +49,8 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
     navigate(isSearch && q ? `/search?q=${encodeURIComponent(q)}` : `/collections/${slug}`);
   };
 
+  const ITEMS_PER_PAGE = 12;
+
   useEffect(() => {
     setLoading(true);
     if (isSearch) {
@@ -61,6 +63,8 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
           if (priceMax) list = list.filter((p) => (p.variants[0]?.price || 0) <= Number(priceMax));
           if (sort === 'price_asc') list.sort((a, b) => (a.variants[0]?.price || 0) - (b.variants[0]?.price || 0));
           if (sort === 'price_desc') list.sort((a, b) => (b.variants[0]?.price || 0) - (a.variants[0]?.price || 0));
+          const computedPages = Math.max(1, Math.ceil(list.length / ITEMS_PER_PAGE));
+          const safePage = Math.min(Math.max(1, page), computedPages);
           setCollection({
             id: 0,
             title: q ? `Search Results for "${q}"` : 'Search Catalog',
@@ -71,17 +75,20 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
             rules: [],
             sort_order: 0,
           });
-          setProducts(list);
           setTotalCount(list.length);
-          setTotalPages(1);
+          setTotalPages(computedPages);
+          setProducts(list.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE));
         })
         .catch(() => {})
         .finally(() => setLoading(false));
       return;
     }
 
-    const qs = routePath.includes('?') ? routePath.split('?')[1] : '';
-    apiFetch<any>(`/api/collections/${slug}${qs ? `?${qs}` : ''}`)
+    const reqParams = new URLSearchParams(routePath.includes('?') ? routePath.split('?')[1] : '');
+    if (!reqParams.has('limit')) {
+      reqParams.set('limit', String(ITEMS_PER_PAGE));
+    }
+    apiFetch<any>(`/api/collections/${slug}?${reqParams.toString()}`)
       .then((res) => {
         setCollection(res.collection);
         setProducts(res.products);
@@ -91,7 +98,7 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
       })
       .catch(() => setCollection(null))
       .finally(() => setLoading(false));
-  }, [slug, routePath, isSearch, q, size, color, inStock, priceMax, sort]);
+  }, [slug, routePath, isSearch, q, size, color, inStock, priceMax, sort, page]);
 
   const FilterPanel = () => (
     <div className="space-y-6 text-sm text-[#f2efe9]">
@@ -245,21 +252,29 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
   return (
     <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] py-8 space-y-8">
       {/* Collection Banner */}
-      {collection && (
-        <div className="border border-[#262626] bg-[#131313] overflow-hidden grid grid-cols-1 md:grid-cols-12">
-          <div className="md:col-span-8 p-6 sm:p-10 flex flex-col justify-center space-y-2">
-            <p className="text-[11px] uppercase tracking-[3px] text-[#c9a45c]">
-              {collection.type === 'automatic' ? 'Curated Edit' : 'Atelier Collection'}
-            </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#f2efe9]">{collection.title}</h1>
-            <p className="text-sm text-[#8a8a8a] max-w-2xl leading-relaxed">{collection.description}</p>
-          </div>
-          {collection.image && (
-            <div className="md:col-span-4 aspect-[4/3] md:aspect-auto">
-              <ProductImage src={collection.image} alt={collection.title} className="h-full w-full" />
-            </div>
-          )}
+      {loading && !collection ? (
+        <div className="border border-[#262626] bg-[#131313] p-6 sm:p-10 space-y-3">
+          <Skeleton className="h-3 w-28" />
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-4 w-full max-w-xl" />
         </div>
+      ) : (
+        collection && (
+          <div className="border border-[#262626] bg-[#131313] overflow-hidden grid grid-cols-1 md:grid-cols-12">
+            <div className="md:col-span-8 p-6 sm:p-10 flex flex-col justify-center space-y-2">
+              <p className="text-[11px] uppercase tracking-[3px] text-[#c9a45c]">
+                {collection.type === 'automatic' ? 'Curated Edit' : 'Atelier Collection'}
+              </p>
+              <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#f2efe9]">{collection.title}</h1>
+              <p className="text-sm text-[#8a8a8a] max-w-2xl leading-relaxed">{collection.description}</p>
+            </div>
+            {collection.image && (
+              <div className="md:col-span-4 aspect-[4/3] md:aspect-auto">
+                <ProductImage src={collection.image} alt={collection.title} className="h-full w-full" />
+              </div>
+            )}
+          </div>
+        )
       )}
 
       {/* Toolbar: Count, Mobile Filter Button & Sorting */}
@@ -306,7 +321,7 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
           {loading ? (
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-[12px] md:gap-[20px]">
               {[1, 2, 3, 4, 5, 6].map((i) => (
-                <Skeleton key={i} className="aspect-[3/4] w-full" />
+                <ProductCardSkeleton key={i} />
               ))}
             </div>
           ) : products.length === 0 ? (

@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, MessageCircle, RotateCcw, Truck } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../utils/api';
 import { hexToRgba, normalizeHeroConfig, resolveHeroBannerSources } from '../utils/themeDefaults';
 import { getReturnDays } from '../utils/returnPolicy';
-import { Button, ProductCard, ProductImage, RatingStars, Skeleton, Tabs } from '../components/ui/DesignSystem';
+import { Button, ProductCard, ProductCardSkeleton, ProductImage, RatingStars, Skeleton, Tabs } from '../components/ui/DesignSystem';
 import type { BlogPost, HeroSlide, HomepageSection, Product, Review } from '../types/store';
 
 function RevealSection({ children, className = '' }: { children: React.ReactNode; className?: string }) {
@@ -162,12 +161,9 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
 
       {/* Slide Content: small label, heading, short line, sharp button with hover fill */}
       <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 md:px-[24px] lg:px-12">
-        <motion.div
+        <div
           key={current.id}
-          initial={hasInteractedRef.current ? { opacity: 0, y: 12 } : false}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: 'easeOut' }}
-          className={`flex flex-col gap-4 max-w-2xl ${alignWrapperClass}`}
+          className={`${hasInteractedRef.current ? 'hero-slide-enter ' : ''}flex flex-col gap-4 max-w-2xl ${alignWrapperClass}`}
           style={{ color: current.textColor || '#f2efe9' }}
         >
           {current.eyebrow && (
@@ -197,7 +193,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
               </button>
             </div>
           )}
-        </motion.div>
+        </div>
       </div>
 
       {/* Sharp Slider Arrows */}
@@ -342,10 +338,24 @@ export function HomePage() {
     return (
       <div className="space-y-[40px] md:space-y-[56px] lg:space-y-[80px] pb-16">
         <Skeleton className="min-h-[70svh] lg:min-h-[86svh] w-full bg-[#0f0f0f] border-b border-[#1c1c1c]" />
-        <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] grid grid-cols-2 lg:grid-cols-4 gap-[12px] md:gap-[20px]">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="aspect-[3/4] w-full bg-[#121212]" />
-          ))}
+        <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] space-y-6">
+          <div className="flex flex-col items-center gap-3">
+            <Skeleton className="h-3 w-36" />
+            <Skeleton className="h-8 w-64" />
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-[12px] md:gap-0 border-y border-[#262626]">
+            {[1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="aspect-[3/4] w-full border border-[#262626] md:border-y-0" />
+            ))}
+          </div>
+        </div>
+        <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] space-y-6">
+          <Skeleton className="h-7 w-56" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-[12px] md:gap-[20px]">
+            {[1, 2, 3, 4].map((i) => (
+              <ProductCardSkeleton key={i} />
+            ))}
+          </div>
         </div>
       </div>
     );

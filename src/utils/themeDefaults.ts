@@ -188,12 +188,12 @@ export function dataUrlByteSize(dataUrl: string): number {
 
 export async function canvasToCompressedWebP(
   canvas: HTMLCanvasElement,
-  maxBytes = 480 * 1024
+  maxBytes = 100 * 1024
 ): Promise<{ dataUrl: string; width: number; height: number; byteSize: number }> {
   let workingCanvas = canvas;
-  const qualities = [0.85, 0.78, 0.7, 0.6, 0.5];
+  const qualities = [0.85, 0.78, 0.7, 0.6, 0.5, 0.4, 0.32];
 
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 5; pass++) {
     for (const q of qualities) {
       let url = workingCanvas.toDataURL('image/webp', q);
       if (!url.startsWith('data:image/webp')) {
@@ -204,9 +204,11 @@ export async function canvasToCompressedWebP(
         return { dataUrl: url, width: workingCanvas.width, height: workingCanvas.height, byteSize: size };
       }
     }
-    // Downscale by 20% and retry if still larger than maxBytes
-    const nextW = Math.max(480, Math.round(workingCanvas.width * 0.8));
-    const nextH = Math.max(480, Math.round(workingCanvas.height * 0.8));
+    const minEdge = Math.min(workingCanvas.width, workingCanvas.height);
+    if (minEdge <= 280) break;
+    const scale = 0.78;
+    const nextW = Math.max(240, Math.round(workingCanvas.width * scale));
+    const nextH = Math.max(240, Math.round(workingCanvas.height * scale));
     const scaled = document.createElement('canvas');
     scaled.width = nextW;
     scaled.height = nextH;
@@ -216,9 +218,9 @@ export async function canvasToCompressedWebP(
     workingCanvas = scaled;
   }
 
-  let fallbackUrl = workingCanvas.toDataURL('image/webp', 0.65);
+  let fallbackUrl = workingCanvas.toDataURL('image/webp', 0.32);
   if (!fallbackUrl.startsWith('data:image/webp')) {
-    fallbackUrl = workingCanvas.toDataURL('image/jpeg', 0.7);
+    fallbackUrl = workingCanvas.toDataURL('image/jpeg', 0.55);
   }
   return {
     dataUrl: fallbackUrl,
@@ -234,7 +236,7 @@ export async function compressFileToWebP(
 ): Promise<{ dataUrl: string; width: number; height: number; byteSize: number }> {
   const maxWidth = opts.maxWidth ?? 1600;
   const maxHeight = opts.maxHeight ?? 1600;
-  const maxBytes = opts.maxBytes ?? 480 * 1024;
+  const maxBytes = opts.maxBytes ?? 100 * 1024;
 
   const raw = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();

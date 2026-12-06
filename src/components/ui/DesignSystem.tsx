@@ -239,7 +239,19 @@ export function Tabs({
 }
 
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <div className={`bg-[#141414] ${className}`} />;
+  return <div className={`animate-pulse bg-[#141414] ${className}`} aria-hidden="true" />;
+}
+
+export function ProductCardSkeleton() {
+  return (
+    <div className="flex flex-col" aria-hidden="true">
+      <Skeleton className="aspect-[3/4] w-full border border-[#262626]" />
+      <div className="mt-2.5 space-y-1.5">
+        <Skeleton className="h-3.5 w-3/4" />
+        <Skeleton className="h-4 w-1/3" />
+      </div>
+    </div>
+  );
 }
 
 /**

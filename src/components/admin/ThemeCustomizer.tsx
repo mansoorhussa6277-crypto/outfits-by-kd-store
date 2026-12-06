@@ -43,8 +43,11 @@ interface ThemeCustomizerProps {
   };
   setContentData: React.Dispatch<React.SetStateAction<any>>;
   settings: any;
-  uploadGalleryPhoto: (file: File) => Promise<string>;
-  uploadDataUrl: (dataUrl: string) => Promise<string>;
+  uploadGalleryPhoto: (
+    file: File,
+    opts?: { maxWidth?: number; maxHeight?: number; maxBytes?: number; category?: 'product' | 'hero' | 'general' }
+  ) => Promise<string>;
+  uploadDataUrl: (dataUrl: string, category?: 'product' | 'hero' | 'general') => Promise<string>;
   refreshBootstrap: () => Promise<void>;
   loadTab: () => void;
   showToast: (msg: string, tone?: 'neutral' | 'success' | 'error') => void;
@@ -203,8 +206,8 @@ export function ThemeCustomizer({
       showToast('Sirf JPG, PNG, ya WebP image allowed hai.', 'error');
       return;
     }
-    if (file.size > 1024 * 1024) {
-      showToast('Image size 1 MB ya us se kam hona chahiye.', 'error');
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('Source image size 10 MB ya us se kam hona chahiye.', 'error');
       return;
     }
     const targetIdx = activeSlideIdx;
@@ -213,8 +216,8 @@ export function ThemeCustomizer({
     try {
       const compressed = await compressFileToWebP(file, {
         maxWidth: target === 'desktop' ? 1920 : 1080,
-        maxHeight: target === 'desktop' ? 800 : 1350,
-        maxBytes: 900 * 1024,
+        maxHeight: target === 'desktop' ? 900 : 1350,
+        maxBytes: 200 * 1024,
       });
       const res = await apiFetch<{
         ok: boolean;
@@ -233,7 +236,10 @@ export function ThemeCustomizer({
       patchSingleHeroSlot(targetIdx, target, res.url);
       setPreviewSlideIdx(targetIdx);
       await refreshBootstrap();
-      showToast(`${target === 'desktop' ? 'Desktop / PC' : 'Mobile'} banner image uploaded`, 'success');
+      showToast(
+        `${target === 'desktop' ? 'Desktop / PC' : 'Mobile'} banner WebP uploaded (${Math.round(compressed.byteSize / 1024)}KB)`,
+        'success'
+      );
     } catch (err: any) {
       showToast(err.message || 'Failed to upload banner image', 'error');
     } finally {
@@ -1311,7 +1317,12 @@ export function ThemeCustomizer({
                   if (!file) return;
                   setUploadingTarget('bg');
                   try {
-                    const url = await uploadGalleryPhoto(file);
+                    const url = await uploadGalleryPhoto(file, {
+                      maxWidth: 1920,
+                      maxHeight: 1080,
+                      maxBytes: 200 * 1024,
+                      category: 'hero',
+                    });
                     await apiFetch('/api/admin/theme-background', {
                       method: 'PATCH',
                       authScope: 'admin',

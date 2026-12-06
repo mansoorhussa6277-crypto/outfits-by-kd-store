@@ -3,6 +3,7 @@ import { z } from 'zod';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import sharp from 'sharp';
 import { db } from './db.ts';
 import {
   AuthedRequest,
@@ -1439,7 +1440,7 @@ adminRouter.put('/homepage-sections', (req: AuthedRequest, res) => {
   res.json({ ok: true });
 });
 
-adminRouter.post('/hero-banner/:slot', (req: AuthedRequest, res) => {
+adminRouter.post('/hero-banner/:slot', async (req: AuthedRequest, res) => {
   const slot = String(req.params.slot || '').toLowerCase();
   if (slot !== 'desktop' && slot !== 'mobile') {
     return res.status(400).json({ error: 'Banner slot must be desktop or mobile.' });
@@ -1462,8 +1463,17 @@ adminRouter.post('/hero-banner/:slot', (req: AuthedRequest, res) => {
   }
 
   const buffer = Buffer.from(match[2], 'base64');
-  if (buffer.length === 0 || buffer.length > 1024 * 1024) {
-    return res.status(400).json({ error: 'Hero banner image must be 1 MB or smaller.' });
+  if (buffer.length === 0 || buffer.length > 8 * 1024 * 1024) {
+    return res.status(400).json({ error: 'Hero banner image must be 8 MB or smaller.' });
+  }
+
+  const maxWidth = slot === 'desktop' ? 1920 : 1080;
+  const maxHeight = slot === 'desktop' ? 900 : 1350;
+  let webpBuffer: Buffer;
+  try {
+    webpBuffer = await compressBufferToWebP(buffer, 200 * 1024, maxWidth, maxHeight);
+  } catch {
+    return res.status(400).json({ error: 'Unable to process hero banner image.' });
   }
 
   const heroRow = db.prepare("SELECT * FROM homepage_sections WHERE type = 'hero'").get() as any;
@@ -1512,7 +1522,7 @@ adminRouter.post('/hero-banner/:slot', (req: AuthedRequest, res) => {
     return res.status(400).json({ error: 'Invalid upload path.' });
   }
 
-  fs.writeFileSync(targetPath, buffer);
+  fs.writeFileSync(targetPath, webpBuffer);
   const url = `/uploads/${filename}?v=${Date.now()}`;
 
   // Update ONLY the requested slot field; never touch or overwrite the opposite field
@@ -1713,10 +1723,46 @@ function isSafeImagePath(val: unknown): string {
   return '';
 }
 
-adminRouter.post('/upload', (req: AuthedRequest, res) => {
+async function compressBufferToWebP(
+  inputBuffer: Buffer,
+  maxBytes: number,
+  maxWidth: number,
+  maxHeight: number
+): Promise<Buffer> {
+  const meta = await sharp(inputBuffer, { failOn: 'none' }).metadata();
+  const baseW = Math.min(meta.width || maxWidth, maxWidth);
+  const baseH = Math.min(meta.height || maxHeight, maxHeight);
+  const qualities = [82, 72, 62, 52, 42, 34];
+
+  for (let pass = 0; pass < 5; pass++) {
+    const scale = Math.pow(0.78, pass);
+    const targetW = Math.max(240, Math.round(baseW * scale));
+    const targetH = Math.max(240, Math.round(baseH * scale));
+    const resized = await sharp(inputBuffer, { failOn: 'none' })
+      .rotate()
+      .resize({ width: targetW, height: targetH, fit: 'inside', withoutEnlargement: true })
+      .toBuffer();
+
+    for (const quality of qualities) {
+      const candidate = await sharp(resized).webp({ quality, effort: 4 }).toBuffer();
+      if (candidate.length <= maxBytes) {
+        return candidate;
+      }
+    }
+  }
+
+  return sharp(inputBuffer, { failOn: 'none' })
+    .rotate()
+    .resize({ width: Math.max(240, Math.round(baseW * 0.45)), height: Math.max(240, Math.round(baseH * 0.45)), fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: 30, effort: 4 })
+    .toBuffer();
+}
+
+adminRouter.post('/upload', async (req: AuthedRequest, res) => {
   const parsed = z
     .object({
       dataUrl: z.string().min(20),
+      category: z.enum(['product', 'hero', 'general']).optional(),
     })
     .safeParse(req.body);
   if (!parsed.success) {
@@ -1728,17 +1774,10 @@ adminRouter.post('/upload', (req: AuthedRequest, res) => {
     return res.status(400).json({ error: 'Only JPEG, PNG, WebP, or GIF images are allowed.' });
   }
 
-  const extMap: Record<string, string> = {
-    jpeg: '.jpg',
-    jpg: '.jpg',
-    png: '.png',
-    webp: '.webp',
-    gif: '.gif',
-  };
-  const ext = extMap[match[1]];
+  const inputType = match[1].toLowerCase();
   const buffer = Buffer.from(match[2], 'base64');
-  if (buffer.length === 0 || buffer.length > 5 * 1024 * 1024) {
-    return res.status(400).json({ error: 'Image must be smaller than 5 MB.' });
+  if (buffer.length === 0 || buffer.length > 8 * 1024 * 1024) {
+    return res.status(400).json({ error: 'Image must be smaller than 8 MB.' });
   }
 
   const uploadsDir = path.resolve(process.cwd(), 'data', 'uploads');
@@ -1746,16 +1785,33 @@ adminRouter.post('/upload', (req: AuthedRequest, res) => {
     fs.mkdirSync(uploadsDir, { recursive: true });
   }
 
-  const filename = `theme_${Date.now()}_${crypto.randomBytes(8).toString('hex')}${ext}`;
+  const isGif = inputType === 'gif';
+  let finalBuffer: Buffer = buffer;
+  let finalExt = '.webp';
+  if (isGif) {
+    finalExt = '.gif';
+  } else {
+    const isHero = parsed.data.category === 'hero';
+    const maxBytes = isHero ? 200 * 1024 : 100 * 1024;
+    const maxW = isHero ? 1920 : 1200;
+    const maxH = isHero ? 1080 : 1600;
+    try {
+      finalBuffer = await compressBufferToWebP(buffer, maxBytes, maxW, maxH);
+    } catch {
+      return res.status(400).json({ error: 'Unable to optimize image to WebP.' });
+    }
+  }
+
+  const filename = `theme_${Date.now()}_${crypto.randomBytes(8).toString('hex')}${finalExt}`;
   const targetPath = path.resolve(uploadsDir, filename);
   if (!targetPath.startsWith(uploadsDir + path.sep)) {
     return res.status(400).json({ error: 'Invalid upload path.' });
   }
 
-  fs.writeFileSync(targetPath, buffer);
+  fs.writeFileSync(targetPath, finalBuffer);
   const url = `/uploads/${filename}`;
   recordAudit(req.staff, 'UPLOAD_IMAGE', 'media', filename);
-  res.json({ url });
+  res.json({ url, size: finalBuffer.length, format: isGif ? 'gif' : 'webp' });
 });
 
 adminRouter.patch('/theme-background', (req: AuthedRequest, res) => {

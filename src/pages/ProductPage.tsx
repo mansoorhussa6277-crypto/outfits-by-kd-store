@@ -141,7 +141,7 @@ export function ProductPage({ slug }: { slug: string }) {
 
   useEffect(() => {
     if (recentlyViewedIds.length === 0) return;
-    apiFetch<{ products: Product[] }>('/api/collections/all?limit=24')
+    apiFetch<{ products: Product[] }>('/api/collections/all?limit=12')
       .then((res) => {
         const map = new Map((res.products || []).map((p) => [p.id, p]));
         const list = recentlyViewedIds
@@ -176,9 +176,31 @@ export function ProductPage({ slug }: { slug: string }) {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-12 gap-10">
-        <Skeleton className="lg:col-span-7 aspect-[3/4] w-full max-h-[80vh]" />
-        <Skeleton className="lg:col-span-5 h-96 w-full" />
+      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <Skeleton className="h-4 w-48" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          <div className="lg:col-span-7 space-y-4">
+            <Skeleton className="aspect-[3/4] w-full max-h-[82vh] border border-[#262626]" />
+            <div className="flex gap-3">
+              {[1, 2, 3, 4].map((i) => (
+                <Skeleton key={i} className="aspect-[3/4] w-20 border border-[#262626]" />
+              ))}
+            </div>
+          </div>
+          <div className="lg:col-span-5 space-y-5">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-10 w-3/4" />
+            <Skeleton className="h-7 w-1/3" />
+            <div className="flex gap-2 pt-2">
+              {[1, 2, 3, 4].map((i) => (
+                <Skeleton key={i} className="h-10 w-12 border border-[#262626]" />
+              ))}
+            </div>
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-24 w-full border border-[#262626]" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -782,7 +804,7 @@ export function ProductPage({ slug }: { slug: string }) {
                   {revPhotos.length > 0 && (
                     <div className="flex gap-2 mt-2">
                       {revPhotos.map((ph, idx) => (
-                        <img key={idx} src={ph} alt="Review preview" className="h-14 w-14 object-cover border border-[#262626]" />
+                        <img key={idx} src={ph} alt="Review preview" loading="lazy" decoding="async" className="h-14 w-14 object-cover border border-[#262626]" />
                       ))}
                     </div>
                   )}
@@ -818,7 +840,7 @@ export function ProductPage({ slug }: { slug: string }) {
                     {rev.photos?.length > 0 && (
                       <div className="flex gap-2 pt-1">
                         {rev.photos.map((src, i) => (
-                          <img key={i} src={src} alt="Client review" className="h-16 w-16 object-cover border border-[#262626]" />
+                          <img key={i} src={src} alt="Client review" loading="lazy" decoding="async" className="h-16 w-16 object-cover border border-[#262626]" />
                         ))}
                       </div>
                     )}

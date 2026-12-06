@@ -1,0 +1,202 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowUp, Check, MessageCircle, X } from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
+import { apiFetch } from '../../utils/api';
+import { Button, Modal } from '../ui/DesignSystem';
+
+export function GlobalExtras() {
+  const { settings, toasts, dismissToast, showToast, routePath } = useStore();
+  const normalizedPath = routePath.split('?')[0];
+  const isAdminRoute = normalizedPath === '/admin' || normalizedPath.startsWith('/admin/');
+  const isMobileProductSticky = normalizedPath.startsWith('/products/');
+  const [showTop, setShowTop] = useState(false);
+  const [cookieAccepted, setCookieAccepted] = useState<boolean>(() => {
+    try {
+      return Boolean(localStorage.getItem('zayr_cookie_ok'));
+    } catch {
+      return false;
+    }
+  });
+  const [popupOpen, setPopupOpen] = useState(false);
+  const [popupEmail, setPopupEmail] = useState('');
+  const popupHandledRef = useRef(false);
+
+  const POPUP_STORAGE_KEY = 'outfitsbykd_popup_done';
+
+  const markPopupDone = () => {
+    popupHandledRef.current = true;
+    try {
+      localStorage.setItem(POPUP_STORAGE_KEY, '1');
+      sessionStorage.setItem('zayr_popup_seen', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const isPopupDone = () => {
+    if (popupHandledRef.current) return true;
+    try {
+      return Boolean(localStorage.getItem(POPUP_STORAGE_KEY) || sessionStorage.getItem('zayr_popup_seen'));
+    } catch {
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > 420);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (isAdminRoute || !settings?.popup_enabled || isPopupDone()) return;
+
+    let eligible = false;
+    const dwellTimer = setTimeout(() => {
+      if (!isPopupDone()) {
+        eligible = true;
+      }
+    }, 12000);
+
+    const onMouseLeave = (e: MouseEvent) => {
+      if (!eligible || isPopupDone() || e.clientY > 10) return;
+      eligible = false;
+      markPopupDone();
+      document.removeEventListener('mouseleave', onMouseLeave);
+      setPopupOpen(true);
+    };
+    document.addEventListener('mouseleave', onMouseLeave);
+    return () => {
+      clearTimeout(dwellTimer);
+      document.removeEventListener('mouseleave', onMouseLeave);
+    };
+  }, [settings?.popup_enabled, isAdminRoute]);
+
+  const handleClosePopup = () => {
+    markPopupDone();
+    setPopupOpen(false);
+  };
+
+  const handlePopupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await apiFetch<{ message: string }>('/api/newsletter', {
+        method: 'POST',
+        body: JSON.stringify({ email: popupEmail }),
+      });
+      markPopupDone();
+      showToast(res.message, 'success');
+      setPopupOpen(false);
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  return (
+    <>
+      {/* Sharp Toast Notifications */}
+      <div className={`fixed ${isAdminRoute ? 'bottom-5' : isMobileProductSticky ? 'bottom-36 lg:bottom-20' : 'bottom-20'} right-4 z-50 flex flex-col gap-2 max-w-sm no-print`}>
+        {toasts.map((toast) => (
+          <div
+            key={toast.id}
+            className={`flex items-center justify-between gap-3 px-4 py-3 text-xs font-medium border ${
+              toast.tone === 'error'
+                ? 'bg-[#121212] text-[#e5534b] border-[#e5534b]/40'
+                : toast.tone === 'success'
+                ? 'bg-[#121212] text-[#f2efe9] border-[#c9a45c]'
+                : 'bg-[#121212] text-[#f2efe9] border-[#262626]'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              {toast.tone === 'success' && <Check className="h-3.5 w-3.5 shrink-0 text-[#3fb97a]" />}
+              {toast.message}
+            </span>
+            <button type="button" onClick={() => dismissToast(toast.id)} className="opacity-75 hover:opacity-100 cursor-pointer">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* Floating Back-to-Top & Sharp Square WhatsApp Concierge (Storefront Only) */}
+      {!isAdminRoute && (
+        <div className={`fixed ${isMobileProductSticky ? 'bottom-20 lg:bottom-5' : 'bottom-5'} right-4 z-40 flex items-center gap-2 no-print`}>
+          {showTop && (
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              aria-label="Back to top"
+              className="flex h-11 w-11 items-center justify-center border border-[#262626] bg-[#131313] text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer"
+            >
+              <ArrowUp className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          )}
+          <a
+            href={`https://wa.me/${settings?.whatsapp_number || '923709317114'}?text=${encodeURIComponent('Assalam-o-Alaikum, I would like assistance with an order at Outfits By KD.')}`}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="WhatsApp"
+            title="Order Support on WhatsApp"
+            className="flex h-11 w-11 items-center justify-center border border-[#c9a45c] bg-[#0a0a0a] text-[#c9a45c] hover:bg-[#c9a45c] hover:text-[#0a0a0a] transition-colors"
+          >
+            <MessageCircle className="h-5 w-5" strokeWidth={1.5} />
+          </a>
+        </div>
+      )}
+
+      {/* Sharp Cookie Consent Notice (Storefront Only) */}
+      {!isAdminRoute && !cookieAccepted && (
+        <div
+          className={`fixed ${isMobileProductSticky ? 'bottom-20 lg:bottom-5' : 'bottom-5'} left-4 right-20 sm:right-auto sm:max-w-sm z-40 border border-[#262626] bg-[#131313] p-4 no-print`}
+        >
+          <p className="text-xs text-[#8a8a8a] leading-relaxed">
+            We use essential session storage and cookies to preserve your shopping bag, wishlist, and checkout preferences.
+          </p>
+          <div className="mt-3 flex items-center gap-2">
+            <Button
+              size="sm"
+              onClick={() => {
+                setCookieAccepted(true);
+                try {
+                  localStorage.setItem('zayr_cookie_ok', '1');
+                } catch {
+                  // ignore
+                }
+              }}
+            >
+              Accept
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Newsletter / Discount Exit-Intent Popup (Storefront Only) */}
+      {!isAdminRoute && (
+        <Modal open={popupOpen} onClose={handleClosePopup} title={settings?.popup_title || 'Unlock 10% Off'} maxWidth="max-w-md">
+          <div className="space-y-4">
+            <p className="text-sm text-[#8a8a8a]">{settings?.popup_subtitle}</p>
+            <div className="border border-[#262626] bg-[#0a0a0a] px-4 py-3 text-center">
+              <span className="text-xs text-[#8a8a8a] block">Use code at checkout</span>
+              <span className="font-mono text-base font-semibold tracking-wider text-[#c9a45c]">
+                {settings?.popup_discount_code || 'WELCOME10'}
+              </span>
+            </div>
+            <form onSubmit={handlePopupSubmit} className="space-y-3">
+              <input
+                type="email"
+                required
+                value={popupEmail}
+                onChange={(e) => setPopupEmail(e.target.value)}
+                placeholder="Enter your email address"
+                className="w-full border border-[#262626] bg-[#0a0a0a] px-3.5 py-2.5 text-sm text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
+              />
+              <Button type="submit" className="w-full">
+                Claim 10% Dispatch Offer
+              </Button>
+            </form>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

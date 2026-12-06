@@ -526,6 +526,8 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
                 <img
                   src={order.payment_proof_signed_url}
                   alt="Uploaded payment receipt"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full max-h-56 object-contain border border-[#262626]"
                 />
               </div>
@@ -647,6 +649,8 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
                         <img
                           src={screenshotDataUrl}
                           alt="Payment screenshot preview"
+                          loading="lazy"
+                          decoding="async"
                           className="w-full max-h-48 object-contain border border-[#262626]"
                         />
                       </div>

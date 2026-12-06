@@ -111,6 +111,21 @@
   will-change: transform;
 }
 
+@keyframes heroSlideFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-slide-enter {
+  animation: heroSlideFadeUp 0.4s ease-out forwards;
+}
+
 @media (min-width: 768px) {
   .collection-desktop-tablet-img {
     object-fit: cover !important;

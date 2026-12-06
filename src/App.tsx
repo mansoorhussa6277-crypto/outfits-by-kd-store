@@ -2,13 +2,19 @@ import React, { Suspense, lazy, useState } from 'react';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { StoreHeader } from './components/layout/StoreHeader';
 import { StoreFooter } from './components/layout/StoreFooter';
-import {
-  CartSideDrawer,
-  GlobalExtras,
-  PredictiveSearchOverlay,
-  QuickViewModal,
-} from './components/storefront/Overlays';
+import { GlobalExtras } from './components/storefront/GlobalExtras';
+import { ProductCardSkeleton, Skeleton } from './components/ui/DesignSystem';
 import { HomePage } from './pages/HomePage';
+
+const CartSideDrawer = lazy(() =>
+  import('./components/storefront/Overlays').then((m) => ({ default: m.CartSideDrawer }))
+);
+const PredictiveSearchOverlay = lazy(() =>
+  import('./components/storefront/Overlays').then((m) => ({ default: m.PredictiveSearchOverlay }))
+);
+const QuickViewModal = lazy(() =>
+  import('./components/storefront/Overlays').then((m) => ({ default: m.QuickViewModal }))
+);
 
 const CollectionPage = lazy(() => import('./pages/CollectionPage').then((m) => ({ default: m.CollectionPage })));
 const ProductPage = lazy(() => import('./pages/ProductPage').then((m) => ({ default: m.ProductPage })));
@@ -25,18 +31,47 @@ const PaymentPage = lazy(() => import('./pages/PaymentPage').then((m) => ({ defa
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 function RouteFallback() {
-  return <div className="min-h-[75svh] bg-[#0a0a0a]" aria-hidden="true" />;
+  return (
+    <div className="min-h-[75svh] bg-[#0a0a0a] mx-auto max-w-[1440px] px-4 md:px-[24px] py-10 space-y-8" aria-hidden="true">
+      <div className="space-y-3 border-b border-[#262626] pb-6">
+        <Skeleton className="h-3 w-32" />
+        <Skeleton className="h-9 w-64" />
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-[12px] md:gap-[20px]">
+        {[1, 2, 3, 4].map((i) => (
+          <ProductCardSkeleton key={i} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AdminFallback() {
+  return (
+    <div className="min-h-screen bg-[#0a0a0a] p-6 sm:p-10 space-y-6" aria-hidden="true">
+      <div className="flex items-center justify-between border-b border-[#262626] pb-4">
+        <Skeleton className="h-8 w-52" />
+        <Skeleton className="h-9 w-32" />
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[1, 2, 3, 4].map((i) => (
+          <Skeleton key={i} className="h-24 w-full border border-[#262626]" />
+        ))}
+      </div>
+      <Skeleton className="h-96 w-full border border-[#262626]" />
+    </div>
+  );
 }
 
 function StoreRouter() {
-  const { routePath, settings } = useStore();
+  const { routePath, settings, cartDrawerOpen, searchOpen, quickViewProduct } = useStore();
   const [lastOrder, setLastOrder] = useState<any>(null);
 
   const pathname = routePath.split('?')[0];
 
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-[#0a0a0a]" />}>
+      <Suspense fallback={<AdminFallback />}>
         <AdminPage />
         <GlobalExtras />
       </Suspense>
@@ -87,7 +122,7 @@ function StoreRouter() {
     <div className={`relative min-h-[100svh] flex flex-col overflow-x-clip text-[#f2efe9] ${themeBgImage ? '' : 'bg-[#0a0a0a]'}`}>
       {themeBgImage && (
         <div className="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
-          <img src={themeBgImage} alt="" className="h-full w-full object-cover object-center" />
+          <img src={themeBgImage} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover object-center" />
           <div className="absolute inset-0 bg-[#0a0a0a]/85" />
         </div>
       )}
@@ -98,9 +133,21 @@ function StoreRouter() {
       <div className="relative z-10">
         <StoreFooter />
       </div>
-      <CartSideDrawer />
-      <PredictiveSearchOverlay />
-      <QuickViewModal />
+      {cartDrawerOpen && (
+        <Suspense fallback={null}>
+          <CartSideDrawer />
+        </Suspense>
+      )}
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <PredictiveSearchOverlay />
+        </Suspense>
+      )}
+      {quickViewProduct && (
+        <Suspense fallback={null}>
+          <QuickViewModal />
+        </Suspense>
+      )}
       <GlobalExtras />
     </div>
   );
