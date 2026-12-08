@@ -47,8 +47,8 @@ export function createDefaultHeroSlide(overrides: Partial<HeroSlide> = {}): Hero
     fit: 'cover',
     focalX: 50,
     focalY: 35,
-    overlayColor: '#000000',
-    overlayOpacity: 45,
+    overlayColor: '#FFFFFF',
+    overlayOpacity: 35,
     eyebrow: 'Autumn / Summer Atelier Edit',
     heading: 'Crafted for Warm Days & Quiet Evenings',
     subheading:
@@ -58,8 +58,8 @@ export function createDefaultHeroSlide(overrides: Partial<HeroSlide> = {}): Hero
     secondaryText: 'New Arrivals',
     secondaryLink: '/collections/new-arrivals',
     textAlign: 'left',
-    verticalAlign: 'middle',
-    textColor: '#FFFFFF',
+    verticalAlign: 'bottom',
+    textColor: '#1F2937',
     fontSize: 'lg',
     ...overrides,
   };
@@ -114,8 +114,8 @@ export function normalizeHeroConfig(section?: Partial<HomepageSection> | null): 
         fit: s.fit === 'contain' ? 'contain' : 'cover',
         focalX: clampNum(s.focalX, 0, 100, 50),
         focalY: clampNum(s.focalY, 0, 100, 35),
-        overlayColor: s.overlayColor || '#000000',
-        overlayOpacity: clampNum(s.overlayOpacity, 0, 90, 45),
+        overlayColor: s.overlayColor || '#FFFFFF',
+        overlayOpacity: clampNum(s.overlayOpacity, 0, 90, 35),
         eyebrow: s.eyebrow ?? '',
         heading: s.heading ?? section?.title ?? 'Crafted for Warm Days & Quiet Evenings',
         subheading: s.subheading ?? section?.subtitle ?? '',
@@ -124,8 +124,8 @@ export function normalizeHeroConfig(section?: Partial<HomepageSection> | null): 
         secondaryText: s.secondaryText ?? '',
         secondaryLink: s.secondaryLink ?? '/collections/new-arrivals',
         textAlign: s.textAlign === 'center' || s.textAlign === 'right' ? s.textAlign : 'left',
-        verticalAlign: s.verticalAlign === 'top' || s.verticalAlign === 'bottom' ? s.verticalAlign : 'middle',
-        textColor: s.textColor || '#FFFFFF',
+        verticalAlign: s.verticalAlign === 'top' || s.verticalAlign === 'middle' ? s.verticalAlign : 'bottom',
+        textColor: s.textColor || '#1F2937',
         fontSize: ['sm', 'md', 'lg', 'xl'].includes(s.fontSize) ? s.fontSize : 'lg',
       });
     });

@@ -664,6 +664,12 @@ export function initSchema() {
   if (!siteCols.some((c) => c.name === 'gateway_mode')) {
     db.exec("ALTER TABLE site_settings ADD COLUMN gateway_mode TEXT NOT NULL DEFAULT 'coming_soon'");
   }
+  if (!siteCols.some((c) => c.name === 'logo_url')) {
+    db.exec("ALTER TABLE site_settings ADD COLUMN logo_url TEXT NOT NULL DEFAULT ''");
+  }
+  if (!siteCols.some((c) => c.name === 'delivery_estimate')) {
+    db.exec("ALTER TABLE site_settings ADD COLUMN delivery_estimate TEXT NOT NULL DEFAULT '3-5 working days'");
+  }
 
   const productCols = db.prepare('PRAGMA table_info(products)').all() as Array<{ name: string }>;
   if (!productCols.some((c) => c.name === 'fit_note')) {
@@ -675,6 +681,52 @@ export function initSchema() {
   if (!productCols.some((c) => c.name === 'image_fit')) {
     db.exec("ALTER TABLE products ADD COLUMN image_fit TEXT NOT NULL DEFAULT 'cover'");
   }
+  if (!productCols.some((c) => c.name === 'deleted_at')) {
+    db.exec('ALTER TABLE products ADD COLUMN deleted_at TEXT');
+  }
+  if (!productCols.some((c) => c.name === 'fabric')) {
+    db.exec("ALTER TABLE products ADD COLUMN fabric TEXT NOT NULL DEFAULT ''");
+  }
+  if (!productCols.some((c) => c.name === 'colors')) {
+    db.exec("ALTER TABLE products ADD COLUMN colors TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!productCols.some((c) => c.name === 'back_image')) {
+    db.exec("ALTER TABLE products ADD COLUMN back_image TEXT NOT NULL DEFAULT ''");
+  }
+  if (!productCols.some((c) => c.name === 'show_in_showcase')) {
+    db.exec('ALTER TABLE products ADD COLUMN show_in_showcase INTEGER NOT NULL DEFAULT 0');
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      slug TEXT NOT NULL UNIQUE,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS showcase_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      key TEXT NOT NULL UNIQUE,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      front_image TEXT NOT NULL,
+      back_image TEXT NOT NULL DEFAULT '',
+      price INTEGER NOT NULL DEFAULT 0,
+      sale_price INTEGER,
+      fabric TEXT NOT NULL DEFAULT '',
+      sizes TEXT NOT NULL DEFAULT '[]',
+      description TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      is_center INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
 
   const imgCols = db.prepare('PRAGMA table_info(product_images)').all() as Array<{ name: string }>;
   if (!imgCols.some((c) => c.name === 'focal_x')) {

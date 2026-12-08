@@ -112,8 +112,8 @@ function getSiteSettings() {
     announcement_messages: safeJsonParse(raw?.announcement_messages, []),
     announcement_config: safeJsonParse(raw?.announcement_config, {
       enabled: true,
-      bg_color: '#18181B',
-      text_color: '#FAF9F6',
+      bg_color: '#F7F7F8',
+      text_color: '#1F2937',
     }),
     social_links: safeJsonParse(raw?.social_links, {}),
     payment_methods: safeJsonParse(raw?.payment_methods, {
@@ -392,6 +392,43 @@ app.get('/api/home', (_req, res) => {
     bestSellers,
     reviews,
     blogPosts,
+  });
+});
+
+// --- Public Collection Showcase Feed (synced with Admin Showcase Manager, max 15) ---
+app.get('/api/showcase', (_req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT s.*, p.status as product_status, p.deleted_at as product_deleted_at
+       FROM showcase_items s
+       LEFT JOIN products p ON p.id = s.product_id
+       WHERE s.is_active = 1
+         AND (s.product_id IS NULL OR (p.status = 'active' AND p.deleted_at IS NULL))
+       ORDER BY s.sort_order ASC, s.id ASC
+       LIMIT 15`
+    )
+    .all() as any[];
+
+  const dresses = rows.map((r) => ({
+    id: r.key || `show-${r.id}`,
+    name: r.title,
+    frontImage: r.front_image,
+    backImage: r.back_image || r.front_image,
+    price: Number(r.price || 0),
+    salePrice: r.sale_price !== null && r.sale_price !== undefined && Number(r.sale_price) < Number(r.price)
+      ? Number(r.sale_price)
+      : null,
+    fabric: r.fabric || 'Atelier Fabric',
+    sizes: safeJsonParse<string[]>(r.sizes, ['S', 'M', 'L']),
+    description: r.description || '',
+    isCenter: Boolean(r.is_center),
+    productId: r.product_id || null,
+  }));
+
+  const centerIdx = dresses.findIndex((d) => d.isCenter);
+  res.json({
+    dresses,
+    defaultCenterIndex: centerIdx >= 0 ? centerIdx : Math.min(3, Math.max(0, dresses.length - 1)),
   });
 });
 

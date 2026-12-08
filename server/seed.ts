@@ -733,6 +733,120 @@ function ensurePaymentFlowMigration() {
   })();
 }
 
+function ensureCategoriesAndShowcaseSeed() {
+  const catCount = (db.prepare('SELECT COUNT(*) as c FROM categories').get() as { c: number }).c;
+  if (catCount === 0) {
+    const insCat = db.prepare(
+      'INSERT OR IGNORE INTO categories (name, slug, sort_order, is_default) VALUES (?, ?, ?, ?)'
+    );
+    db.transaction(() => {
+      insCat.run('Women', 'women', 1, 1);
+      insCat.run('Men', 'men', 2, 1);
+      insCat.run('New In', 'new-in', 3, 1);
+    })();
+  }
+
+  const showcaseCount = (db.prepare('SELECT COUNT(*) as c FROM showcase_items').get() as { c: number }).c;
+  if (showcaseCount === 0) {
+    const insShow = db.prepare(`
+      INSERT OR IGNORE INTO showcase_items
+      (key, product_id, title, front_image, back_image, price, sale_price, fabric, sizes, description, is_active, is_center, sort_order)
+      VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    `);
+    const defaults = [
+      {
+        key: 'kd-charcoal-sherwani-01',
+        title: 'Nocturne Charcoal Tunic',
+        front: 'svg:garment:charcoal-front',
+        back: 'svg:garment:charcoal-back',
+        price: 16500,
+        sale: 13800,
+        fabric: 'Handwoven Wool-Blend Tweed',
+        sizes: ['S', 'M', 'L', 'XL'],
+        desc: 'Architectural high-collar evening tunic cut in brushed charcoal wool-silk with concealed horn buttons and deep side vents.',
+        center: 0,
+      },
+      {
+        key: 'kd-espresso-waistcoat-02',
+        title: 'Roast Espresso Layered Ensemble',
+        front: '/src/assets/images/dress_espresso_jacket_front_1796717378271.webp',
+        back: 'svg:garment:espresso-back',
+        price: 18900,
+        sale: null,
+        fabric: 'Pure Tropical Wool & Raw Cotton',
+        sizes: ['S', 'M', 'L', 'XL'],
+        desc: 'Tailored espresso waistcoat layered over an ecru mandarin-collar kurta, finished with hand-felled lapels and horn hardware.',
+        center: 0,
+      },
+      {
+        key: 'kd-ivory-linen-03',
+        title: 'Alabaster Washed Linen Kurta',
+        front: '/src/assets/images/dress_ivory_linen_front_1796717377202.webp',
+        back: 'svg:garment:ivory-back',
+        price: 9800,
+        sale: 8200,
+        fabric: '100% Washed European Flax Linen',
+        sizes: ['XS', 'S', 'M', 'L', 'XL'],
+        desc: 'Breathable long-line linen silhouette washed with studio enzymes for effortless drape through warm afternoons.',
+        center: 0,
+      },
+      {
+        key: 'kd-champagne-silk-04',
+        title: 'Zardozi Champagne Raw Silk Kurta',
+        front: '/src/assets/images/dress_champagne_silk_front_1796717376918.webp',
+        back: '/src/assets/images/dress_champagne_silk_back_1796717376754.webp',
+        price: 21500,
+        sale: 18400,
+        fabric: 'Pure Mulberry Raw Silk',
+        sizes: ['XS', 'S', 'M', 'L'],
+        desc: 'Luminous champagne raw silk embroidered along the collar and placket in fine tonal resham, tailored with a sculpted back keyhole.',
+        center: 1,
+      },
+      {
+        key: 'kd-olive-egyptian-05',
+        title: 'Forest Olive Atelier Kurta',
+        front: '/src/assets/images/dress_olive_kurta_front_1796717377081.webp',
+        back: 'svg:garment:olive-back',
+        price: 11200,
+        sale: null,
+        fabric: 'Long-Staple Giza Egyptian Cotton',
+        sizes: ['S', 'M', 'L', 'XL'],
+        desc: 'Deep olive fine-count cotton featuring a clean V-notch band collar, matte stitchwork, and fluid knee-length tailoring.',
+        center: 0,
+      },
+      {
+        key: 'kd-sandstone-kaftan-06',
+        title: 'Dune Zari Organza Kaftan',
+        front: '/src/assets/images/dress_sandstone_kaftan_front_1796717378289.webp',
+        back: 'svg:garment:sandstone-back',
+        price: 17400,
+        sale: 14900,
+        fabric: 'Silk Organza with Tissue Lining',
+        sizes: ['XS', 'S', 'M', 'L'],
+        desc: 'Weightless sandstone organza kaftan trimmed with antique gold zari along the neckline, cuffs, and airy ankle-sweeping hem.',
+        center: 0,
+      },
+      {
+        key: 'kd-slate-indigo-07',
+        title: 'Indigo Loom Raw Cotton Dress',
+        front: 'svg:garment:slate-front',
+        back: 'svg:garment:slate-back',
+        price: 12400,
+        sale: null,
+        fabric: 'Hand-Spun Khaddar Cotton',
+        sizes: ['XS', 'S', 'M', 'L', 'XL'],
+        desc: 'Deep slate-indigo woven dress with pleated shoulder yoke, tonal topstitching, and relaxed drape designed for quiet evenings.',
+        center: 0,
+      },
+    ];
+    db.transaction(() => {
+      defaults.forEach((d, idx) => {
+        insShow.run(d.key, d.title, d.front, d.back, d.price, d.sale, d.fabric, JSON.stringify(d.sizes), d.desc, d.center, idx);
+      });
+    })();
+  }
+}
+
 export function seedDatabaseIfEmpty() {
   const hasSettings = (db.prepare('SELECT COUNT(*) as c FROM site_settings').get() as { c: number }).c > 0;
   if (hasSettings) {
@@ -740,6 +854,7 @@ export function seedDatabaseIfEmpty() {
     resetAdminOwnerOnce();
     ensureEnhancementSeeds();
     ensurePaymentFlowMigration();
+    ensureCategoriesAndShowcaseSeed();
     return;
   }
 
@@ -1222,4 +1337,5 @@ export function seedDatabaseIfEmpty() {
   resetAdminOwnerOnce();
   ensureEnhancementSeeds();
   ensurePaymentFlowMigration();
+  ensureCategoriesAndShowcaseSeed();
 }

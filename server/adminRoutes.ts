@@ -274,10 +274,31 @@ adminRouter.get('/dashboard', (req, res) => {
       `SELECT v.id, v.sku, v.stock_quantity, v.option1, v.option2, p.title as product_title, p.id as product_id
        FROM product_variants v
        JOIN products p ON p.id = v.product_id
-       WHERE v.track_inventory = 1 AND v.stock_quantity <= ? AND p.status = 'active'
+       WHERE v.track_inventory = 1 AND v.stock_quantity <= ? AND p.status = 'active' AND p.deleted_at IS NULL
        ORDER BY v.stock_quantity ASC LIMIT 12`
     )
     .all(lowStockThreshold);
+
+  const totalProducts = (
+    db.prepare('SELECT COUNT(*) as c FROM products WHERE deleted_at IS NULL').get() as { c: number }
+  ).c;
+  const totalOrders = (db.prepare('SELECT COUNT(*) as c FROM orders').get() as { c: number }).c;
+  const newOrdersToday = (
+    db.prepare("SELECT COUNT(*) as c FROM orders WHERE created_at >= date('now', 'start of day')").get() as { c: number }
+  ).c;
+  const outOfStockCount = (
+    db
+      .prepare(
+        `SELECT COUNT(*) as c FROM products p
+         WHERE p.deleted_at IS NULL
+           AND EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id)
+           AND NOT EXISTS (
+             SELECT 1 FROM product_variants v
+             WHERE v.product_id = p.id AND (v.stock_quantity > 0 OR v.allow_backorder = 1 OR v.track_inventory = 0)
+           )`
+      )
+      .get() as { c: number }
+  ).c;
 
   const topProducts = db
     .prepare(
@@ -291,9 +312,15 @@ adminRouter.get('/dashboard', (req, res) => {
     .all();
 
   const recentOrders = db
-    .prepare('SELECT id, order_number, email, shipping_address, total, payment_method, payment_status, order_status, created_at FROM orders ORDER BY created_at DESC LIMIT 8')
+    .prepare('SELECT id, order_number, email, phone, shipping_address, total, payment_method, payment_status, order_status, created_at FROM orders ORDER BY created_at DESC LIMIT 8')
     .all()
-    .map((o: any) => ({ ...o, shipping_address: safeJsonParse(o.shipping_address, {}) }));
+    .map((o: any) => ({
+      ...o,
+      shipping_address: safeJsonParse(o.shipping_address, {}),
+      items: db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(o.id),
+    }));
+
+  const latestOrders = recentOrders.slice(0, 5);
 
   const salesByDay = db
     .prepare(
@@ -339,10 +366,16 @@ adminRouter.get('/dashboard', (req, res) => {
       pendingPayments,
       newCustomers,
       returningCustomers,
+      totalProducts,
+      totalOrders,
+      newOrdersToday,
+      outOfStockCount,
+      lowStockCount: lowStockVariants.length,
     },
     lowStockVariants,
     topProducts,
     recentOrders,
+    latestOrders,
     salesByDay,
     citySales: Array.from(cityMap.values()).sort((a, b) => b.revenue - a.revenue),
   });
@@ -615,9 +648,95 @@ adminRouter.get('/orders/export/csv', (_req, res) => {
   res.send(header + body);
 });
 
+// --- Helper: Auto-purge soft-deleted products older than 30 days & sync product to showcase_items ---
+function purgeExpiredTrash() {
+  try {
+    const expired = db
+      .prepare("SELECT id FROM products WHERE deleted_at IS NOT NULL AND deleted_at <= datetime('now', '-30 days')")
+      .all() as Array<{ id: number }>;
+    if (expired.length === 0) return;
+    db.transaction(() => {
+      for (const r of expired) {
+        db.prepare('DELETE FROM back_in_stock_requests WHERE product_id = ?').run(r.id);
+        db.prepare('DELETE FROM showcase_items WHERE product_id = ?').run(r.id);
+        db.prepare('DELETE FROM products WHERE id = ?').run(r.id);
+      }
+    })();
+  } catch {
+    // ignore purge error
+  }
+}
+
+function syncProductToShowcase(productId: number, showInShowcase: boolean) {
+  const existingShow = db.prepare('SELECT id, is_active FROM showcase_items WHERE product_id = ?').get(productId) as
+    | { id: number; is_active: number }
+    | undefined;
+
+  if (!showInShowcase) {
+    if (existingShow) {
+      db.prepare("UPDATE showcase_items SET is_active = 0, is_center = 0, updated_at = datetime('now') WHERE id = ?").run(existingShow.id);
+    }
+    return;
+  }
+
+  const prod = hydrateProducts([productId], true)[0];
+  if (!prod || prod.deleted_at) return;
+
+  const activeCount = (db.prepare('SELECT COUNT(*) as c FROM showcase_items WHERE is_active = 1').get() as { c: number }).c;
+  if ((!existingShow || existingShow.is_active === 0) && activeCount >= 15) {
+    throw new Error('Maximum 15 dresses allowed in Collection Showcase. Turn off an active showcase item first.');
+  }
+
+  const firstVar = prod.variants[0];
+  const price = Number(firstVar?.compare_at_price && firstVar.compare_at_price > firstVar.price ? firstVar.compare_at_price : firstVar?.price || 0);
+  const salePrice =
+    firstVar?.compare_at_price && firstVar.compare_at_price > firstVar.price ? Number(firstVar.price) : null;
+  const frontImg = prod.images[0]?.url || '';
+  const backImg = prod.back_image || prod.images[1]?.url || frontImg;
+  const sizeOpt = prod.options.find((o) => o.name.toLowerCase() === 'size');
+  const sizes =
+    sizeOpt && sizeOpt.values.length > 0
+      ? sizeOpt.values
+      : Array.from(new Set(prod.variants.map((v) => String(v.option1 || '').trim()).filter(Boolean)));
+  const finalSizes = sizes.length > 0 ? sizes : ['S', 'M', 'L'];
+
+  if (existingShow) {
+    db.prepare(
+      `UPDATE showcase_items
+       SET title=?, front_image=?, back_image=?, price=?, sale_price=?, fabric=?, sizes=?, description=?, is_active=1, updated_at=datetime('now')
+       WHERE id=?`
+    ).run(prod.title, frontImg, backImg, price, salePrice, prod.fabric || prod.product_type, JSON.stringify(finalSizes), prod.description || '', existingShow.id);
+  } else {
+    const maxSort = (db.prepare('SELECT COALESCE(MAX(sort_order), 0) as m FROM showcase_items').get() as { m: number }).m;
+    db.prepare(
+      `INSERT INTO showcase_items (key, product_id, title, front_image, back_image, price, sale_price, fabric, sizes, description, is_active, is_center, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?)`
+    ).run(
+      `prod-${prod.id}-${prod.slug.slice(0, 24)}`,
+      prod.id,
+      prod.title,
+      frontImg,
+      backImg,
+      price,
+      salePrice,
+      prod.fabric || prod.product_type,
+      JSON.stringify(finalSizes),
+      prod.description || '',
+      maxSort + 1
+    );
+  }
+}
+
 // --- 6.3 Products & 6.4 Inventory ---
-adminRouter.get('/products', (_req, res) => {
-  res.json({ products: hydrateProducts(undefined, true) });
+adminRouter.get('/products', (req, res) => {
+  purgeExpiredTrash();
+  const isTrash = req.query.trash === '1';
+  res.json({ products: hydrateProducts(undefined, true, isTrash) });
+});
+
+adminRouter.get('/products/trash', (_req, res) => {
+  purgeExpiredTrash();
+  res.json({ products: hydrateProducts(undefined, true, true) });
 });
 
 adminRouter.post('/products', (req: AuthedRequest, res) => {
@@ -637,156 +756,60 @@ adminRouter.post('/products', (req: AuthedRequest, res) => {
   }
 
   const imageFit = p.image_fit === 'contain' ? 'contain' : 'cover';
+  const showInShowcase = p.show_in_showcase ? 1 : 0;
 
-  const pid = db.transaction(() => {
-    const newId = Number(
-      db
-        .prepare(
-          `INSERT INTO products (title, slug, description, vendor, product_type, tags, status, seo_title, seo_description, is_featured, is_new, sale_ends_at, fit_note, care_instructions, image_fit)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(
-          p.title,
-          finalSlug,
-          p.description || '',
-          p.vendor || 'Outfits By KD',
-          p.product_type || 'Apparel',
-          JSON.stringify(p.tags || []),
-          p.status || 'active',
-          p.seo_title || p.title,
-          p.seo_description || '',
-          p.is_featured ? 1 : 0,
-          p.is_new ? 1 : 0,
-          p.sale_ends_at || null,
-          String(p.fit_note || ''),
-          String(p.care_instructions || ''),
-          imageFit
-        ).lastInsertRowid
-    );
-
-    (p.images || []).forEach((img: any, idx: number) => {
-      const fx = Math.max(0, Math.min(100, Math.round(Number(img.focal_x ?? 50))));
-      const fy = Math.max(0, Math.min(100, Math.round(Number(img.focal_y ?? 0))));
-      db.prepare('INSERT INTO product_images (product_id, url, alt_text, position, focal_x, focal_y) VALUES (?, ?, ?, ?, ?, ?)').run(
-        newId,
-        img.url,
-        img.alt_text || p.title,
-        idx,
-        fx,
-        fy
+  try {
+    const pid = db.transaction(() => {
+      const newId = Number(
+        db
+          .prepare(
+            `INSERT INTO products (title, slug, description, vendor, product_type, tags, status, seo_title, seo_description, is_featured, is_new, sale_ends_at, fit_note, care_instructions, image_fit, fabric, colors, back_image, show_in_showcase)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            p.title,
+            finalSlug,
+            p.description || '',
+            p.vendor || 'Outfits By KD',
+            p.product_type || 'Women',
+            JSON.stringify(p.tags || []),
+            p.status || 'active',
+            p.seo_title || p.title,
+            p.seo_description || '',
+            p.is_featured ? 1 : 0,
+            p.is_new ? 1 : 0,
+            p.sale_ends_at || null,
+            String(p.fit_note || ''),
+            String(p.care_instructions || ''),
+            imageFit,
+            String(p.fabric || ''),
+            JSON.stringify(Array.isArray(p.colors) ? p.colors : []),
+            String(p.back_image || ''),
+            showInShowcase
+          ).lastInsertRowid
       );
-    });
 
-    (p.options || []).forEach((opt: any, idx: number) => {
-      const oid = Number(db.prepare('INSERT INTO product_options (product_id, name, position) VALUES (?, ?, ?)').run(newId, opt.name, idx).lastInsertRowid);
-      (opt.values || []).forEach((val: string) => {
-        db.prepare('INSERT INTO product_option_values (option_id, value) VALUES (?, ?)').run(oid, val);
-      });
-    });
-
-    variants.forEach((v: any, idx: number) => {
-      const sellingPrice = Math.round(Number(v.price));
-      const rawCompare = v.compare_at_price !== null && v.compare_at_price !== undefined && v.compare_at_price !== ''
-        ? Math.round(Number(v.compare_at_price))
-        : null;
-      const compareAt = rawCompare && Number.isFinite(rawCompare) && rawCompare > sellingPrice ? rawCompare : null;
-      db.prepare(
-        `INSERT INTO product_variants (product_id, sku, barcode, price, compare_at_price, cost, stock_quantity, weight, option1, option2, option3, allow_backorder, track_inventory)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        newId,
-        v.sku || `KD-${newId}-${idx + 1}`,
-        v.barcode || null,
-        sellingPrice,
-        compareAt,
-        v.cost ? Number(v.cost) : null,
-        Number(v.stock_quantity ?? 0),
-        Number(v.weight ?? 0.5),
-        v.option1 || null,
-        v.option2 || null,
-        v.option3 || null,
-        v.allow_backorder ? 1 : 0,
-        v.track_inventory === 0 ? 0 : 1
-      );
-    });
-
-    return newId;
-  })();
-
-  recordAudit(req.staff, 'CREATE_PRODUCT', 'product', pid, p.title);
-  res.json({ product: hydrateProducts([pid], true)[0] });
-});
-
-adminRouter.put('/products/:id', (req: AuthedRequest, res) => {
-  const pid = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(pid) as any;
-  if (!existing) return res.status(404).json({ error: 'Product not found.' });
-  const p = req.body;
-
-  if (Array.isArray(p.variants) && (p.variants.length === 0 || p.variants.some((v: any) => !Number.isFinite(Number(v.price)) || Number(v.price) <= 0))) {
-    return res.status(400).json({ error: 'Each variant must have a positive Selling Price.' });
-  }
-
-  db.transaction(() => {
-    if (p.slug && p.slug !== existing.slug) {
-      db.prepare('INSERT OR REPLACE INTO redirects (from_path, to_path) VALUES (?, ?)').run(
-        `/products/${existing.slug}`,
-        `/products/${p.slug}`
-      );
-    }
-
-    const nextImageFit = p.image_fit !== undefined ? (p.image_fit === 'contain' ? 'contain' : 'cover') : (existing.image_fit || 'cover');
-
-    db.prepare(
-      `UPDATE products SET title=?, slug=?, description=?, vendor=?, product_type=?, tags=?, status=?, seo_title=?, seo_description=?, is_featured=?, is_new=?, sale_ends_at=?, fit_note=?, care_instructions=?, image_fit=?, updated_at=datetime('now') WHERE id=?`
-    ).run(
-      p.title ?? existing.title,
-      p.slug ?? existing.slug,
-      p.description ?? existing.description,
-      p.vendor ?? existing.vendor,
-      p.product_type ?? existing.product_type,
-      JSON.stringify(p.tags ?? safeJsonParse(existing.tags, [])),
-      p.status ?? existing.status,
-      p.seo_title ?? existing.seo_title,
-      p.seo_description ?? existing.seo_description,
-      p.is_featured !== undefined ? (p.is_featured ? 1 : 0) : existing.is_featured,
-      p.is_new !== undefined ? (p.is_new ? 1 : 0) : existing.is_new,
-      p.sale_ends_at !== undefined ? p.sale_ends_at : existing.sale_ends_at,
-      p.fit_note !== undefined ? String(p.fit_note) : (existing.fit_note || ''),
-      p.care_instructions !== undefined ? String(p.care_instructions) : (existing.care_instructions || ''),
-      nextImageFit,
-      pid
-    );
-
-    if (Array.isArray(p.images)) {
-      db.prepare('DELETE FROM product_images WHERE product_id = ?').run(pid);
-      p.images.forEach((img: any, idx: number) => {
+      (p.images || []).forEach((img: any, idx: number) => {
         const fx = Math.max(0, Math.min(100, Math.round(Number(img.focal_x ?? 50))));
         const fy = Math.max(0, Math.min(100, Math.round(Number(img.focal_y ?? 0))));
         db.prepare('INSERT INTO product_images (product_id, url, alt_text, position, focal_x, focal_y) VALUES (?, ?, ?, ?, ?, ?)').run(
-          pid,
+          newId,
           img.url,
-          img.alt_text || p.title || existing.title,
+          img.alt_text || p.title,
           idx,
           fx,
           fy
         );
       });
-    }
 
-    if (Array.isArray(p.options)) {
-      db.prepare('DELETE FROM product_options WHERE product_id = ?').run(pid);
-      p.options.forEach((opt: any, idx: number) => {
-        const oid = Number(db.prepare('INSERT INTO product_options (product_id, name, position) VALUES (?, ?, ?)').run(pid, opt.name, idx).lastInsertRowid);
+      (p.options || []).forEach((opt: any, idx: number) => {
+        const oid = Number(db.prepare('INSERT INTO product_options (product_id, name, position) VALUES (?, ?, ?)').run(newId, opt.name, idx).lastInsertRowid);
         (opt.values || []).forEach((val: string) => {
           db.prepare('INSERT INTO product_option_values (option_id, value) VALUES (?, ?)').run(oid, val);
         });
       });
-    }
 
-    if (Array.isArray(p.variants)) {
-      db.prepare('DELETE FROM product_variants WHERE product_id = ?').run(pid);
-      p.variants.forEach((v: any, idx: number) => {
+      variants.forEach((v: any, idx: number) => {
         const sellingPrice = Math.round(Number(v.price));
         const rawCompare = v.compare_at_price !== null && v.compare_at_price !== undefined && v.compare_at_price !== ''
           ? Math.round(Number(v.compare_at_price))
@@ -796,8 +819,8 @@ adminRouter.put('/products/:id', (req: AuthedRequest, res) => {
           `INSERT INTO product_variants (product_id, sku, barcode, price, compare_at_price, cost, stock_quantity, weight, option1, option2, option3, allow_backorder, track_inventory)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
-          pid,
-          v.sku || `KD-${pid}-${idx + 1}`,
+          newId,
+          v.sku || `KD-${newId}-${idx + 1}`,
           v.barcode || null,
           sellingPrice,
           compareAt,
@@ -811,11 +834,134 @@ adminRouter.put('/products/:id', (req: AuthedRequest, res) => {
           v.track_inventory === 0 ? 0 : 1
         );
       });
-    }
-  })();
 
-  recordAudit(req.staff, 'UPDATE_PRODUCT', 'product', pid, p.title || existing.title);
-  res.json({ product: hydrateProducts([pid], true)[0] });
+      if (showInShowcase) {
+        syncProductToShowcase(newId, true);
+      }
+
+      return newId;
+    })();
+
+    recordAudit(req.staff, 'CREATE_PRODUCT', 'product', pid, p.title);
+    res.json({ product: hydrateProducts([pid], true)[0] });
+  } catch (err: any) {
+    return res.status(400).json({ error: err?.message || 'Unable to create product.' });
+  }
+});
+
+adminRouter.put('/products/:id', (req: AuthedRequest, res) => {
+  const pid = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(pid) as any;
+  if (!existing) return res.status(404).json({ error: 'Product not found.' });
+  const p = req.body;
+
+  if (Array.isArray(p.variants) && (p.variants.length === 0 || p.variants.some((v: any) => !Number.isFinite(Number(v.price)) || Number(v.price) <= 0))) {
+    return res.status(400).json({ error: 'Each variant must have a positive Selling Price.' });
+  }
+
+  try {
+    db.transaction(() => {
+      if (p.slug && p.slug !== existing.slug) {
+        db.prepare('INSERT OR REPLACE INTO redirects (from_path, to_path) VALUES (?, ?)').run(
+          `/products/${existing.slug}`,
+          `/products/${p.slug}`
+        );
+      }
+
+      const nextImageFit = p.image_fit !== undefined ? (p.image_fit === 'contain' ? 'contain' : 'cover') : (existing.image_fit || 'cover');
+      const nextShowInShowcase =
+        p.show_in_showcase !== undefined ? (p.show_in_showcase ? 1 : 0) : (existing.show_in_showcase ? 1 : 0);
+
+      db.prepare(
+        `UPDATE products SET title=?, slug=?, description=?, vendor=?, product_type=?, tags=?, status=?, seo_title=?, seo_description=?, is_featured=?, is_new=?, sale_ends_at=?, fit_note=?, care_instructions=?, image_fit=?, fabric=?, colors=?, back_image=?, show_in_showcase=?, updated_at=datetime('now') WHERE id=?`
+      ).run(
+        p.title ?? existing.title,
+        p.slug ?? existing.slug,
+        p.description ?? existing.description,
+        p.vendor ?? existing.vendor,
+        p.product_type ?? existing.product_type,
+        JSON.stringify(p.tags ?? safeJsonParse(existing.tags, [])),
+        p.status ?? existing.status,
+        p.seo_title ?? existing.seo_title,
+        p.seo_description ?? existing.seo_description,
+        p.is_featured !== undefined ? (p.is_featured ? 1 : 0) : existing.is_featured,
+        p.is_new !== undefined ? (p.is_new ? 1 : 0) : existing.is_new,
+        p.sale_ends_at !== undefined ? p.sale_ends_at : existing.sale_ends_at,
+        p.fit_note !== undefined ? String(p.fit_note) : (existing.fit_note || ''),
+        p.care_instructions !== undefined ? String(p.care_instructions) : (existing.care_instructions || ''),
+        nextImageFit,
+        p.fabric !== undefined ? String(p.fabric) : (existing.fabric || ''),
+        p.colors !== undefined ? JSON.stringify(Array.isArray(p.colors) ? p.colors : []) : (existing.colors || '[]'),
+        p.back_image !== undefined ? String(p.back_image) : (existing.back_image || ''),
+        nextShowInShowcase,
+        pid
+      );
+
+      if (Array.isArray(p.images)) {
+        db.prepare('DELETE FROM product_images WHERE product_id = ?').run(pid);
+        p.images.forEach((img: any, idx: number) => {
+          const fx = Math.max(0, Math.min(100, Math.round(Number(img.focal_x ?? 50))));
+          const fy = Math.max(0, Math.min(100, Math.round(Number(img.focal_y ?? 0))));
+          db.prepare('INSERT INTO product_images (product_id, url, alt_text, position, focal_x, focal_y) VALUES (?, ?, ?, ?, ?, ?)').run(
+            pid,
+            img.url,
+            img.alt_text || p.title || existing.title,
+            idx,
+            fx,
+            fy
+          );
+        });
+      }
+
+      if (Array.isArray(p.options)) {
+        db.prepare('DELETE FROM product_options WHERE product_id = ?').run(pid);
+        p.options.forEach((opt: any, idx: number) => {
+          const oid = Number(db.prepare('INSERT INTO product_options (product_id, name, position) VALUES (?, ?, ?)').run(pid, opt.name, idx).lastInsertRowid);
+          (opt.values || []).forEach((val: string) => {
+            db.prepare('INSERT INTO product_option_values (option_id, value) VALUES (?, ?)').run(oid, val);
+          });
+        });
+      }
+
+      if (Array.isArray(p.variants)) {
+        db.prepare('DELETE FROM product_variants WHERE product_id = ?').run(pid);
+        p.variants.forEach((v: any, idx: number) => {
+          const sellingPrice = Math.round(Number(v.price));
+          const rawCompare = v.compare_at_price !== null && v.compare_at_price !== undefined && v.compare_at_price !== ''
+            ? Math.round(Number(v.compare_at_price))
+            : null;
+          const compareAt = rawCompare && Number.isFinite(rawCompare) && rawCompare > sellingPrice ? rawCompare : null;
+          db.prepare(
+            `INSERT INTO product_variants (product_id, sku, barcode, price, compare_at_price, cost, stock_quantity, weight, option1, option2, option3, allow_backorder, track_inventory)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).run(
+            pid,
+            v.sku || `KD-${pid}-${idx + 1}`,
+            v.barcode || null,
+            sellingPrice,
+            compareAt,
+            v.cost ? Number(v.cost) : null,
+            Number(v.stock_quantity ?? 0),
+            Number(v.weight ?? 0.5),
+            v.option1 || null,
+            v.option2 || null,
+            v.option3 || null,
+            v.allow_backorder ? 1 : 0,
+            v.track_inventory === 0 ? 0 : 1
+          );
+        });
+      }
+
+      if (p.show_in_showcase !== undefined || p.title !== undefined || p.images !== undefined || p.variants !== undefined) {
+        syncProductToShowcase(pid, Boolean(nextShowInShowcase));
+      }
+    })();
+
+    recordAudit(req.staff, 'UPDATE_PRODUCT', 'product', pid, p.title || existing.title);
+    res.json({ product: hydrateProducts([pid], true)[0] });
+  } catch (err: any) {
+    return res.status(400).json({ error: err?.message || 'Unable to update product.' });
+  }
 });
 
 adminRouter.post('/products/:id/duplicate', (req: AuthedRequest, res) => {
@@ -826,8 +972,8 @@ adminRouter.post('/products/:id/duplicate', (req: AuthedRequest, res) => {
     const pid = Number(
       db
         .prepare(
-          `INSERT INTO products (title, slug, description, vendor, product_type, tags, status, seo_title, seo_description, is_featured, is_new, fit_note, care_instructions, image_fit)
-           VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0, 0, ?, ?, ?)`
+          `INSERT INTO products (title, slug, description, vendor, product_type, tags, status, seo_title, seo_description, is_featured, is_new, fit_note, care_instructions, image_fit, fabric, colors, back_image, show_in_showcase)
+           VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, 0)`
         )
         .run(
           `${orig.title} (Copy)`,
@@ -840,7 +986,10 @@ adminRouter.post('/products/:id/duplicate', (req: AuthedRequest, res) => {
           orig.seo_description,
           orig.fit_note || '',
           orig.care_instructions || '',
-          orig.image_fit || 'cover'
+          orig.image_fit || 'cover',
+          orig.fabric || '',
+          JSON.stringify(orig.colors || []),
+          orig.back_image || ''
         ).lastInsertRowid
     );
     orig.images.forEach((img, idx) =>
@@ -875,12 +1024,28 @@ adminRouter.delete('/products/:id', (req: AuthedRequest, res) => {
   if (!existing) {
     return res.status(404).json({ error: 'Product not found.' });
   }
+  const permanent = req.query.permanent === '1';
   db.transaction(() => {
-    db.prepare('DELETE FROM back_in_stock_requests WHERE product_id = ?').run(pid);
-    db.prepare('DELETE FROM products WHERE id = ?').run(pid);
+    if (permanent) {
+      db.prepare('DELETE FROM back_in_stock_requests WHERE product_id = ?').run(pid);
+      db.prepare('DELETE FROM showcase_items WHERE product_id = ?').run(pid);
+      db.prepare('DELETE FROM products WHERE id = ?').run(pid);
+    } else {
+      db.prepare("UPDATE products SET deleted_at = datetime('now'), show_in_showcase = 0, updated_at = datetime('now') WHERE id = ?").run(pid);
+      db.prepare("UPDATE showcase_items SET is_active = 0, is_center = 0, updated_at = datetime('now') WHERE product_id = ?").run(pid);
+    }
   })();
-  recordAudit(req.staff, 'DELETE_PRODUCT', 'product', pid, existing.title);
-  res.json({ ok: true, id: pid });
+  recordAudit(req.staff, permanent ? 'PERMANENT_DELETE_PRODUCT' : 'TRASH_PRODUCT', 'product', pid, existing.title);
+  res.json({ ok: true, id: pid, permanent });
+});
+
+adminRouter.post('/products/:id/restore', (req: AuthedRequest, res) => {
+  const pid = Number(req.params.id);
+  const existing = db.prepare('SELECT id, title FROM products WHERE id = ?').get(pid) as { id: number; title: string } | undefined;
+  if (!existing) return res.status(404).json({ error: 'Product not found.' });
+  db.prepare("UPDATE products SET deleted_at = NULL, updated_at = datetime('now') WHERE id = ?").run(pid);
+  recordAudit(req.staff, 'RESTORE_PRODUCT', 'product', pid, existing.title);
+  res.json({ ok: true, product: hydrateProducts([pid], true)[0] });
 });
 
 adminRouter.post('/products/bulk', (req: AuthedRequest, res) => {
@@ -888,8 +1053,12 @@ adminRouter.post('/products/bulk', (req: AuthedRequest, res) => {
   if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ error: 'No products selected.' });
   db.transaction(() => {
     if (action === 'delete') {
-      const del = db.prepare('DELETE FROM products WHERE id = ?');
-      ids.forEach((id) => del.run(id));
+      const trash = db.prepare("UPDATE products SET deleted_at = datetime('now'), show_in_showcase = 0, updated_at = datetime('now') WHERE id = ?");
+      const offShow = db.prepare("UPDATE showcase_items SET is_active = 0, is_center = 0, updated_at = datetime('now') WHERE product_id = ?");
+      ids.forEach((id) => {
+        trash.run(id);
+        offShow.run(id);
+      });
     } else {
       const upd = db.prepare("UPDATE products SET status = ?, updated_at = datetime('now') WHERE id = ?");
       ids.forEach((id) => upd.run(action, id));
@@ -960,6 +1129,7 @@ adminRouter.get('/inventory', (_req, res) => {
       `SELECT v.*, p.title as product_title, p.slug as product_slug, p.status as product_status
        FROM product_variants v
        JOIN products p ON p.id = v.product_id
+       WHERE p.deleted_at IS NULL
        ORDER BY v.stock_quantity ASC, p.title ASC`
     )
     .all();
@@ -1762,7 +1932,7 @@ adminRouter.post('/upload', async (req: AuthedRequest, res) => {
   const parsed = z
     .object({
       dataUrl: z.string().min(20),
-      category: z.enum(['product', 'hero', 'general']).optional(),
+      category: z.enum(['product', 'hero', 'general', 'logo']).optional(),
     })
     .safeParse(req.body);
   if (!parsed.success) {
@@ -1780,6 +1950,20 @@ adminRouter.post('/upload', async (req: AuthedRequest, res) => {
     return res.status(400).json({ error: 'Image must be smaller than 8 MB.' });
   }
 
+  let hasTransparency = false;
+  try {
+    const meta = await sharp(buffer, { failOn: 'none' }).metadata();
+    if (meta.hasAlpha) {
+      const stats = await sharp(buffer, { failOn: 'none' }).stats();
+      const alphaCh = stats.channels?.[3];
+      if (alphaCh && alphaCh.min < 250) {
+        hasTransparency = true;
+      }
+    }
+  } catch {
+    // ignore metadata check fallback
+  }
+
   const uploadsDir = path.resolve(process.cwd(), 'data', 'uploads');
   if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
@@ -1792,9 +1976,10 @@ adminRouter.post('/upload', async (req: AuthedRequest, res) => {
     finalExt = '.gif';
   } else {
     const isHero = parsed.data.category === 'hero';
-    const maxBytes = isHero ? 200 * 1024 : 100 * 1024;
-    const maxW = isHero ? 1920 : 1200;
-    const maxH = isHero ? 1080 : 1600;
+    const isLogo = parsed.data.category === 'logo';
+    const maxBytes = isHero ? 200 * 1024 : isLogo ? 120 * 1024 : 100 * 1024;
+    const maxW = isHero ? 1920 : isLogo ? 640 : 1200;
+    const maxH = isHero ? 1080 : isLogo ? 320 : 1600;
     try {
       finalBuffer = await compressBufferToWebP(buffer, maxBytes, maxW, maxH);
     } catch {
@@ -1811,7 +1996,7 @@ adminRouter.post('/upload', async (req: AuthedRequest, res) => {
   fs.writeFileSync(targetPath, finalBuffer);
   const url = `/uploads/${filename}`;
   recordAudit(req.staff, 'UPLOAD_IMAGE', 'media', filename);
-  res.json({ url, size: finalBuffer.length, format: isGif ? 'gif' : 'webp' });
+  res.json({ url, size: finalBuffer.length, format: isGif ? 'gif' : 'webp', hasTransparency });
 });
 
 adminRouter.patch('/theme-background', (req: AuthedRequest, res) => {
@@ -1828,6 +2013,7 @@ adminRouter.patch('/theme-background', (req: AuthedRequest, res) => {
 adminRouter.put('/settings', (req: AuthedRequest, res) => {
   const s = req.body;
   const safeBgImage = s.bg_image !== undefined ? isSafeImagePath(s.bg_image) : undefined;
+  const safeLogoUrl = s.logo_url !== undefined ? isSafeImagePath(s.logo_url) : undefined;
   const currentRow = db.prepare('SELECT return_days FROM site_settings WHERE id = 1').get() as { return_days?: number } | undefined;
   const prevReturnDays = Math.max(1, Number(currentRow?.return_days || 7));
   const nextReturnDays = Math.max(1, Math.min(90, Math.round(Number(s.return_days ?? prevReturnDays))));
@@ -1849,10 +2035,10 @@ adminRouter.put('/settings', (req: AuthedRequest, res) => {
   db.transaction(() => {
     db.prepare(
       `UPDATE site_settings SET
-        store_name=?, logo_text=?, primary_color=?, secondary_color=?, bg_color=?,
+        store_name=?, logo_text=?, logo_url=COALESCE(?, logo_url), primary_color=?, secondary_color=?, bg_color=?,
         bg_image=COALESCE(?, bg_image),
         announcement_messages=?, contact_email=?, contact_phone=?, whatsapp_number=?, address=?,
-        tax_percent=?, free_shipping_threshold=?, low_stock_threshold=?, return_days=?,
+        tax_percent=?, free_shipping_threshold=?, low_stock_threshold=?, return_days=?, delivery_estimate=COALESCE(?, delivery_estimate),
         popup_enabled=?, popup_title=?, popup_subtitle=?, popup_discount_code=?,
         ga4_id=?, meta_pixel_id=?, payment_methods=?,
         bank_details=COALESCE(?, bank_details),
@@ -1862,6 +2048,7 @@ adminRouter.put('/settings', (req: AuthedRequest, res) => {
     ).run(
       s.store_name,
       s.logo_text,
+      safeLogoUrl ?? null,
       s.primary_color,
       s.secondary_color,
       s.bg_color,
@@ -1875,6 +2062,7 @@ adminRouter.put('/settings', (req: AuthedRequest, res) => {
       Number(s.free_shipping_threshold || 5000),
       Number(s.low_stock_threshold || 5),
       nextReturnDays,
+      s.delivery_estimate !== undefined ? String(s.delivery_estimate || '3-5 working days') : null,
       s.popup_enabled ? 1 : 0,
       s.popup_title || '',
       s.popup_subtitle || '',
@@ -1970,6 +2158,230 @@ adminRouter.post('/launch-cleanup', requireStaff(['owner']), (req: AuthedRequest
 
   recordAudit(req.staff, 'LAUNCH_CLEANUP', 'orders', null, `Removed ${deletedOrders} sample demo order(s)`);
   res.json({ ok: true, deletedOrders });
+});
+
+// --- 6.14 Categories Management ---
+adminRouter.get('/categories', (_req, res) => {
+  const rows = db.prepare('SELECT * FROM categories ORDER BY sort_order ASC, id ASC').all() as any[];
+  const counts = db
+    .prepare('SELECT lower(product_type) as cat, COUNT(*) as c FROM products WHERE deleted_at IS NULL GROUP BY lower(product_type)')
+    .all() as Array<{ cat: string; c: number }>;
+  const countMap = new Map(counts.map((x) => [x.cat, x.c]));
+  res.json({
+    categories: rows.map((r) => ({
+      ...r,
+      product_count: countMap.get(String(r.name || '').toLowerCase()) || 0,
+    })),
+  });
+});
+
+adminRouter.post('/categories', (req: AuthedRequest, res) => {
+  const parsed = z.object({ name: z.string().trim().min(1, 'Category name is required').max(60) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid category name.' });
+  const name = parsed.data.name;
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `cat-${Date.now()}`;
+  const existing = db.prepare('SELECT id FROM categories WHERE lower(name) = lower(?) OR slug = ?').get(name, slug);
+  if (existing) return res.status(409).json({ error: 'Category already exists.' });
+  const maxOrder = (db.prepare('SELECT COALESCE(MAX(sort_order), 0) as m FROM categories').get() as { m: number }).m;
+  const id = Number(
+    db.prepare('INSERT INTO categories (name, slug, sort_order, is_default) VALUES (?, ?, ?, 0)').run(name, slug, maxOrder + 1).lastInsertRowid
+  );
+  recordAudit(req.staff, 'CREATE_CATEGORY', 'category', id, name);
+  res.json({ category: db.prepare('SELECT * FROM categories WHERE id = ?').get(id) });
+});
+
+adminRouter.put('/categories/:id', (req: AuthedRequest, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(id) as any;
+  if (!existing) return res.status(404).json({ error: 'Category not found.' });
+  const parsed = z.object({ name: z.string().trim().min(1, 'Category name is required').max(60) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid category name.' });
+  const newName = parsed.data.name;
+  const newSlug = newName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `cat-${id}`;
+  const conflict = db.prepare('SELECT id FROM categories WHERE (lower(name) = lower(?) OR slug = ?) AND id != ?').get(newName, newSlug, id);
+  if (conflict) return res.status(409).json({ error: 'Another category already uses this name.' });
+
+  db.transaction(() => {
+    db.prepare("UPDATE categories SET name = ?, slug = ?, updated_at = datetime('now') WHERE id = ?").run(newName, newSlug, id);
+    if (existing.name !== newName) {
+      db.prepare("UPDATE products SET product_type = ?, updated_at = datetime('now') WHERE lower(product_type) = lower(?)").run(
+        newName,
+        existing.name
+      );
+    }
+  })();
+
+  recordAudit(req.staff, 'RENAME_CATEGORY', 'category', id, `${existing.name} -> ${newName}`);
+  res.json({ category: db.prepare('SELECT * FROM categories WHERE id = ?').get(id) });
+});
+
+adminRouter.delete('/categories/:id', (req: AuthedRequest, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(id) as any;
+  if (!existing) return res.status(404).json({ error: 'Category not found.' });
+  db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+  recordAudit(req.staff, 'DELETE_CATEGORY', 'category', id, existing.name);
+  res.json({ ok: true });
+});
+
+// --- 6.15 Collection Showcase Manager (max 15 active items, order + default center) ---
+function serializeShowcaseRow(r: any) {
+  return {
+    id: r.id,
+    key: r.key,
+    product_id: r.product_id || null,
+    title: r.title,
+    front_image: r.front_image,
+    back_image: r.back_image || r.front_image,
+    price: Number(r.price || 0),
+    sale_price: r.sale_price !== null && r.sale_price !== undefined ? Number(r.sale_price) : null,
+    fabric: r.fabric || '',
+    sizes: safeJsonParse<string[]>(r.sizes, ['S', 'M', 'L']),
+    description: r.description || '',
+    is_active: r.is_active ? 1 : 0,
+    is_center: r.is_center ? 1 : 0,
+    sort_order: Number(r.sort_order || 0),
+  };
+}
+
+adminRouter.get('/showcase', (_req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT s.*
+       FROM showcase_items s
+       LEFT JOIN products p ON p.id = s.product_id
+       WHERE s.product_id IS NULL OR p.deleted_at IS NULL
+       ORDER BY s.sort_order ASC, s.id ASC`
+    )
+    .all() as any[];
+  res.json({
+    items: rows.map(serializeShowcaseRow),
+    maxActive: 15,
+  });
+});
+
+adminRouter.put('/showcase', (req: AuthedRequest, res) => {
+  const items = Array.isArray(req.body?.items) ? req.body.items : null;
+  if (!items) return res.status(400).json({ error: 'Showcase items array is required.' });
+  const activeCount = items.filter((it: any) => Boolean(it.is_active)).length;
+  if (activeCount > 15) {
+    return res.status(400).json({ error: 'Maximum 15 active dresses are allowed in Collection Showcase.' });
+  }
+
+  let centerAssigned = false;
+  db.transaction(() => {
+    const updExisting = db.prepare(
+      `UPDATE showcase_items
+       SET title=?, front_image=?, back_image=?, price=?, sale_price=?, fabric=?, sizes=?, description=?, is_active=?, is_center=?, sort_order=?, updated_at=datetime('now')
+       WHERE id=?`
+    );
+    const insNew = db.prepare(
+      `INSERT INTO showcase_items (key, product_id, title, front_image, back_image, price, sale_price, fabric, sizes, description, is_active, is_center, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    items.forEach((it: any, idx: number) => {
+      const active = it.is_active ? 1 : 0;
+      const isCenter = active && it.is_center && !centerAssigned ? 1 : 0;
+      if (isCenter) centerAssigned = true;
+
+      const sizesJson = JSON.stringify(Array.isArray(it.sizes) && it.sizes.length ? it.sizes : ['S', 'M', 'L']);
+      const price = Math.max(0, Math.round(Number(it.price || 0)));
+      const rawSale = it.sale_price !== null && it.sale_price !== undefined && it.sale_price !== '' ? Math.round(Number(it.sale_price)) : null;
+      const salePrice = rawSale !== null && rawSale > 0 && rawSale < price ? rawSale : null;
+
+      if (it.id) {
+        updExisting.run(
+          String(it.title || 'Atelier Piece'),
+          String(it.front_image || ''),
+          String(it.back_image || it.front_image || ''),
+          price,
+          salePrice,
+          String(it.fabric || ''),
+          sizesJson,
+          String(it.description || ''),
+          active,
+          isCenter,
+          idx,
+          Number(it.id)
+        );
+        if (it.product_id) {
+          db.prepare("UPDATE products SET show_in_showcase = ?, updated_at = datetime('now') WHERE id = ?").run(active, Number(it.product_id));
+        }
+      } else {
+        const key = String(it.key || `show-${Date.now()}-${idx}`);
+        insNew.run(
+          key,
+          it.product_id ? Number(it.product_id) : null,
+          String(it.title || 'Atelier Piece'),
+          String(it.front_image || ''),
+          String(it.back_image || it.front_image || ''),
+          price,
+          salePrice,
+          String(it.fabric || ''),
+          sizesJson,
+          String(it.description || ''),
+          active,
+          isCenter,
+          idx
+        );
+      }
+    });
+
+    if (!centerAssigned) {
+      const firstActive = db
+        .prepare('SELECT id FROM showcase_items WHERE is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1')
+        .get() as { id: number } | undefined;
+      if (firstActive) {
+        db.prepare('UPDATE showcase_items SET is_center = 1 WHERE id = ?').run(firstActive.id);
+      }
+    }
+  })();
+
+  const updated = db
+    .prepare(
+      `SELECT s.*
+       FROM showcase_items s
+       LEFT JOIN products p ON p.id = s.product_id
+       WHERE s.product_id IS NULL OR p.deleted_at IS NULL
+       ORDER BY s.sort_order ASC, s.id ASC`
+    )
+    .all() as any[];
+
+  recordAudit(req.staff, 'UPDATE_SHOWCASE', 'showcase', null, `${activeCount} active items`);
+  res.json({ ok: true, items: updated.map(serializeShowcaseRow), maxActive: 15 });
+});
+
+adminRouter.post('/showcase/add-product', (req: AuthedRequest, res) => {
+  const pid = Number(req.body?.product_id);
+  if (!Number.isInteger(pid) || pid <= 0) return res.status(400).json({ error: 'Valid product_id required.' });
+  try {
+    db.transaction(() => {
+      db.prepare("UPDATE products SET show_in_showcase = 1, updated_at = datetime('now') WHERE id = ?").run(pid);
+      syncProductToShowcase(pid, true);
+    })();
+    const updated = db
+      .prepare('SELECT * FROM showcase_items ORDER BY sort_order ASC, id ASC')
+      .all() as any[];
+    recordAudit(req.staff, 'ADD_PRODUCT_TO_SHOWCASE', 'showcase', pid);
+    res.json({ ok: true, items: updated.map(serializeShowcaseRow) });
+  } catch (err: any) {
+    return res.status(400).json({ error: err?.message || 'Unable to add product to showcase.' });
+  }
+});
+
+adminRouter.delete('/showcase/:id', (req: AuthedRequest, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM showcase_items WHERE id = ?').get(id) as any;
+  if (!existing) return res.status(404).json({ error: 'Showcase item not found.' });
+  db.transaction(() => {
+    if (existing.product_id) {
+      db.prepare("UPDATE products SET show_in_showcase = 0, updated_at = datetime('now') WHERE id = ?").run(existing.product_id);
+    }
+    db.prepare('DELETE FROM showcase_items WHERE id = ?').run(id);
+  })();
+  recordAudit(req.staff, 'DELETE_SHOWCASE_ITEM', 'showcase', id, existing.title);
+  res.json({ ok: true });
 });
 
 // --- 6.13 Admin-Only AI Website Editor Routes (Phase 3+) ---

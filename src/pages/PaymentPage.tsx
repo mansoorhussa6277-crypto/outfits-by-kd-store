@@ -335,9 +335,9 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
   if (loading) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-12 space-y-6">
-        <Skeleton className="h-10 w-64 bg-[#131313] border border-[#262626]" />
-        <Skeleton className="h-56 w-full bg-[#131313] border border-[#262626]" />
-        <Skeleton className="h-64 w-full bg-[#131313] border border-[#262626]" />
+        <Skeleton className="h-10 w-64 border border-[#E8E8E8]" />
+        <Skeleton className="h-56 w-full rounded-xl border border-[#E8E8E8]" />
+        <Skeleton className="h-64 w-full rounded-xl border border-[#E8E8E8]" />
       </div>
     );
   }
@@ -345,13 +345,13 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
   if (authState === 'verify') {
     return (
       <div className="mx-auto max-w-md px-4 py-16">
-        <div className="border border-[#262626] bg-[#131313] p-7 space-y-5">
+        <div className="rounded-2xl border border-[#E8E8E8] bg-white p-7 space-y-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
           <div className="space-y-1.5">
-            <p className="text-[11px] uppercase tracking-[0.2em] text-[#c9a45c]">Order Verification</p>
-            <h1 className="font-display text-2xl font-semibold text-[#f2efe9]">Complete Your Payment</h1>
-            <p className="text-xs text-[#8a8a8a] leading-relaxed">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#6B7280]">Order Verification</p>
+            <h1 className="text-2xl font-semibold text-[#1F2937]">Complete Your Payment</h1>
+            <p className="text-xs text-[#6B7280] leading-relaxed">
               For your security, verify the email and mobile number used when placing order{' '}
-              <strong className="font-mono text-[#f2efe9]">{displayOrderNumber}</strong>.
+              <strong className="font-mono text-[#1F2937]">{displayOrderNumber}</strong>.
             </p>
           </div>
           <form onSubmit={handleVerifyAccess} className="space-y-4">
@@ -383,12 +383,12 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
 
   if (authState === 'forbidden' || authState === 'not_found' || !data) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-20 text-center space-y-4 border border-[#262626] bg-[#131313] my-12 p-8">
-        <AlertTriangle className="h-10 w-10 text-[#e5534b] mx-auto" />
-        <h1 className="font-display text-2xl font-semibold text-[#f2efe9]">
+      <div className="mx-auto max-w-lg px-4 py-20 text-center space-y-4 rounded-2xl border border-[#E8E8E8] bg-white my-12 p-8 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+        <AlertTriangle className="h-10 w-10 text-[#DC2626] mx-auto" />
+        <h1 className="text-2xl font-semibold text-[#1F2937]">
           {authState === 'forbidden' ? 'Unauthorized Access' : 'Order Not Found'}
         </h1>
-        <p className="text-sm text-[#8a8a8a]">{errorMessage || 'Unable to access payment details for this order.'}</p>
+        <p className="text-sm text-[#6B7280]">{errorMessage || 'Unable to access payment details for this order.'}</p>
         <div className="flex justify-center gap-3 pt-2">
           <Button onClick={() => navigate('/track')}>Track Order</Button>
           <Button variant="outline" onClick={() => navigate('/')}>
@@ -416,60 +416,60 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 space-y-6">
       {/* Header Card */}
-      <div className="border border-[#262626] bg-[#131313] p-6 sm:p-8 space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#262626] pb-5">
+      <div className="rounded-2xl border border-[#E8E8E8] bg-white p-6 sm:p-8 space-y-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E8E8E8] pb-5">
           <div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#c9a45c]">Order Payment</p>
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#f2efe9] mt-1">
+            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#6B7280]">Order Payment</p>
+            <h1 className="text-2xl sm:text-3xl font-semibold text-[#1F2937] mt-1">
               Complete Your Payment
             </h1>
-            <p className="text-xs text-[#8a8a8a] mt-1">
-              Order Reference: <strong className="font-mono text-[#f2efe9]">{order.order_number}</strong> · Customer:{' '}
-              <span className="text-[#f2efe9]">{order.shipping_address?.name || order.email}</span>
+            <p className="text-xs text-[#6B7280] mt-1">
+              Order Reference: <strong className="font-mono text-[#1F2937]">{order.order_number}</strong> · Customer:{' '}
+              <span className="text-[#1F2937]">{order.shipping_address?.name || order.email}</span>
             </p>
           </div>
           <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div className="border border-[#262626] bg-[#0a0a0a] p-4 space-y-1">
-            <span className="uppercase tracking-wider text-[#8a8a8a]">Total Payable</span>
+          <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-4 space-y-1">
+            <span className="uppercase tracking-wider text-[#6B7280]">Total Payable</span>
             <div className="flex items-center justify-between gap-2">
-              <strong className="text-lg font-semibold text-[#f2efe9] tabular-nums">
+              <strong className="text-lg font-semibold text-[#1F2937] tabular-nums">
                 {formatMoney(order.total, currency)}
               </strong>
               <button
                 type="button"
                 onClick={() => handleCopy('Amount', String(order.total))}
-                className="inline-flex items-center gap-1 border border-[#262626] px-2 py-1 text-[11px] text-[#c9a45c] hover:border-[#c9a45c] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md border border-[#E8E8E8] bg-white px-2 py-1 text-[11px] font-medium text-[#1F2937] hover:border-[#1F2937] cursor-pointer"
               >
-                {copiedField === 'Amount' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                {copiedField === 'Amount' ? <Check className="h-3 w-3 text-[#15803D]" /> : <Copy className="h-3 w-3" />}
                 <span>{copiedField === 'Amount' ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
           </div>
 
-          <div className="border border-[#262626] bg-[#0a0a0a] p-4 space-y-1">
-            <span className="uppercase tracking-wider text-[#8a8a8a]">Order Reference</span>
+          <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-4 space-y-1">
+            <span className="uppercase tracking-wider text-[#6B7280]">Order Reference</span>
             <div className="flex items-center justify-between gap-2">
-              <strong className="font-mono text-base font-semibold text-[#f2efe9]">{order.order_number}</strong>
+              <strong className="font-mono text-base font-semibold text-[#1F2937]">{order.order_number}</strong>
               <button
                 type="button"
                 onClick={() => handleCopy('Order Number', order.order_number)}
-                className="inline-flex items-center gap-1 border border-[#262626] px-2 py-1 text-[11px] text-[#c9a45c] hover:border-[#c9a45c] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md border border-[#E8E8E8] bg-white px-2 py-1 text-[11px] font-medium text-[#1F2937] hover:border-[#1F2937] cursor-pointer"
               >
-                {copiedField === 'Order Number' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                {copiedField === 'Order Number' ? <Check className="h-3 w-3 text-[#15803D]" /> : <Copy className="h-3 w-3" />}
                 <span>{copiedField === 'Order Number' ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
           </div>
 
-          <div className="border border-[#262626] bg-[#0a0a0a] p-4 space-y-1">
-            <span className="uppercase tracking-wider text-[#8a8a8a] flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 text-[#c9a45c]" />
+          <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-4 space-y-1">
+            <span className="uppercase tracking-wider text-[#6B7280] flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-[#1F2937]" />
               24h Payment Window
             </span>
-            <p className={`font-mono text-sm font-semibold ${countdown.expired ? 'text-[#e5534b]' : 'text-[#c9a45c]'}`}>
+            <p className={`font-mono text-sm font-semibold ${countdown.expired ? 'text-[#DC2626]' : 'text-[#1F2937]'}`}>
               {order.payment_status === 'paid'
                 ? 'Completed'
                 : order.payment_status === 'cod'
@@ -480,7 +480,7 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
         </div>
 
         {(order.payment_rejected_reason || errorMessage) && (
-          <div className="border border-[#e5534b]/40 bg-[#e5534b]/10 p-4 text-xs text-[#e5534b] space-y-1">
+          <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs text-[#DC2626] space-y-1">
             <p className="font-semibold uppercase tracking-wider">Payment Attention Required</p>
             <p>{errorMessage || order.payment_rejected_reason}</p>
           </div>
@@ -488,13 +488,13 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
 
         {/* Paid State */}
         {order.payment_status === 'paid' && (
-          <div className="border border-[#3fb97a]/40 bg-[#3fb97a]/10 p-6 space-y-3">
+          <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-6 space-y-3">
             <div className="flex items-center gap-3">
-              <CheckCircle2 className="h-7 w-7 text-[#3fb97a] shrink-0" />
+              <CheckCircle2 className="h-7 w-7 text-[#15803D] shrink-0" />
               <div>
-                <h2 className="font-display text-xl font-semibold text-[#f2efe9]">Payment Verified & Confirmed</h2>
-                <p className="text-xs text-[#8a8a8a]">
-                  Reference: <strong className="font-mono text-[#f2efe9]">{order.payment_reference || order.gateway_transaction_id || 'Verified'}</strong>
+                <h2 className="text-xl font-semibold text-[#1F2937]">Payment Verified &amp; Confirmed</h2>
+                <p className="text-xs text-[#4B5563]">
+                  Reference: <strong className="font-mono text-[#1F2937]">{order.payment_reference || order.gateway_transaction_id || 'Verified'}</strong>
                 </p>
               </div>
             </div>
@@ -509,26 +509,26 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
 
         {/* Awaiting Admin Verification State */}
         {order.payment_status === 'awaiting_verification' && (
-          <div className="border border-[#c9a45c]/50 bg-[#0a0a0a] p-6 space-y-4">
+          <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-6 space-y-4">
             <div className="flex items-start gap-3">
-              <ShieldCheck className="h-6 w-6 text-[#c9a45c] shrink-0 mt-0.5" />
+              <ShieldCheck className="h-6 w-6 text-[#1F2937] shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <h2 className="font-display text-xl font-semibold text-[#f2efe9]">Payment Proof Submitted</h2>
-                <p className="text-xs text-[#8a8a8a] leading-relaxed">
+                <h2 className="text-xl font-semibold text-[#1F2937]">Payment Proof Submitted</h2>
+                <p className="text-xs text-[#6B7280] leading-relaxed">
                   We have received your Bank Transfer proof (Transaction ID:{' '}
-                  <strong className="font-mono text-[#f2efe9]">{order.payment_reference}</strong>). Our team is verifying your transfer and will confirm your order shortly.
+                  <strong className="font-mono text-[#1F2937]">{order.payment_reference}</strong>). Our team is verifying your transfer and will confirm your order shortly.
                 </p>
               </div>
             </div>
             {order.payment_proof_signed_url && (
-              <div className="border border-[#262626] bg-[#131313] p-3 space-y-2 max-w-xs">
-                <p className="text-[11px] uppercase tracking-wider text-[#8a8a8a]">Uploaded Receipt</p>
+              <div className="rounded-lg border border-[#E8E8E8] bg-white p-3 space-y-2 max-w-xs">
+                <p className="text-[11px] uppercase tracking-wider text-[#6B7280]">Uploaded Receipt</p>
                 <img
                   src={order.payment_proof_signed_url}
                   alt="Uploaded payment receipt"
                   loading="lazy"
                   decoding="async"
-                  className="w-full max-h-56 object-contain border border-[#262626]"
+                  className="w-full max-h-56 object-contain rounded border border-[#E8E8E8]"
                 />
               </div>
             )}
@@ -537,7 +537,7 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
                 href={`https://wa.me/${whatsappNumber}?text=${waConfirmMsg}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 border border-[#c9a45c] bg-[#c9a45c] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#0a0a0a] hover:bg-[#d4b67d]"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#1F2937] bg-[#1F2937] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#374151] transition-colors"
               >
                 <MessageCircle className="h-4 w-4" />
                 <span>Message Support on WhatsApp</span>
@@ -551,9 +551,9 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
 
         {/* Cancelled / Expired State */}
         {(order.order_status === 'cancelled' || (countdown.expired && canSubmitOrRetry === false && order.payment_status !== 'paid' && order.payment_status !== 'awaiting_verification' && order.payment_status !== 'cod')) && (
-          <div className="border border-[#e5534b]/40 bg-[#e5534b]/10 p-5 text-xs space-y-3">
-            <p className="font-semibold text-[#e5534b] uppercase tracking-wider">Order Cancelled / Window Expired</p>
-            <p className="text-[#f2efe9]">
+          <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-5 text-xs space-y-3">
+            <p className="font-semibold text-[#DC2626] uppercase tracking-wider">Order Cancelled / Window Expired</p>
+            <p className="text-[#1F2937]">
               This order is no longer active because the 24-hour payment deadline passed or the order was cancelled. Please place a fresh order if you still wish to purchase.
             </p>
             <Button onClick={() => navigate('/collections/all')}>Browse Collection</Button>
@@ -566,18 +566,18 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
             {isBankView ? (
               <div className="space-y-6">
                 {/* Bank Account Details Box (NEVER shown anywhere outside this authorized payment page & Admin Settings) */}
-                <div className="border border-[#c9a45c]/50 bg-[#0a0a0a] p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center gap-2.5 border-b border-[#262626] pb-3">
-                    <Landmark className="h-5 w-5 text-[#c9a45c]" />
+                <div className="rounded-xl border border-[#E8E8E8] bg-white p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center gap-2.5 border-b border-[#E8E8E8] pb-3">
+                    <Landmark className="h-5 w-5 text-[#1F2937]" />
                     <div>
-                      <h2 className="font-display text-lg font-semibold text-[#f2efe9]">
+                      <h2 className="text-lg font-semibold text-[#1F2937]">
                         Bank Transfer Instructions ({bank.bank_name || 'Bank Transfer'})
                       </h2>
-                      <p className="text-[11px] text-[#8a8a8a]">{bank.instructions}</p>
+                      <p className="text-[11px] text-[#6B7280]">{bank.instructions}</p>
                     </div>
                   </div>
 
-                  <div className="divide-y divide-[#262626] text-xs">
+                  <div className="divide-y divide-[#E8E8E8] text-xs">
                     {[
                       { label: 'Bank', value: bank.bank_name },
                       { label: 'Account Title', value: bank.account_title },
@@ -587,18 +587,18 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
                       { label: 'Order Reference', value: order.order_number },
                     ].map((row) => (
                       <div key={row.label} className="py-3 flex items-center justify-between gap-4">
-                        <span className="text-[#8a8a8a] uppercase tracking-wider">{row.label}</span>
+                        <span className="text-[#6B7280] uppercase tracking-wider">{row.label}</span>
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="font-mono text-sm font-semibold text-[#f2efe9] truncate">
+                          <span className="font-mono text-sm font-semibold text-[#1F2937] truncate">
                             {row.value || '—'}
                           </span>
                           {row.value && (
                             <button
                               type="button"
                               onClick={() => handleCopy(row.label, row.copyVal || row.value)}
-                              className="inline-flex items-center gap-1 border border-[#262626] bg-[#131313] px-2.5 py-1 text-[11px] text-[#c9a45c] hover:border-[#c9a45c] shrink-0 cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded-md border border-[#E8E8E8] bg-[#F7F7F8] px-2.5 py-1 text-[11px] font-medium text-[#1F2937] hover:border-[#1F2937] shrink-0 cursor-pointer"
                             >
-                              {copiedField === row.label ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                              {copiedField === row.label ? <Check className="h-3 w-3 text-[#15803D]" /> : <Copy className="h-3 w-3" />}
                               <span>{copiedField === row.label ? 'Copied' : 'Copy'}</span>
                             </button>
                           )}
@@ -609,10 +609,10 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
                 </div>
 
                 {/* Mandatory Transaction ID + Screenshot Proof Form */}
-                <form onSubmit={handleSubmitProof} className="border border-[#262626] bg-[#0a0a0a] p-5 sm:p-6 space-y-4">
+                <form onSubmit={handleSubmitProof} className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-5 sm:p-6 space-y-4">
                   <div>
-                    <h3 className="font-display text-lg font-semibold text-[#f2efe9]">Submit Payment Proof</h3>
-                    <p className="text-xs text-[#8a8a8a] mt-0.5">
+                    <h3 className="text-lg font-semibold text-[#1F2937]">Submit Payment Proof</h3>
+                    <p className="text-xs text-[#6B7280] mt-0.5">
                       Both Transaction ID and payment receipt screenshot are required to confirm your order.
                     </p>
                   </div>
@@ -626,15 +626,15 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
                   />
 
                   <div className="space-y-2">
-                    <label className="block text-xs font-medium text-[#8a8a8a] uppercase tracking-[0.08em]">
+                    <label className="block text-xs font-medium text-[#374151]">
                       Upload Payment Screenshot (JPG / PNG / WebP) *
                     </label>
-                    <label className="flex flex-col items-center justify-center gap-2 border border-dashed border-[#262626] bg-[#131313] p-5 text-center cursor-pointer hover:border-[#c9a45c] transition-colors">
-                      <Upload className="h-5 w-5 text-[#c9a45c]" />
-                      <span className="text-xs text-[#f2efe9]">
+                    <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#D1D5DB] bg-white p-5 text-center cursor-pointer hover:border-[#1F2937] transition-colors">
+                      <Upload className="h-5 w-5 text-[#1F2937]" />
+                      <span className="text-xs text-[#1F2937]">
                         {screenshotName ? `Selected: ${screenshotName}` : 'Tap to choose bank transfer receipt screenshot'}
                       </span>
-                      <span className="text-[11px] text-[#8a8a8a]">Max 5 MB · Private verification upload</span>
+                      <span className="text-[11px] text-[#6B7280]">Max 5 MB · Private verification upload</span>
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
@@ -644,14 +644,14 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
                     </label>
 
                     {screenshotDataUrl && (
-                      <div className="border border-[#262626] bg-[#131313] p-3 max-w-xs space-y-1.5">
-                        <p className="text-[11px] text-[#3fb97a]">Receipt image ready to upload</p>
+                      <div className="rounded-lg border border-[#E8E8E8] bg-white p-3 max-w-xs space-y-1.5">
+                        <p className="text-[11px] text-[#15803D]">Receipt image ready to upload</p>
                         <img
                           src={screenshotDataUrl}
                           alt="Payment screenshot preview"
                           loading="lazy"
                           decoding="async"
-                          className="w-full max-h-48 object-contain border border-[#262626]"
+                          className="w-full max-h-48 object-contain rounded border border-[#E8E8E8]"
                         />
                       </div>
                     )}
@@ -667,26 +667,26 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
               /* Gateway Checkout Step (JazzCash / Easypaisa / Card) */
               <div className="space-y-5">
                 {sandboxSession ? (
-                  <div className="border border-[#c9a45c] bg-[#0a0a0a] p-6 space-y-5">
-                    <div className="flex items-start justify-between gap-4 border-b border-[#262626] pb-4">
+                  <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-6 space-y-5">
+                    <div className="flex items-start justify-between gap-4 border-b border-[#E8E8E8] pb-4">
                       <div>
-                        <p className="text-[11px] font-mono uppercase tracking-widest text-[#c9a45c]">
+                        <p className="text-[11px] font-mono uppercase tracking-widest text-[#6B7280]">
                           Sandbox Test Gateway · {sandboxSession.gateway.toUpperCase()}
                         </p>
-                        <h2 className="font-display text-xl font-semibold text-[#f2efe9] mt-1">
+                        <h2 className="text-xl font-semibold text-[#1F2937] mt-1">
                           Test Payment Session
                         </h2>
-                        <p className="text-xs text-[#8a8a8a] mt-1">
-                          Txn Ref: <span className="font-mono text-[#f2efe9]">{sandboxSession.gateway_transaction_id}</span> · Hash:{' '}
-                          <span className="font-mono text-[#c9a45c]">{sandboxSession.signature_preview}...</span>
+                        <p className="text-xs text-[#6B7280] mt-1">
+                          Txn Ref: <span className="font-mono text-[#1F2937]">{sandboxSession.gateway_transaction_id}</span> · Hash:{' '}
+                          <span className="font-mono text-[#1F2937]">{sandboxSession.signature_preview}...</span>
                         </p>
                       </div>
-                      <strong className="font-mono text-lg text-[#f2efe9]">
+                      <strong className="font-mono text-lg text-[#1F2937]">
                         {formatMoney(sandboxSession.amount, 'PKR')}
                       </strong>
                     </div>
 
-                    <p className="text-xs text-[#8a8a8a] leading-relaxed">
+                    <p className="text-xs text-[#6B7280] leading-relaxed">
                       Sandbox mode is active for end-to-end testing without live merchant credentials. Choose a signed callback outcome below:
                     </p>
 
@@ -705,20 +705,20 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
                         disabled={completingSandbox}
                         onClick={() => handleSandboxOutcome('failure')}
                       >
-                        <AlertTriangle className="h-4 w-4 text-[#e5534b]" />
+                        <AlertTriangle className="h-4 w-4 text-[#DC2626]" />
                         <span>Simulate Payment Failure</span>
                       </Button>
                     </div>
                   </div>
                 ) : (
-                  <div className="border border-[#262626] bg-[#0a0a0a] p-6 space-y-4">
+                  <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-6 space-y-4">
                     <div className="flex items-center gap-3">
-                      <CreditCard className="h-6 w-6 text-[#c9a45c]" />
+                      <CreditCard className="h-6 w-6 text-[#1F2937]" />
                       <div>
-                        <h2 className="font-display text-xl font-semibold text-[#f2efe9] uppercase">
+                        <h2 className="text-xl font-semibold text-[#1F2937] uppercase">
                           Pay with {order.payment_method}
                         </h2>
-                        <p className="text-xs text-[#8a8a8a]">
+                        <p className="text-xs text-[#6B7280]">
                           {gatewayMode === 'sandbox'
                             ? 'Sandbox test flow enabled — securely signed test verification.'
                             : gatewayMode === 'live'
@@ -766,18 +766,18 @@ export function PaymentPage({ orderNumberParam }: { orderNumberParam: string }) 
       </div>
 
       {/* Order Items Summary */}
-      <div className="border border-[#262626] bg-[#131313] p-6 space-y-4">
-        <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8a8a]">Order Items</h2>
-        <div className="divide-y divide-[#262626]">
+      <div className="rounded-2xl border border-[#E8E8E8] bg-white p-6 space-y-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+        <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-[#6B7280]">Order Items</h2>
+        <div className="divide-y divide-[#E8E8E8]">
           {(order.items || []).map((item, idx) => (
             <div key={idx} className="py-3 flex items-center justify-between text-xs">
               <div>
-                <p className="font-medium text-[#f2efe9]">{item.title}</p>
-                <p className="text-[#8a8a8a]">
+                <p className="font-medium text-[#1F2937]">{item.title}</p>
+                <p className="text-[#6B7280]">
                   {item.variant_title} × {item.quantity}
                 </p>
               </div>
-              <span className="font-semibold text-[#f2efe9] tabular-nums">
+              <span className="font-semibold text-[#1F2937] tabular-nums">
                 {formatMoney(item.price * item.quantity, currency)}
               </span>
             </div>

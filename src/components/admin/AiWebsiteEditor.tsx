@@ -123,8 +123,8 @@ function parseProposal(raw: AiChatMessageItem['proposed_action_json']): Proposed
 }
 
 function getModeBadge(mode: AiChatMessageItem['mode']) {
-  if (mode === 'data') return { label: 'Data Mode', tone: 'accent' as const };
-  if (mode === 'design') return { label: 'Design Mode', tone: 'warning' as const };
+  if (mode === 'data') return { label: 'Data Mode', tone: 'neutral' as const };
+  if (mode === 'design') return { label: 'Design Mode', tone: 'neutral' as const };
   if (mode === 'clarify') return { label: 'Clarify', tone: 'neutral' as const };
   if (mode === 'refusal') return { label: 'Security Guard', tone: 'danger' as const };
   return { label: 'Q&A Assistant', tone: 'neutral' as const };
@@ -172,12 +172,12 @@ const ChatMessageRow = memo(function ChatMessageRow({
 
   return (
     <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} space-y-1`}>
-      <div className="flex items-center gap-2 px-1 text-[10px] text-[#8a8a8a]">
+      <div className="flex items-center gap-2 px-1 text-[10px] text-[#6B7280]">
         <span className="uppercase tracking-[0.12em] font-medium">
           {isUser ? 'You' : 'AI Editor'}
         </span>
         {!isUser && <Badge tone={modeMeta.tone}>{modeMeta.label}</Badge>}
-        {langLabel && <span className="font-mono text-[10px] text-[#8a8a8a]">{langLabel}</span>}
+        {langLabel && <span className="font-mono text-[10px] text-[#6B7280]">{langLabel}</span>}
         <span>
           {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
         </span>
@@ -185,14 +185,14 @@ const ChatMessageRow = memo(function ChatMessageRow({
 
       <div
         dir={isUrdu ? 'rtl' : 'ltr'}
-        className={`max-w-[88%] sm:max-w-[80%] border px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed space-y-2.5 ${
+        className={`max-w-[88%] sm:max-w-[80%] rounded-2xl border px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed space-y-2.5 ${
           isUrdu ? 'text-right' : 'text-left'
         } ${
           isUser
-            ? 'chat-bubble-user border-[#c9a45c]/50 bg-[#1d1912] text-[#f2efe9]'
+            ? 'chat-bubble-user border-[#1F2937] bg-[#1F2937] text-white'
             : m.mode === 'refusal'
-            ? 'chat-bubble-ai border-[#e5534b]/45 bg-[#e5534b]/10 text-[#f2efe9]'
-            : 'chat-bubble-ai border-[#262626] bg-[#0a0a0a] text-[#f2efe9]'
+            ? 'chat-bubble-ai border-[#FECACA] bg-[#FEF2F2] text-[#1F2937]'
+            : 'chat-bubble-ai border-[#E8E8E8] bg-[#F7F7F8] text-[#1F2937]'
         }`}
       >
         <p className="whitespace-pre-wrap break-words">{m.content}</p>
@@ -207,9 +207,9 @@ const ChatMessageRow = memo(function ChatMessageRow({
         )}
 
         {proposal && (
-          <div className="border border-[#c9a45c]/40 bg-[#121212] p-3 space-y-2.5">
+          <div className="rounded-xl border border-[#E8E8E8] bg-white p-3 space-y-2.5 text-[#1F2937] shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#c9a45c]">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#1F2937]">
                 Proposed Change · {proposal.action}
               </span>
               <div className="flex items-center gap-1.5">
@@ -223,11 +223,9 @@ const ChatMessageRow = memo(function ChatMessageRow({
                   tone={
                     proposal.action_status === 'applied'
                       ? 'success'
-                      : proposal.action_status === 'cancelled'
-                      ? 'neutral'
                       : proposal.action_status === 'failed'
                       ? 'danger'
-                      : 'warning'
+                      : 'neutral'
                   }
                 >
                   {proposal.action_status === 'applied'
@@ -240,14 +238,14 @@ const ChatMessageRow = memo(function ChatMessageRow({
                 </Badge>
               </div>
             </div>
-            <p className="text-xs font-medium text-[#f2efe9]">{proposal.summary}</p>
+            <p className="text-xs font-medium text-[#1F2937]">{proposal.summary}</p>
             {proposal.mode === 'design' && proposal.filePath && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border border-[#262626] bg-[#0a0a0a] px-2.5 py-1.5 text-[11px]">
-                <span className="font-mono text-[#c9a45c]">{proposal.filePath}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E8E8E8] bg-[#F7F7F8] px-2.5 py-1.5 text-[11px]">
+                <span className="font-mono text-[#1F2937]">{proposal.filePath}</span>
                 <button
                   type="button"
                   onClick={() => onTogglePreview(m.id)}
-                  className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-[#f2efe9] hover:text-[#c9a45c] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-[#1F2937] hover:underline cursor-pointer"
                 >
                   <Eye className="h-3 w-3" />
                   <span>{isPreviewOpen ? 'Hide Live Preview' : 'Live Storefront Preview'}</span>
@@ -255,8 +253,8 @@ const ChatMessageRow = memo(function ChatMessageRow({
               </div>
             )}
             {proposal.mode === 'design' && isPreviewOpen && (
-              <div className="border border-[#c9a45c]/30 bg-[#0a0a0a] overflow-hidden">
-                <div className="px-2.5 py-1.5 border-b border-[#262626] flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+              <div className="rounded-lg border border-[#E8E8E8] bg-white overflow-hidden">
+                <div className="px-2.5 py-1.5 border-b border-[#E8E8E8] bg-[#F7F7F8] flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-[#6B7280]">
                   <span>Live Preview · {proposal.previewRoute || '/'}</span>
                   <span>Minimal Diff Staged</span>
                 </div>
@@ -272,31 +270,31 @@ const ChatMessageRow = memo(function ChatMessageRow({
               </div>
             )}
             {proposal.warning && (
-              <p className="text-[11px] text-[#e0a43a] border border-[#e0a43a]/30 bg-[#e0a43a]/10 px-2.5 py-1.5">
+              <p className="text-[11px] rounded-lg text-[#4B5563] border border-[#E8E8E8] bg-[#F7F7F8] px-2.5 py-1.5">
                 {proposal.warning}
               </p>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-mono">
-              <div className="border border-[#262626] bg-[#0a0a0a] p-2">
-                <span className="block text-[10px] uppercase text-[#8a8a8a] mb-1">Before (Old)</span>
-                <pre className="text-[#8a8a8a] whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
+              <div className="rounded-lg border border-[#E8E8E8] bg-[#F7F7F8] p-2">
+                <span className="block text-[10px] uppercase text-[#6B7280] mb-1">Before (Old)</span>
+                <pre className="text-[#4B5563] whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
                   {JSON.stringify(proposal.old_value ?? {}, null, 2)}
                 </pre>
               </div>
-              <div className="border border-[#262626] bg-[#0a0a0a] p-2">
-                <span className="block text-[10px] uppercase text-[#3fb97a] mb-1">After (New)</span>
-                <pre className="text-[#f2efe9] whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
+              <div className="rounded-lg border border-[#BBF7D0] bg-[#ECFDF5] p-2">
+                <span className="block text-[10px] uppercase text-[#15803D] mb-1">After (New)</span>
+                <pre className="text-[#1F2937] whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
                   {JSON.stringify(proposal.new_value ?? proposal.changes ?? {}, null, 2)}
                 </pre>
               </div>
             </div>
             {proposal.action_status === 'pending' && proposal.is_dangerous && (
-              <label className="flex items-start gap-2 text-[11px] text-[#e0a43a] cursor-pointer pt-0.5 select-none">
+              <label className="flex items-start gap-2 text-[11px] text-[#DC2626] cursor-pointer pt-0.5 select-none">
                 <input
                   type="checkbox"
                   checked={isDangerousConfirmed}
                   onChange={(e) => onToggleDangerous(m.id, e.target.checked)}
-                  className="mt-0.5 accent-[#c9a45c]"
+                  className="mt-0.5 accent-[#1F2937]"
                 />
                 <span>I verify I want to apply this destructive action.</span>
               </label>
@@ -808,11 +806,11 @@ export function AiWebsiteEditor({
   const sidePanelsContent = (
     <>
       {/* Session Change History & Undo Panel */}
-      <div className="border border-[#262626] bg-[#121212] p-4 sm:p-5 space-y-4">
+      <div className="rounded-xl border border-[#E8E8E8] bg-white p-4 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <History className="h-4 w-4 text-[#c9a45c]" />
-            <h2 className="text-sm font-semibold text-[#f2efe9]">Change History &amp; Undo</h2>
+            <History className="h-4 w-4 text-[#1F2937]" />
+            <h2 className="text-sm font-semibold text-[#1F2937]">Change History &amp; Undo</h2>
           </div>
           <Button
             size="sm"
@@ -827,10 +825,10 @@ export function AiWebsiteEditor({
         </div>
 
         {history.length === 0 ? (
-          <div className="border border-[#262626] bg-[#0a0a0a] p-4 text-center space-y-1">
-            <Clock className="h-5 w-5 text-[#8a8a8a] mx-auto" />
-            <p className="text-xs text-[#f2efe9] font-medium">No session changes yet</p>
-            <p className="text-[11px] text-[#8a8a8a]">
+          <div className="rounded-lg border border-[#E8E8E8] bg-[#F7F7F8] p-4 text-center space-y-1">
+            <Clock className="h-5 w-5 text-[#6B7280] mx-auto" />
+            <p className="text-xs text-[#1F2937] font-medium">No session changes yet</p>
+            <p className="text-[11px] text-[#6B7280]">
               Confirmed edits stay permanently on your store. Session rollback history clears when this tab closes.
             </p>
           </div>
@@ -839,9 +837,9 @@ export function AiWebsiteEditor({
             {history.map((item, idx) => {
               const isExpanded = expandedHistoryId === item.id;
               return (
-                <div key={item.id} className="border border-[#262626] bg-[#0a0a0a] p-3 text-xs space-y-2">
+                <div key={item.id} className="rounded-lg border border-[#E8E8E8] bg-[#F7F7F8] p-3 text-xs space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-[#c9a45c]">
+                    <span className="font-mono text-[11px] text-[#1F2937] font-medium">
                       #{history.length - idx} · {item.action_name}
                     </span>
                     <Badge
@@ -856,15 +854,15 @@ export function AiWebsiteEditor({
                       {item.status}
                     </Badge>
                   </div>
-                  <p className="text-[#f2efe9] font-medium">{item.summary}</p>
-                  <p className="text-[10px] text-[#8a8a8a]">
+                  <p className="text-[#1F2937] font-medium">{item.summary}</p>
+                  <p className="text-[10px] text-[#6B7280]">
                     {item.staff_email} · {new Date(item.created_at).toLocaleTimeString()}
                   </p>
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => setExpandedHistoryId(isExpanded ? null : item.id)}
-                      className="text-[10px] uppercase tracking-[0.1em] text-[#8a8a8a] hover:text-[#c9a45c] underline cursor-pointer"
+                      className="text-[10px] uppercase tracking-[0.1em] text-[#6B7280] hover:text-[#1F2937] underline cursor-pointer"
                     >
                       {isExpanded ? 'Hide Details' : 'Old vs New'}
                     </button>
@@ -882,19 +880,19 @@ export function AiWebsiteEditor({
                     )}
                   </div>
                   {isExpanded && (
-                    <div className="border-t border-[#262626] pt-2 space-y-1.5 text-[10px] font-mono">
-                      <p className="text-[#8a8a8a] font-sans">
-                        <strong className="text-[#f2efe9]">Command:</strong> {item.command_text}
+                    <div className="border-t border-[#E8E8E8] pt-2 space-y-1.5 text-[10px] font-mono">
+                      <p className="text-[#6B7280] font-sans">
+                        <strong className="text-[#1F2937]">Command:</strong> {item.command_text}
                       </p>
-                      <div className="border border-[#262626] bg-[#121212] p-1.5">
-                        <span className="block text-[#8a8a8a] uppercase">Old</span>
-                        <pre className="text-[#8a8a8a] whitespace-pre-wrap break-words max-h-24 overflow-y-auto">
+                      <div className="rounded-md border border-[#E8E8E8] bg-white p-1.5">
+                        <span className="block text-[#6B7280] uppercase">Old</span>
+                        <pre className="text-[#4B5563] whitespace-pre-wrap break-words max-h-24 overflow-y-auto">
                           {item.old_value}
                         </pre>
                       </div>
-                      <div className="border border-[#262626] bg-[#121212] p-1.5">
-                        <span className="block text-[#3fb97a] uppercase">New</span>
-                        <pre className="text-[#f2efe9] whitespace-pre-wrap break-words max-h-24 overflow-y-auto">
+                      <div className="rounded-md border border-[#BBF7D0] bg-[#ECFDF5] p-1.5">
+                        <span className="block text-[#15803D] uppercase">New</span>
+                        <pre className="text-[#1F2937] whitespace-pre-wrap break-words max-h-24 overflow-y-auto">
                           {item.new_value}
                         </pre>
                       </div>
@@ -908,33 +906,33 @@ export function AiWebsiteEditor({
       </div>
 
       {/* Monthly API Usage & Safety Rules Card */}
-      <div className="border border-[#262626] bg-[#121212] p-4 sm:p-5 space-y-4">
+      <div className="rounded-xl border border-[#E8E8E8] bg-white p-4 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Wallet className="h-4 w-4 text-[#c9a45c]" />
-            <h2 className="text-sm font-semibold text-[#f2efe9]">AI Usage &amp; Monthly Cap</h2>
+            <Wallet className="h-4 w-4 text-[#1F2937]" />
+            <h2 className="text-sm font-semibold text-[#1F2937]">AI Usage &amp; Monthly Cap</h2>
           </div>
-          <span className="text-[11px] font-mono text-[#8a8a8a]">{usage?.month || 'Current'}</span>
+          <span className="text-[11px] font-mono text-[#6B7280]">{usage?.month || 'Current'}</span>
         </div>
 
         <div className="space-y-2 text-xs tabular-nums">
           <div className="flex items-center justify-between">
-            <span className="text-[#8a8a8a]">Estimated Spend</span>
-            <span className="font-mono font-semibold text-[#f2efe9]">
+            <span className="text-[#6B7280]">Estimated Spend</span>
+            <span className="font-mono font-semibold text-[#1F2937]">
               ${(usage?.spentUsd ?? 0).toFixed(4)} / ${(usage?.monthlyBudgetUsd ?? 5).toFixed(2)}
             </span>
           </div>
-          <div className="h-1.5 w-full bg-[#262626] overflow-hidden">
-            <div className="h-full bg-[#c9a45c] transition-all" style={{ width: `${budgetPct}%` }} />
+          <div className="h-1.5 w-full rounded-full bg-[#E5E7EB] overflow-hidden">
+            <div className="h-full bg-[#1F2937] transition-all" style={{ width: `${budgetPct}%` }} />
           </div>
-          <div className="flex items-center justify-between text-[11px] text-[#8a8a8a] pt-1">
+          <div className="flex items-center justify-between text-[11px] text-[#6B7280] pt-1">
             <span>Requests: {usage?.requestsCount ?? 0}</span>
             <span>Tokens: {((usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0)).toLocaleString()}</span>
           </div>
         </div>
 
-        <form onSubmit={handleSaveBudget} className="border-t border-[#262626] pt-3 space-y-2">
-          <label className="block text-[11px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+        <form onSubmit={handleSaveBudget} className="border-t border-[#E8E8E8] pt-3 space-y-2">
+          <label className="block text-[11px] uppercase tracking-[0.12em] text-[#6B7280]">
             Monthly Budget Limit (USD)
           </label>
           <div className="flex items-center gap-2">
@@ -945,20 +943,20 @@ export function AiWebsiteEditor({
               max="500"
               value={budgetInput}
               onChange={(e) => setBudgetInput(e.target.value)}
-              className="w-28 border border-[#262626] bg-[#0a0a0a] px-2.5 py-1.5 text-xs font-mono text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
+              className="w-28 rounded-lg border border-[#E8E8E8] bg-white px-2.5 py-1.5 text-xs font-mono text-[#1F2937] focus:border-[#1F2937] focus:outline-none"
             />
             <Button type="submit" size="sm" variant="outline" disabled={savingBudget}>
               <span>{savingBudget ? 'Saving...' : 'Update Limit'}</span>
             </Button>
           </div>
           {usage && usage.monthlyBudgetUsd > 0 && usage.spentUsd >= usage.monthlyBudgetUsd && (
-            <p className="text-[11px] text-[#e5534b]">
+            <p className="text-[11px] text-[#DC2626]">
               Monthly limit reached — raise the limit to resume chat requests.
             </p>
           )}
         </form>
 
-        <div className="border-t border-[#262626] pt-3 space-y-1.5 text-[11px] text-[#8a8a8a]">
+        <div className="border-t border-[#E8E8E8] pt-3 space-y-1.5 text-[11px] text-[#6B7280]">
           <p>• Website reset / bulk wipe strictly blocked</p>
           <p>• Saved website changes stay permanent forever</p>
           <p>• Chat &amp; rollback list clear automatically when window closes</p>
@@ -968,16 +966,16 @@ export function AiWebsiteEditor({
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-2 sm:gap-3 overflow-hidden" style={{ maxHeight: '100dvh' }}>
+    <div className="flex-1 min-h-0 flex flex-col gap-2 sm:gap-3 overflow-hidden text-[#1F2937]" style={{ maxHeight: '100dvh' }}>
       {/* Top Editor Header */}
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 pb-1">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Sparkles className="h-5 w-5 text-[#c9a45c] shrink-0" />
+          <Sparkles className="h-5 w-5 text-[#1F2937] shrink-0" />
           <div className="min-w-0">
-            <h1 className="font-display text-lg sm:text-2xl font-semibold text-[#f2efe9] leading-tight truncate">
+            <h1 className="text-lg sm:text-2xl font-semibold text-[#1F2937] leading-tight truncate">
               AI Website Editor
             </h1>
-            <p className="hidden sm:block text-[11px] text-[#8a8a8a]">
+            <p className="hidden sm:block text-[11px] text-[#6B7280]">
               Data &amp; Design Mode · Urdu · Roman Urdu · English
             </p>
           </div>
@@ -988,7 +986,7 @@ export function AiWebsiteEditor({
             <ShieldCheck className="h-3 w-3 mr-1 inline" />
             {staffRole.toUpperCase()}
           </Badge>
-          <Badge tone={statusInfo?.aiConfigured ? 'accent' : 'neutral'}>
+          <Badge tone={statusInfo?.aiConfigured ? 'neutral' : 'neutral'}>
             {statusInfo?.aiConfigured ? 'AI Ready' : 'AI Standby'}
           </Badge>
           <Button
@@ -1012,23 +1010,23 @@ export function AiWebsiteEditor({
       </div>
 
       {showAdminGuide && (
-        <div className="shrink-0 border border-[#c9a45c]/40 bg-[#121212] p-3 sm:p-4 text-xs space-y-1.5 text-[#f2efe9]">
+        <div className="shrink-0 rounded-xl border border-[#E8E8E8] bg-white p-3 sm:p-4 text-xs space-y-1.5 text-[#1F2937] shadow-xs">
           <div className="flex items-center justify-between">
-            <strong className="text-[#c9a45c] uppercase tracking-[0.14em] text-[11px]">
+            <strong className="text-[#1F2937] uppercase tracking-[0.14em] text-[11px]">
               Quick Admin Guide · Urdu / Roman Urdu / English
             </strong>
             <button
               type="button"
               onClick={() => setShowAdminGuide(false)}
-              className="text-[11px] text-[#8a8a8a] hover:text-[#f2efe9] underline cursor-pointer"
+              className="text-[11px] text-[#6B7280] hover:text-[#1F2937] underline cursor-pointer"
             >
               Close
             </button>
           </div>
-          <ul className="space-y-1 text-[#8a8a8a] leading-relaxed">
-            <li>• <strong className="text-[#f2efe9]">Data Mode:</strong> Product price/stock, Collections, Banner text, Announcement Bar, Policies, Footer Popup, Theme Colors, WhatsApp/Email commands likhein — har edit se pehle Old vs New card par Confirm zaroori hai.</li>
-            <li>• <strong className="text-[#f2efe9]">Design Mode:</strong> Layout/styling commands mein Live Storefront Preview aur code diff dikhta hai; error aane par auto-rollback hota hai.</li>
-            <li>• <strong className="text-[#f2efe9]">Session Chat &amp; Permanent Edits:</strong> Confirmed website edits hamesha ke liye save hoti hain; window band karne par sirf chat aur session rollback list clear hoti hai.</li>
+          <ul className="space-y-1 text-[#6B7280] leading-relaxed">
+            <li>• <strong className="text-[#1F2937]">Data Mode:</strong> Product price/stock, Collections, Banner text, Announcement Bar, Policies, Footer Popup, Theme Colors, WhatsApp/Email commands likhein — har edit se pehle Old vs New card par Confirm zaroori hai.</li>
+            <li>• <strong className="text-[#1F2937]">Design Mode:</strong> Layout/styling commands mein Live Storefront Preview aur code diff dikhta hai; error aane par auto-rollback hota hai.</li>
+            <li>• <strong className="text-[#1F2937]">Session Chat &amp; Permanent Edits:</strong> Confirmed website edits hamesha ke liye save hoti hain; window band karne par sirf chat aur session rollback list clear hoti hai.</li>
           </ul>
         </div>
       )}
@@ -1038,25 +1036,25 @@ export function AiWebsiteEditor({
         {/* Main Chat Panel: Strict Full-Height Flex Column */}
         <section
           aria-label="AI Editor Chat"
-          className="lg:col-span-8 flex-1 min-h-0 lg:h-full border border-[#262626] bg-[#121212] flex flex-col overflow-hidden"
+          className="lg:col-span-8 flex-1 min-h-0 lg:h-full rounded-xl border border-[#E8E8E8] bg-white flex flex-col overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
         >
           {/* Chat Panel Header */}
-          <div className="shrink-0 border-b border-[#262626] bg-[#0e0e0e] px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+          <div className="shrink-0 border-b border-[#E8E8E8] bg-[#F7F7F8] px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="keep-round flex h-7 w-7 shrink-0 items-center justify-center border border-[#c9a45c]/50 bg-[#1a1a1a] text-[#c9a45c]">
+              <span className="keep-round flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E8E8E8] bg-white text-[#1F2937]">
                 <Bot className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#f2efe9] truncate">
+                <p className="text-xs font-semibold text-[#1F2937] truncate">
                   Outfits By KD — AI Assistant
                 </p>
-                <p className="text-[10px] text-[#8a8a8a] truncate">
+                <p className="text-[10px] text-[#6B7280] truncate">
                   {sending ? 'typing...' : 'Permanent Store Updates · Session Chat'}
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-[#8a8a8a] shrink-0">
-              <Lock className="h-3 w-3 text-[#c9a45c]" />
+            <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-[#6B7280] shrink-0">
+              <Lock className="h-3 w-3 text-[#1F2937]" />
               <span className="hidden sm:inline">Confirm Required</span>
             </span>
           </div>
@@ -1065,23 +1063,23 @@ export function AiWebsiteEditor({
           <div
             ref={messagesScrollRef}
             style={{ overflowAnchor: 'none' }}
-            className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 sm:py-4 space-y-3"
+            className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 sm:py-4 space-y-3 bg-white"
           >
             {messages.length === 0 ? (
               <div className="min-h-full flex flex-col justify-center items-center text-center py-6 px-3 space-y-4">
-                <div className="keep-round h-11 w-11 border border-[#c9a45c]/50 bg-[#1a1a1a] flex items-center justify-center text-[#c9a45c]">
+                <div className="keep-round h-11 w-11 rounded-full border border-[#E8E8E8] bg-[#F7F7F8] flex items-center justify-center text-[#1F2937]">
                   <Bot className="h-5 w-5" />
                 </div>
                 <div className="max-w-md space-y-1.5">
-                  <h2 className="font-display text-base sm:text-lg font-semibold text-[#f2efe9]">
+                  <h2 className="text-base sm:text-lg font-semibold text-[#1F2937]">
                     Assalam-o-Alaikum — AI Website Editor
                   </h2>
-                  <p className="text-xs text-[#8a8a8a] leading-relaxed">
+                  <p className="text-xs text-[#6B7280] leading-relaxed">
                     Urdu, Roman Urdu, ya English mein command likhein. Har website update confirm karne ke baad hamesha ke liye save hoti hai.
                   </p>
                 </div>
                 <div className="w-full max-w-lg space-y-2">
-                  <p className="text-[10px] uppercase tracking-[0.16em] text-[#8a8a8a]">
+                  <p className="text-[10px] uppercase tracking-[0.16em] text-[#6B7280]">
                     Try Example Commands
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1093,12 +1091,12 @@ export function AiWebsiteEditor({
                           setInput(sp.text);
                           textareaRef.current?.focus();
                         }}
-                        className="text-left border border-[#262626] bg-[#1a1a1a] hover:border-[#c9a45c] px-3 py-2 transition-colors cursor-pointer"
+                        className="text-left rounded-lg border border-[#E8E8E8] bg-[#F7F7F8] hover:border-[#1F2937] hover:bg-white px-3 py-2 transition-colors cursor-pointer"
                       >
-                        <span className="block text-[10px] uppercase tracking-[0.12em] text-[#c9a45c]">
+                        <span className="block text-[10px] uppercase tracking-[0.12em] text-[#6B7280] font-medium">
                           {sp.label}
                         </span>
-                        <span className="block text-xs text-[#f2efe9] mt-0.5 truncate">
+                        <span className="block text-xs text-[#1F2937] mt-0.5 truncate">
                           {sp.text}
                         </span>
                       </button>
@@ -1132,11 +1130,11 @@ export function AiWebsiteEditor({
 
             {sending && (
               <div className="flex flex-col items-start space-y-1">
-                <div className="chat-bubble-ai border border-[#262626] bg-[#0a0a0a] px-3.5 py-2.5 text-xs text-[#c9a45c] inline-flex items-center gap-2">
+                <div className="chat-bubble-ai rounded-2xl border border-[#E8E8E8] bg-[#F7F7F8] px-3.5 py-2.5 text-xs text-[#1F2937] inline-flex items-center gap-2">
                   <span className="inline-flex items-center gap-1" aria-hidden="true">
-                    <span className="keep-round ai-typing-dot h-1.5 w-1.5 bg-[#c9a45c]" style={{ animationDelay: '0ms' }} />
-                    <span className="keep-round ai-typing-dot h-1.5 w-1.5 bg-[#c9a45c]" style={{ animationDelay: '160ms' }} />
-                    <span className="keep-round ai-typing-dot h-1.5 w-1.5 bg-[#c9a45c]" style={{ animationDelay: '320ms' }} />
+                    <span className="keep-round ai-typing-dot rounded-full h-1.5 w-1.5 bg-[#1F2937]" style={{ animationDelay: '0ms' }} />
+                    <span className="keep-round ai-typing-dot rounded-full h-1.5 w-1.5 bg-[#1F2937]" style={{ animationDelay: '160ms' }} />
+                    <span className="keep-round ai-typing-dot rounded-full h-1.5 w-1.5 bg-[#1F2937]" style={{ animationDelay: '320ms' }} />
                   </span>
                   <span>typing...</span>
                 </div>
@@ -1147,7 +1145,7 @@ export function AiWebsiteEditor({
 
           {/* Error Notice */}
           {errorMsg && (
-            <div className="shrink-0 mx-3 mb-2 border border-[#e5534b]/40 bg-[#e5534b]/10 px-3 py-1.5 text-xs text-[#e5534b] flex items-center justify-between gap-2">
+            <div className="shrink-0 mx-3 mb-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-xs text-[#DC2626] flex items-center justify-between gap-2">
               <span className="truncate">{errorMsg}</span>
               <button
                 type="button"
@@ -1163,7 +1161,7 @@ export function AiWebsiteEditor({
           <form
             onSubmit={handleSend}
             style={{ paddingBottom: 'calc(0.65rem + env(safe-area-inset-bottom))' }}
-            className="shrink-0 border-t border-[#262626] bg-[#1a1a1a] px-3 sm:px-4 pt-2.5 space-y-1.5"
+            className="shrink-0 border-t border-[#E8E8E8] bg-white px-3 sm:px-4 pt-2.5 space-y-1.5"
           >
             <div className="flex items-end gap-2">
               <textarea
@@ -1184,19 +1182,19 @@ export function AiWebsiteEditor({
                 }}
                 placeholder="Type in Urdu, Roman Urdu, or English..."
                 disabled={sending}
-                className="flex-1 min-h-[40px] max-h-[120px] resize-none border border-[#262626] bg-[#0a0a0a] px-3.5 py-2 text-xs sm:text-sm leading-[1.45] text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none disabled:opacity-60"
+                className="flex-1 min-h-[40px] max-h-[120px] resize-none rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] px-3.5 py-2 text-xs sm:text-sm leading-[1.45] text-[#1F2937] placeholder:text-[#9CA3AF] focus:border-[#1F2937] focus:bg-white focus:outline-none disabled:opacity-60"
               />
               <button
                 type="submit"
                 disabled={sending || !input.trim()}
                 aria-label="Send message"
                 title="Send"
-                className="keep-round shrink-0 h-10 w-10 flex items-center justify-center bg-[#c9a45c] text-[#0a0a0a] hover:bg-[#d8b873] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                className="keep-round shrink-0 h-10 w-10 rounded-full flex items-center justify-center bg-[#1F2937] text-white hover:bg-[#374151] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 <Send className="h-4 w-4" />
               </button>
             </div>
-            <div className="hidden sm:flex items-center justify-between gap-2 text-[10px] text-[#8a8a8a]">
+            <div className="hidden sm:flex items-center justify-between gap-2 text-[10px] text-[#6B7280]">
               <span>Enter to send · Shift+Enter for new line</span>
               <span className="font-mono tabular-nums">{input.length}/1500</span>
             </div>
@@ -1212,28 +1210,28 @@ export function AiWebsiteEditor({
       {/* Mobile Drawer for Session Change History & AI Usage */}
       {mobileSideOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 flex justify-end lg:hidden"
+          className="fixed inset-0 z-50 bg-black/25 backdrop-blur-[1px] flex justify-end lg:hidden"
           onClick={() => setMobileSideOpen(false)}
         >
           <div
-            className="w-full max-w-md h-[100dvh] bg-[#0a0a0a] border-l border-[#262626] flex flex-col overflow-hidden"
+            className="w-full max-w-md h-[100dvh] bg-white border-l border-[#E8E8E8] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="shrink-0 flex items-center justify-between px-4 py-3 border-b border-[#262626] bg-[#121212]">
-              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#c9a45c]">
+            <div className="shrink-0 flex items-center justify-between px-4 py-3 border-b border-[#E8E8E8] bg-[#F7F7F8]">
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#1F2937]">
                 Session History &amp; AI Usage
               </span>
               <button
                 type="button"
                 onClick={() => setMobileSideOpen(false)}
                 aria-label="Close history drawer"
-                className="p-1 text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
+                className="p-1 text-[#6B7280] hover:text-[#1F2937] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div
-              className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4"
+              className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4 bg-[#F7F7F8]"
               style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
             >
               {sidePanelsContent}

@@ -1,28 +1,29 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Playfair Display", Georgia, serif;
+  --font-display: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --font-urdu: "Noto Nastaliq Urdu", serif;
 }
 
 :root {
-  --bg: #0a0a0a;
-  --surface: #131313;
-  --surface-2: #1a1a1a;
-  --border: #262626;
-  --text: #f2efe9;
-  --muted: #8a8a8a;
-  --gold: #c9a45c;
-  --success: #3fb97a;
-  --danger: #e5534b;
+  --bg: #FFFFFF;
+  --surface: #F7F7F8;
+  --surface-2: #FFFFFF;
+  --border: #E8E8E8;
+  --text: #1F2937;
+  --muted: #6B7280;
+  --accent: #1F2937;
+  --success: #15803D;
+  --danger: #DC2626;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    color-scheme: light;
     background-color: var(--bg);
     color: var(--text);
   }
@@ -30,21 +31,17 @@
   body {
     background-color: var(--bg);
     color: var(--text);
-    letter-spacing: 0.01em;
+    font-family: var(--font-sans);
+    letter-spacing: 0.005em;
   }
 
-  h1, h2, .font-display {
-    font-family: var(--font-display);
+  h1, h2, h3, .font-display {
+    font-family: var(--font-sans);
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
-}
-
-/* Sharp edges globally across the app; only logo, profile avatar & AI chat bubbles opt out */
-*:not(.keep-round):not(.chat-bubble-user):not(.chat-bubble-ai) {
-  border-radius: 0 !important;
 }
 
 .keep-round {
@@ -74,10 +71,10 @@
   animation: aiTypingBounce 1.2s infinite ease-in-out;
 }
 
-/* Dark thin scrollbars */
+/* Light clean thin scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #262626 #0a0a0a;
+  scrollbar-color: #D1D5DB #F7F7F8;
 }
 
 ::-webkit-scrollbar {
@@ -86,15 +83,16 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #0a0a0a;
+  background: #F7F7F8;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #262626;
+  background: #D1D5DB;
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #c9a45c;
+  background: #9CA3AF;
 }
 
 @keyframes heroSlowZoom {
@@ -102,7 +100,7 @@
     transform: scale(1);
   }
   100% {
-    transform: scale(1.05);
+    transform: scale(1.04);
   }
 }
 
@@ -114,7 +112,7 @@
 @keyframes heroSlideFadeUp {
   0% {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(10px);
   }
   100% {
     opacity: 1;
@@ -123,7 +121,67 @@
 }
 
 .hero-slide-enter {
-  animation: heroSlideFadeUp 0.4s ease-out forwards;
+  animation: heroSlideFadeUp 0.35s ease-out forwards;
+}
+
+@keyframes showcaseGentleSway {
+  0% {
+    transform: rotate(-1.6deg);
+  }
+  100% {
+    transform: rotate(1.6deg);
+  }
+}
+
+@keyframes showcaseBagBounce {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.18) translateY(-4px);
+  }
+  65% {
+    transform: scale(0.95) translateY(0);
+  }
+  85% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.showcase-sway {
+  transform-origin: top center;
+  animation: showcaseGentleSway 4.8s ease-in-out infinite alternate;
+}
+
+.showcase-bag-bounce {
+  animation: showcaseBagBounce 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.showcase-3d-stage {
+  perspective: 1400px;
+}
+
+.showcase-3d-card {
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.showcase-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: filter 700ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
+}
+
+.showcase-face-front {
+  transform: rotateY(0deg);
+}
+
+.showcase-face-back {
+  transform: rotateY(180deg);
 }
 
 @media (min-width: 768px) {
@@ -136,7 +194,7 @@
 @media (max-width: 380px) {
   .brand-name {
     font-size: 11px;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
   }
   .bag-btn span.label {
     display: none;
@@ -147,8 +205,17 @@
   html {
     scroll-behavior: auto;
   }
-  .hero-slow-zoom {
+  .hero-slow-zoom,
+  .showcase-sway,
+  .showcase-bag-bounce {
     animation: none !important;
+  }
+  .showcase-3d-card {
+    transform-style: flat !important;
+    transition: opacity 220ms ease !important;
+  }
+  .showcase-face-back {
+    transform: none !important;
   }
   *,
   *::before,
@@ -167,66 +234,52 @@
   }
 }
 
-/* Scoped permanent dark theme & thin scrollbars for Admin Console only */
+@keyframes adminFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.admin-fade-in {
+  animation: adminFadeIn 180ms ease-out both;
+}
+
+/* Unified clean white boutique theme for Admin Console & AI Editor */
 .admin-theme {
-  color-scheme: dark;
-  background-color: #0a0a0a;
-  color: #f2efe9;
+  color-scheme: light;
+  background-color: #F7F7F8;
+  color: #1F2937;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-.admin-theme,
-.admin-theme * {
-  scrollbar-width: thin;
-  scrollbar-color: #262626 #0a0a0a;
-}
-
-.admin-theme ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-.admin-theme ::-webkit-scrollbar-track {
-  background: #0a0a0a;
-}
-
-.admin-theme ::-webkit-scrollbar-thumb {
-  background: #262626;
-}
-
-.admin-theme ::-webkit-scrollbar-thumb:hover {
-  background: #c9a45c;
+.admin-theme h1,
+.admin-theme h2,
+.admin-theme h3,
+.admin-theme .font-display {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .admin-theme input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
 .admin-theme select,
 .admin-theme textarea {
-  background-color: #1a1a1a;
-  border-color: #262626;
-  color: #f2efe9;
+  background-color: #FFFFFF;
+  border-color: #E8E8E8;
+  color: #1F2937;
 }
 
 .admin-theme input::placeholder,
 .admin-theme textarea::placeholder {
-  color: #8a8a8a;
+  color: #9CA3AF;
 }
 
 .admin-theme input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):focus,
 .admin-theme select:focus,
 .admin-theme textarea:focus {
-  border-color: #c9a45c;
+  border-color: #1F2937;
   outline: none;
 }
-
-.admin-theme button.bg-\[\#c9a45c\] {
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-}
-
-.admin-theme button.bg-\[\#131313\].border-\[\#262626\] {
-  background-color: transparent;
-}
-
-.admin-theme button.bg-\[\#131313\].border-\[\#262626\]:hover {
-  background-color: #1a1a1a;
-}
-

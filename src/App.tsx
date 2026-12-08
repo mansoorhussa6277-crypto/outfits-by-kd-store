@@ -16,6 +16,9 @@ const QuickViewModal = lazy(() =>
   import('./components/storefront/Overlays').then((m) => ({ default: m.QuickViewModal }))
 );
 
+const CollectionShowcasePage = lazy(() =>
+  import('./pages/CollectionShowcasePage').then((m) => ({ default: m.CollectionShowcasePage }))
+);
 const CollectionPage = lazy(() => import('./pages/CollectionPage').then((m) => ({ default: m.CollectionPage })));
 const ProductPage = lazy(() => import('./pages/ProductPage').then((m) => ({ default: m.ProductPage })));
 const CartPage = lazy(() => import('./pages/CartAndCheckoutPages').then((m) => ({ default: m.CartPage })));
@@ -32,12 +35,12 @@ const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default:
 
 function RouteFallback() {
   return (
-    <div className="min-h-[75svh] bg-[#0a0a0a] mx-auto max-w-[1440px] px-4 md:px-[24px] py-10 space-y-8" aria-hidden="true">
-      <div className="space-y-3 border-b border-[#262626] pb-6">
+    <div className="min-h-[75svh] bg-white mx-auto max-w-[1440px] px-4 md:px-[24px] py-10 space-y-8" aria-hidden="true">
+      <div className="space-y-3 border-b border-[#E8E8E8] pb-6">
         <Skeleton className="h-3 w-32" />
         <Skeleton className="h-9 w-64" />
       </div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-[12px] md:gap-[20px]">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5">
         {[1, 2, 3, 4].map((i) => (
           <ProductCardSkeleton key={i} />
         ))}
@@ -48,17 +51,17 @@ function RouteFallback() {
 
 function AdminFallback() {
   return (
-    <div className="min-h-screen bg-[#0a0a0a] p-6 sm:p-10 space-y-6" aria-hidden="true">
-      <div className="flex items-center justify-between border-b border-[#262626] pb-4">
-        <Skeleton className="h-8 w-52" />
-        <Skeleton className="h-9 w-32" />
+    <div className="admin-theme min-h-screen bg-[#F7F7F8] p-6 sm:p-10 space-y-6" aria-hidden="true">
+      <div className="flex items-center justify-between border-b border-[#E8E8E8] pb-4">
+        <div className="h-8 w-52 rounded-lg bg-[#E5E7EB] animate-pulse" />
+        <div className="h-9 w-32 rounded-lg bg-[#E5E7EB] animate-pulse" />
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} className="h-24 w-full border border-[#262626]" />
+          <div key={i} className="h-24 w-full rounded-xl bg-white border border-[#E8E8E8] animate-pulse" />
         ))}
       </div>
-      <Skeleton className="h-96 w-full border border-[#262626]" />
+      <div className="h-96 w-full rounded-xl bg-white border border-[#E8E8E8] animate-pulse" />
     </div>
   );
 }
@@ -81,6 +84,8 @@ function StoreRouter() {
   let content: React.ReactNode;
   if (pathname === '/' || pathname === '' || pathname === '/index.html') {
     content = <HomePage />;
+  } else if (pathname === '/collection' || pathname === '/collection/') {
+    content = <CollectionShowcasePage />;
   } else if (pathname.startsWith('/collections/')) {
     const slug = pathname.replace('/collections/', '').split('/')[0] || 'all';
     content = <CollectionPage slug={slug} />;
@@ -119,11 +124,11 @@ function StoreRouter() {
   const themeBgImage = settings?.bg_image?.trim() || '';
 
   return (
-    <div className={`relative min-h-[100svh] flex flex-col overflow-x-clip text-[#f2efe9] ${themeBgImage ? '' : 'bg-[#0a0a0a]'}`}>
+    <div className={`relative min-h-[100svh] flex flex-col overflow-x-clip text-[#1F2937] ${themeBgImage ? '' : 'bg-white'}`}>
       {themeBgImage && (
         <div className="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
           <img src={themeBgImage} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover object-center" />
-          <div className="absolute inset-0 bg-[#0a0a0a]/85" />
+          <div className="absolute inset-0 bg-white/92" />
         </div>
       )}
       <StoreHeader />
@@ -173,11 +178,11 @@ class AppErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#0a0a0a] text-[#f2efe9] flex items-center justify-center px-4">
-          <div className="max-w-md w-full border border-[#262626] bg-[#131313] p-8 text-center space-y-4">
-            <p className="text-[11px] uppercase tracking-[3px] text-[#c9a45c]">Outfits By KD</p>
-            <h1 className="font-display text-2xl font-semibold text-[#f2efe9]">Something went wrong</h1>
-            <p className="text-xs text-[#8a8a8a] leading-relaxed">
+        <div className="min-h-screen bg-[#F7F7F8] text-[#1F2937] flex items-center justify-center px-4">
+          <div className="max-w-md w-full rounded-2xl border border-[#E8E8E8] bg-white p-8 text-center space-y-4 shadow-sm">
+            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#6B7280]">Outfits By KD</p>
+            <h1 className="text-2xl font-semibold text-[#1F2937]">Something went wrong</h1>
+            <p className="text-xs text-[#6B7280] leading-relaxed">
               We encountered an unexpected error loading this page. Clear cached session data and reload to continue.
             </p>
             <div className="flex items-center justify-center gap-3 pt-2">
@@ -192,7 +197,7 @@ class AppErrorBoundary extends React.Component<
                   }
                   window.location.reload();
                 }}
-                className="border border-[#c9a45c] bg-[#c9a45c] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.12em] text-[#0a0a0a] hover:bg-transparent hover:text-[#c9a45c] cursor-pointer"
+                className="rounded-lg border border-[#1F2937] bg-[#1F2937] px-5 py-2.5 text-xs font-medium text-white hover:bg-[#374151] transition-colors cursor-pointer"
               >
                 Reload Store
               </button>

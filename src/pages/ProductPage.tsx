@@ -180,10 +180,10 @@ export function ProductPage({ slug }: { slug: string }) {
         <Skeleton className="h-4 w-48" />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-7 space-y-4">
-            <Skeleton className="aspect-[3/4] w-full max-h-[82vh] border border-[#262626]" />
+            <Skeleton className="aspect-[3/4] w-full max-h-[82vh] rounded-2xl border border-[#E8E8E8]" />
             <div className="flex gap-3">
               {[1, 2, 3, 4].map((i) => (
-                <Skeleton key={i} className="aspect-[3/4] w-20 border border-[#262626]" />
+                <Skeleton key={i} className="aspect-[3/4] w-20 rounded-lg border border-[#E8E8E8]" />
               ))}
             </div>
           </div>
@@ -193,12 +193,12 @@ export function ProductPage({ slug }: { slug: string }) {
             <Skeleton className="h-7 w-1/3" />
             <div className="flex gap-2 pt-2">
               {[1, 2, 3, 4].map((i) => (
-                <Skeleton key={i} className="h-10 w-12 border border-[#262626]" />
+                <Skeleton key={i} className="h-10 w-12 rounded-lg border border-[#E8E8E8]" />
               ))}
             </div>
             <Skeleton className="h-12 w-full" />
             <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-24 w-full border border-[#262626]" />
+            <Skeleton className="h-24 w-full rounded-xl border border-[#E8E8E8]" />
           </div>
         </div>
       </div>
@@ -208,8 +208,8 @@ export function ProductPage({ slug }: { slug: string }) {
   if (!product) {
     return (
       <div className="mx-auto max-w-xl px-4 py-24 text-center space-y-4">
-        <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Piece Not Found</h1>
-        <p className="text-sm text-[#8a8a8a]">This garment may have been archived or moved.</p>
+        <h1 className="text-3xl font-semibold text-[#1F2937]">Piece Not Found</h1>
+        <p className="text-sm text-[#6B7280]">This garment may have been archived or moved.</p>
         <Button onClick={() => navigate('/collections/all')}>Return to Catalog</Button>
       </div>
     );
@@ -288,16 +288,16 @@ export function ProductPage({ slug }: { slug: string }) {
   return (
     <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8 py-8 pb-28 space-y-14 lg:space-y-[80px]">
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-2 text-xs text-[#8a8a8a]" aria-label="Breadcrumb">
-        <button type="button" onClick={() => navigate('/')} className="hover:text-[#f2efe9] cursor-pointer">
+      <nav className="flex items-center gap-2 text-xs text-[#6B7280]" aria-label="Breadcrumb">
+        <button type="button" onClick={() => navigate('/')} className="hover:text-[#1F2937] cursor-pointer">
           Home
         </button>
         <span>/</span>
-        <button type="button" onClick={() => navigate('/collections/all')} className="hover:text-[#f2efe9] cursor-pointer">
+        <button type="button" onClick={() => navigate('/collections/all')} className="hover:text-[#1F2937] cursor-pointer">
           {product.product_type}
         </button>
         <span>/</span>
-        <span className="text-[#f2efe9] font-medium truncate">{product.title}</span>
+        <span className="text-[#1F2937] font-medium truncate">{product.title}</span>
       </nav>
 
       {/* Main Split: Sticky Gallery Left + Contiguous Purchase Module Right */}
@@ -305,7 +305,7 @@ export function ProductPage({ slug }: { slug: string }) {
         {/* Left: Uncropped Full-Image Gallery with Swipe & Lightbox */}
         <div className="lg:col-span-7 lg:sticky lg:top-24 space-y-4">
           <div
-            className="relative aspect-[3/4] max-h-[82vh] w-full overflow-hidden border border-[#262626] bg-[#131313] cursor-zoom-in select-none"
+            className="relative aspect-[3/4] max-h-[82vh] w-full overflow-hidden rounded-2xl border border-[#E8E8E8] bg-[#F7F7F8] cursor-zoom-in select-none"
             onMouseEnter={() => setZoomed(true)}
             onMouseLeave={() => setZoomed(false)}
             onTouchStart={(e) => {
@@ -344,7 +344,7 @@ export function ProductPage({ slug }: { slug: string }) {
                     e.stopPropagation();
                     setActiveImageIdx((prev) => (prev - 1 + product.images.length) % product.images.length);
                   }}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center bg-[#0a0a0a]/85 border border-[#262626] text-[#f2efe9] hover:border-[#c9a45c] cursor-pointer"
+                  className="keep-round absolute left-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center bg-white/95 border border-[#E8E8E8] text-[#1F2937] hover:border-[#1F2937] shadow-xs cursor-pointer"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -355,18 +355,18 @@ export function ProductPage({ slug }: { slug: string }) {
                     e.stopPropagation();
                     setActiveImageIdx((prev) => (prev + 1) % product.images.length);
                   }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center bg-[#0a0a0a]/85 border border-[#262626] text-[#f2efe9] hover:border-[#c9a45c] cursor-pointer"
+                  className="keep-round absolute right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center bg-white/95 border border-[#E8E8E8] text-[#1F2937] hover:border-[#1F2937] shadow-xs cursor-pointer"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
-                <span className="absolute bottom-3 left-3 bg-[#0a0a0a]/85 px-2.5 py-1 text-[11px] font-mono text-[#f2efe9] border border-[#262626] tabular-nums">
+                <span className="absolute bottom-3 left-3 rounded-lg bg-white/95 px-2.5 py-1 text-[11px] font-mono text-[#1F2937] border border-[#E8E8E8] tabular-nums shadow-xs">
                   {activeImageIdx + 1} / {product.images.length}
                 </span>
               </>
             )}
 
-            <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 bg-[#0a0a0a]/85 px-2.5 py-1 text-[11px] font-medium text-[#f2efe9] border border-[#262626]">
-              <ZoomIn className="h-3.5 w-3.5 text-[#c9a45c]" />
+            <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-2.5 py-1 text-[11px] font-medium text-[#1F2937] border border-[#E8E8E8] shadow-xs">
+              <ZoomIn className="h-3.5 w-3.5 text-[#1F2937]" />
               Click to zoom
             </span>
           </div>
@@ -378,8 +378,8 @@ export function ProductPage({ slug }: { slug: string }) {
                   key={img.id || idx}
                   type="button"
                   onClick={() => setActiveImageIdx(idx)}
-                  className={`aspect-[3/4] w-20 shrink-0 overflow-hidden border cursor-pointer bg-[#131313] ${
-                    activeImageIdx === idx ? 'border-[#c9a45c]' : 'border-[#262626] opacity-70 hover:opacity-100'
+                  className={`aspect-[3/4] w-20 shrink-0 overflow-hidden rounded-lg border cursor-pointer bg-[#F7F7F8] transition-all ${
+                    activeImageIdx === idx ? 'border-[#1F2937] ring-1 ring-[#1F2937]' : 'border-[#E8E8E8] opacity-75 hover:opacity-100'
                   }`}
                 >
                   <ProductImage
@@ -396,20 +396,20 @@ export function ProductPage({ slug }: { slug: string }) {
 
         {/* Right: Contiguous Purchase Module */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="space-y-2 border-b border-[#262626] pb-5">
-            <div className="flex items-center justify-between text-xs uppercase tracking-[0.14em] text-[#8a8a8a]">
+          <div className="space-y-2 border-b border-[#E8E8E8] pb-5">
+            <div className="flex items-center justify-between text-xs uppercase tracking-[0.14em] text-[#6B7280]">
               <span>{product.vendor} · {product.product_type}</span>
               <span className="font-mono">{activeVariant?.sku}</span>
             </div>
-            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#f2efe9] leading-tight">{product.title}</h1>
+            <h1 className="text-3xl sm:text-4xl font-semibold text-[#1F2937] leading-tight">{product.title}</h1>
             <div className="flex items-center justify-between pt-1">
               <RatingStars rating={product.avg_rating || 0} count={reviews.length} />
               <div className="flex items-baseline gap-2.5 tabular-nums">
-                <span className="text-2xl font-semibold text-[#f2efe9]">{formatMoney(price, currency)}</span>
+                <span className="text-2xl font-semibold text-[#1F2937]">{formatMoney(price, currency)}</span>
                 {Boolean(compareAt && compareAt > price) && (
                   <>
-                    <span className="text-sm text-[#8a8a8a] line-through">{formatMoney(compareAt!, currency)}</span>
-                    <span className="text-xs font-semibold text-[#c9a45c]">Save {savePct}%</span>
+                    <span className="text-sm text-[#6B7280] line-through">{formatMoney(compareAt!, currency)}</span>
+                    <span className="text-xs font-semibold text-[#15803D]">Save {savePct}%</span>
                   </>
                 )}
               </div>
@@ -421,13 +421,13 @@ export function ProductPage({ slug }: { slug: string }) {
             {product.options[0] && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#8a8a8a]">
-                    {product.options[0].name}: <span className="text-[#f2efe9]">{selectedOpt1}</span>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                    {product.options[0].name}: <span className="text-[#1F2937]">{selectedOpt1}</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => setSizeChartOpen(true)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#c9a45c] hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#1F2937] hover:underline cursor-pointer"
                   >
                     <Ruler className="h-3.5 w-3.5" />
                     Size Guide
@@ -441,12 +441,12 @@ export function ProductPage({ slug }: { slug: string }) {
                         key={val}
                         type="button"
                         onClick={() => setSelectedOpt1(val)}
-                        className={`min-w-[48px] px-3.5 py-2 text-xs font-medium border transition-colors cursor-pointer ${
+                        className={`min-w-[48px] rounded-lg px-3.5 py-2 text-xs font-medium border transition-colors cursor-pointer ${
                           selectedOpt1 === val
-                            ? 'border-[#c9a45c] bg-[#c9a45c] text-[#0a0a0a] font-semibold'
+                            ? 'border-[#1F2937] bg-[#1F2937] text-white font-semibold'
                             : avail
-                            ? 'border-[#262626] bg-[#131313] text-[#f2efe9] hover:border-[#c9a45c]'
-                            : 'border-[#262626] bg-[#0a0a0a] text-[#8a8a8a]/40 line-through'
+                            ? 'border-[#E8E8E8] bg-white text-[#1F2937] hover:border-[#1F2937]'
+                            : 'border-[#E8E8E8] bg-[#F7F7F8] text-[#9CA3AF] line-through'
                         }`}
                       >
                         {val}
@@ -459,8 +459,8 @@ export function ProductPage({ slug }: { slug: string }) {
 
             {product.options[1] && (
               <div className="space-y-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#8a8a8a]">
-                  {product.options[1].name}: <span className="text-[#f2efe9]">{selectedOpt2}</span>
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                  {product.options[1].name}: <span className="text-[#1F2937]">{selectedOpt2}</span>
                 </span>
                 <div className="flex flex-wrap gap-2.5">
                   {product.options[1].values.map((val) => {
@@ -471,15 +471,15 @@ export function ProductPage({ slug }: { slug: string }) {
                         key={val}
                         type="button"
                         onClick={() => setSelectedOpt2(val)}
-                        className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium border cursor-pointer transition-colors ${
+                        className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium border cursor-pointer transition-colors ${
                           selectedOpt2 === val
-                            ? 'border-[#c9a45c] bg-[#1a1a1a] text-[#f2efe9]'
+                            ? 'border-[#1F2937] bg-[#F7F7F8] text-[#1F2937] font-semibold'
                             : avail
-                            ? 'border-[#262626] bg-[#131313] text-[#f2efe9] hover:border-[#8a8a8a]'
-                            : 'border-[#262626] bg-[#0a0a0a] text-[#8a8a8a]/40 line-through'
+                            ? 'border-[#E8E8E8] bg-white text-[#1F2937] hover:border-[#D1D5DB]'
+                            : 'border-[#E8E8E8] bg-[#F7F7F8] text-[#9CA3AF] line-through'
                         }`}
                       >
-                        <span className="h-3.5 w-3.5 border border-white/25" style={{ backgroundColor: hex }} />
+                        <span className="h-3.5 w-3.5 rounded-sm border border-[#D1D5DB]" style={{ backgroundColor: hex }} />
                         <span>{val}</span>
                       </button>
                     );
@@ -493,19 +493,19 @@ export function ProductPage({ slug }: { slug: string }) {
           <div className="space-y-2">
             <div className="text-xs font-medium">
               {!inStock ? (
-                <span className="text-[#e5534b]">Sold out in this combination</span>
+                <span className="text-[#DC2626]">Sold out in this combination</span>
               ) : stockCount <= 5 ? (
-                <span className="text-[#c9a45c]">Only {stockCount} left in stock — ready to dispatch</span>
+                <span className="text-[#1F2937]">Only {stockCount} left in stock — ready to dispatch</span>
               ) : (
-                <span className="text-[#c9a45c] inline-flex items-center gap-1.5">
+                <span className="text-[#15803D] inline-flex items-center gap-1.5">
                   <Check className="h-3.5 w-3.5" />
-                  In stock & ready for delivery all over Pakistan
+                  In stock &amp; ready for delivery all over Pakistan
                 </span>
               )}
             </div>
             {product.fit_note && (
-              <p className="border border-[#262626] bg-[#131313] px-3 py-2 text-xs text-[#8a8a8a] leading-relaxed">
-                <strong className="text-[#f2efe9]">Fit Note:</strong> {product.fit_note}
+              <p className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] px-3.5 py-2.5 text-xs text-[#6B7280] leading-relaxed">
+                <strong className="text-[#1F2937]">Fit Note:</strong> {product.fit_note}
               </p>
             )}
           </div>
@@ -514,21 +514,21 @@ export function ProductPage({ slug }: { slug: string }) {
           {inStock ? (
             <div className="space-y-3">
               <div className="flex gap-3">
-                <div className="inline-flex items-center border border-[#262626] bg-[#131313]">
+                <div className="inline-flex items-center rounded-lg border border-[#E8E8E8] bg-white">
                   <button
                     type="button"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                     aria-label="Decrease quantity"
-                    className="px-3 py-2.5 text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
+                    className="px-3 py-2.5 text-[#6B7280] hover:text-[#1F2937] cursor-pointer"
                   >
                     <Minus className="h-4 w-4" />
                   </button>
-                  <span className="w-10 text-center text-sm font-medium text-[#f2efe9] tabular-nums">{quantity}</span>
+                  <span className="w-10 text-center text-sm font-medium text-[#1F2937] tabular-nums">{quantity}</span>
                   <button
                     type="button"
                     onClick={() => setQuantity((q) => Math.min(stockCount || 10, q + 1))}
                     aria-label="Increase quantity"
-                    className="px-3 py-2.5 text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
+                    className="px-3 py-2.5 text-[#6B7280] hover:text-[#1F2937] cursor-pointer"
                   >
                     <Plus className="h-4 w-4" />
                   </button>
@@ -557,13 +557,13 @@ export function ProductPage({ slug }: { slug: string }) {
               </Button>
             </div>
           ) : (
-            <div className="border border-[#262626] bg-[#131313] p-4 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#f2efe9]">
-                <Bell className="h-4 w-4 text-[#c9a45c]" />
+            <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#1F2937]">
+                <Bell className="h-4 w-4 text-[#1F2937]" />
                 <span>Notify me when back in stock</span>
               </div>
               {bisSent ? (
-                <p className="text-xs text-[#c9a45c]">Request recorded. We will alert you as soon as this variant returns.</p>
+                <p className="text-xs text-[#15803D]">Request recorded. We will alert you as soon as this variant returns.</p>
               ) : (
                 <form onSubmit={handleBisSubmit} className="flex gap-2">
                   <input
@@ -572,7 +572,7 @@ export function ProductPage({ slug }: { slug: string }) {
                     value={bisContact}
                     onChange={(e) => setBisContact(e.target.value)}
                     placeholder="Email or WhatsApp (0300-...)"
-                    className="flex-1 border border-[#262626] bg-[#0a0a0a] px-3 py-2 text-xs text-[#f2efe9] placeholder:text-[#8a8a8a] focus:border-[#c9a45c] focus:outline-none"
+                    className="flex-1 rounded-lg border border-[#E8E8E8] bg-white px-3 py-2 text-xs text-[#1F2937] placeholder:text-[#9CA3AF] focus:border-[#1F2937] focus:outline-none"
                   />
                   <Button type="submit" size="sm">
                     Notify Me
@@ -587,29 +587,29 @@ export function ProductPage({ slug }: { slug: string }) {
             <button
               type="button"
               onClick={() => toggleWishlist(product.id)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B7280] hover:text-[#1F2937] cursor-pointer"
             >
-              <Heart className={`h-4 w-4 ${isSaved ? 'fill-[#c9a45c] text-[#c9a45c]' : ''}`} />
+              <Heart className={`h-4 w-4 ${isSaved ? 'fill-[#1F2937] text-[#1F2937]' : ''}`} />
               <span>{isSaved ? 'Saved in Wishlist' : 'Save to Wishlist'}</span>
             </button>
-            <span className="text-[#262626]">·</span>
+            <span className="text-[#D1D5DB]">·</span>
             <button
               type="button"
               onClick={() => {
                 navigator.clipboard?.writeText(shareUrl);
                 showToast('Product link copied', 'success');
               }}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B7280] hover:text-[#1F2937] cursor-pointer"
             >
               <Share2 className="h-4 w-4" />
               <span>Share</span>
             </button>
-            <span className="text-[#262626]">·</span>
+            <span className="text-[#D1D5DB]">·</span>
             <a
               href={`https://wa.me/${settings?.whatsapp_number || '923709317114'}?text=${whatsappText}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#c9a45c] hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#15803D] hover:underline"
             >
               <MessageCircle className="h-4 w-4" />
               <span>Order via WhatsApp</span>
@@ -617,27 +617,27 @@ export function ProductPage({ slug }: { slug: string }) {
           </div>
 
           {/* City Delivery Estimator */}
-          <div className="border border-[#262626] bg-[#131313] p-4 space-y-2.5">
+          <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#f2efe9] flex items-center gap-1.5">
-                <Truck className="h-4 w-4 text-[#c9a45c]" />
+              <span className="text-xs font-semibold text-[#1F2937] flex items-center gap-1.5">
+                <Truck className="h-4 w-4 text-[#1F2937]" />
                 Pakistan Delivery Estimate
               </span>
               <select
                 value={estimateCity}
                 onChange={(e) => setEstimateCity(e.target.value)}
-                className="border border-[#262626] bg-[#0a0a0a] text-[#f2efe9] px-2.5 py-1 text-xs focus:border-[#c9a45c] focus:outline-none"
+                className="rounded-lg border border-[#E8E8E8] bg-white text-[#1F2937] px-2.5 py-1 text-xs focus:border-[#1F2937] focus:outline-none"
               >
                 {shippingZones.map((z) => (
-                  <option key={z.id} value={z.city} className="bg-[#131313] text-[#f2efe9]">
+                  <option key={z.id} value={z.city} className="bg-white text-[#1F2937]">
                     {z.city}
                   </option>
                 ))}
               </select>
             </div>
             {cityZone && (
-              <p className="text-xs text-[#8a8a8a]">
-                Estimated arrival in <strong className="text-[#f2efe9]">{cityZone.estimated_days}</strong> ·{' '}
+              <p className="text-xs text-[#6B7280]">
+                Estimated arrival in <strong className="text-[#1F2937]">{cityZone.estimated_days}</strong> ·{' '}
                 {price >= cityZone.free_shipping_above
                   ? 'Qualifies for Free Delivery'
                   : `Standard courier Rs. ${cityZone.base_rate} (Free above Rs. ${cityZone.free_shipping_above.toLocaleString()})`}
@@ -663,7 +663,7 @@ export function ProductPage({ slug }: { slug: string }) {
                 title: `Shipping & ${returnDays}-Day Returns`,
                 content: (
                   <p>
-                    Delivery all over Pakistan via Leopards, TCS, Trax & PostEx. {getReturnPolicyStatement(returnDays)}
+                    Delivery all over Pakistan via Leopards, TCS, Trax &amp; PostEx. {getReturnPolicyStatement(returnDays)}
                   </p>
                 ),
               },
@@ -671,16 +671,16 @@ export function ProductPage({ slug }: { slug: string }) {
           />
 
           {/* Studio Trust Guarantees */}
-          <div className="grid grid-cols-2 gap-2 border border-[#262626] bg-[#131313] p-3 text-center text-[11px] text-[#8a8a8a]">
-            <div className="space-y-1 border-r border-[#262626] pr-2">
-              <Truck className="h-4 w-4 mx-auto text-[#c9a45c]" />
-              <p className="font-medium text-[#f2efe9]">{returnDays}-Day Exchange</p>
-              <p className="text-[10px] text-[#8a8a8a]">Within {returnDays} days only</p>
+          <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-3 text-center text-[11px] text-[#6B7280]">
+            <div className="space-y-1 border-r border-[#E8E8E8] pr-2">
+              <Truck className="h-4 w-4 mx-auto text-[#1F2937]" />
+              <p className="font-medium text-[#1F2937]">{returnDays}-Day Exchange</p>
+              <p className="text-[10px] text-[#6B7280]">Within {returnDays} days only</p>
             </div>
             <div className="space-y-1 pl-2">
-              <Check className="h-4 w-4 mx-auto text-[#c9a45c]" />
-              <p className="font-medium text-[#f2efe9]">Pre-Shrunk</p>
-              <p className="text-[10px] text-[#8a8a8a]">Studio enzyme wash</p>
+              <Check className="h-4 w-4 mx-auto text-[#15803D]" />
+              <p className="font-medium text-[#1F2937]">Pre-Shrunk</p>
+              <p className="text-[10px] text-[#6B7280]">Studio enzyme wash</p>
             </div>
           </div>
 
@@ -692,19 +692,19 @@ export function ProductPage({ slug }: { slug: string }) {
             const bundleRaw = price + partnerVariant.price;
             const bundleDiscounted = bundleRaw >= 8000 ? Math.round(bundleRaw * 0.9) : bundleRaw;
             return (
-              <div className="border border-[#c9a45c]/40 bg-[#131313] p-4 space-y-3">
+              <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#c9a45c]">
-                    <Sparkles className="h-3.5 w-3.5" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#1F2937]">
+                    <Sparkles className="h-3.5 w-3.5 text-[#15803D]" />
                     Complete the Look · Save 10%
                   </span>
-                  <span className="font-mono text-[11px] bg-[#0a0a0a] border border-[#262626] text-[#f2efe9] px-2 py-0.5">LOOK10</span>
+                  <span className="font-mono text-[11px] rounded-md bg-white border border-[#E8E8E8] text-[#1F2937] px-2 py-0.5">LOOK10</span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <ProductImage src={bundlePartner.images[0]?.url} alt={bundlePartner.title} className="h-14 w-14 border border-[#262626] shrink-0" />
+                  <ProductImage src={bundlePartner.images[0]?.url} alt={bundlePartner.title} className="h-14 w-14 rounded-lg border border-[#E8E8E8] shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-[#f2efe9] truncate">Pair with {bundlePartner.title}</p>
-                    <p className="text-[11px] text-[#8a8a8a]">
+                    <p className="text-xs font-semibold text-[#1F2937] truncate">Pair with {bundlePartner.title}</p>
+                    <p className="text-[11px] text-[#6B7280]">
                       {partnerVariant.option1} {partnerVariant.option2 ? `· ${partnerVariant.option2}` : ''} · {formatMoney(partnerVariant.price, currency)}
                     </p>
                   </div>
@@ -729,21 +729,21 @@ export function ProductPage({ slug }: { slug: string }) {
       </div>
 
       {/* Reviews & Rating Breakdown Section */}
-      <section className="border-t border-[#262626] pt-12 space-y-8">
+      <section className="border-t border-[#E8E8E8] pt-12 space-y-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-4 space-y-4 border border-[#262626] bg-[#131313] p-6">
-            <h2 className="font-display text-2xl font-semibold text-[#f2efe9]">Client Reviews</h2>
+          <div className="lg:col-span-4 space-y-4 rounded-xl border border-[#E8E8E8] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+            <h2 className="text-2xl font-semibold text-[#1F2937]">Client Reviews</h2>
             <RatingStars rating={product.avg_rating || 0} count={reviews.length} />
             <div className="space-y-2 pt-2">
               {breakdown.map((b) => {
                 const pct = reviews.length ? Math.round((b.count / reviews.length) * 100) : 0;
                 return (
-                  <div key={b.star} className="flex items-center gap-2.5 text-xs tabular-nums text-[#f2efe9]">
+                  <div key={b.star} className="flex items-center gap-2.5 text-xs tabular-nums text-[#1F2937]">
                     <span className="w-8">{b.star} ★</span>
-                    <div className="flex-1 h-2 bg-[#1a1a1a] border border-[#262626] overflow-hidden">
-                      <div className="h-full bg-[#c9a45c]" style={{ width: `${pct}%` }} />
+                    <div className="flex-1 h-2 rounded-full bg-[#E5E7EB] overflow-hidden">
+                      <div className="h-full rounded-full bg-[#1F2937]" style={{ width: `${pct}%` }} />
                     </div>
-                    <span className="w-6 text-right text-[#8a8a8a]">{b.count}</span>
+                    <span className="w-6 text-right text-[#6B7280]">{b.count}</span>
                   </div>
                 );
               })}
@@ -755,28 +755,28 @@ export function ProductPage({ slug }: { slug: string }) {
 
           <div className="lg:col-span-8 space-y-5">
             {reviewFormOpen && (
-              <form onSubmit={handleReviewSubmit} className="border border-[#262626] bg-[#131313] p-6 space-y-4">
-                <h3 className="font-display text-lg font-semibold text-[#f2efe9]">Share Your Experience</h3>
+              <form onSubmit={handleReviewSubmit} className="rounded-xl border border-[#E8E8E8] bg-white p-6 space-y-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                <h3 className="text-lg font-semibold text-[#1F2937]">Share Your Experience</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-[#8a8a8a] mb-1">Your Name</label>
+                    <label className="block text-xs font-medium text-[#6B7280] mb-1">Your Name</label>
                     <input
                       type="text"
                       required
                       value={revName}
                       onChange={(e) => setRevName(e.target.value)}
-                      className="w-full border border-[#262626] bg-[#0a0a0a] text-[#f2efe9] px-3 py-2 text-sm focus:border-[#c9a45c] focus:outline-none"
+                      className="w-full rounded-lg border border-[#E8E8E8] bg-white text-[#1F2937] px-3 py-2 text-sm focus:border-[#1F2937] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#8a8a8a] mb-1">Rating</label>
+                    <label className="block text-xs font-medium text-[#6B7280] mb-1">Rating</label>
                     <select
                       value={revRating}
                       onChange={(e) => setRevRating(Number(e.target.value))}
-                      className="w-full border border-[#262626] bg-[#0a0a0a] text-[#f2efe9] px-3 py-2 text-sm focus:border-[#c9a45c] focus:outline-none"
+                      className="w-full rounded-lg border border-[#E8E8E8] bg-white text-[#1F2937] px-3 py-2 text-sm focus:border-[#1F2937] focus:outline-none"
                     >
                       {[5, 4, 3, 2, 1].map((n) => (
-                        <option key={n} value={n} className="bg-[#131313] text-[#f2efe9]">
+                        <option key={n} value={n} className="bg-white text-[#1F2937]">
                           {n} Stars
                         </option>
                       ))}
@@ -788,7 +788,7 @@ export function ProductPage({ slug }: { slug: string }) {
                   value={revTitle}
                   onChange={(e) => setRevTitle(e.target.value)}
                   placeholder="Review headline"
-                  className="w-full border border-[#262626] bg-[#0a0a0a] text-[#f2efe9] placeholder:text-[#8a8a8a] px-3 py-2 text-sm focus:border-[#c9a45c] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E8E8E8] bg-white text-[#1F2937] placeholder:text-[#9CA3AF] px-3 py-2 text-sm focus:border-[#1F2937] focus:outline-none"
                 />
                 <textarea
                   required
@@ -796,15 +796,15 @@ export function ProductPage({ slug }: { slug: string }) {
                   value={revBody}
                   onChange={(e) => setRevBody(e.target.value)}
                   placeholder="How did the fabric, sizing, and delivery feel?"
-                  className="w-full border border-[#262626] bg-[#0a0a0a] text-[#f2efe9] placeholder:text-[#8a8a8a] px-3 py-2 text-sm focus:border-[#c9a45c] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E8E8E8] bg-white text-[#1F2937] placeholder:text-[#9CA3AF] px-3 py-2 text-sm focus:border-[#1F2937] focus:outline-none"
                 />
                 <div>
-                  <label className="block text-xs font-medium text-[#8a8a8a] mb-1">Attach Photo (optional)</label>
-                  <input type="file" accept="image/*" onChange={handlePhotoUpload} className="text-xs text-[#8a8a8a]" />
+                  <label className="block text-xs font-medium text-[#6B7280] mb-1">Attach Photo (optional)</label>
+                  <input type="file" accept="image/*" onChange={handlePhotoUpload} className="text-xs text-[#6B7280]" />
                   {revPhotos.length > 0 && (
                     <div className="flex gap-2 mt-2">
                       {revPhotos.map((ph, idx) => (
-                        <img key={idx} src={ph} alt="Review preview" loading="lazy" decoding="async" className="h-14 w-14 object-cover border border-[#262626]" />
+                        <img key={idx} src={ph} alt="Review preview" loading="lazy" decoding="async" className="h-14 w-14 rounded-lg object-cover border border-[#E8E8E8]" />
                       ))}
                     </div>
                   )}
@@ -814,47 +814,47 @@ export function ProductPage({ slug }: { slug: string }) {
             )}
 
             <div className="flex items-center justify-between">
-              <span className="text-xs text-[#8a8a8a] tabular-nums">{reviews.length} approved review(s)</span>
+              <span className="text-xs text-[#6B7280] tabular-nums">{reviews.length} approved review(s)</span>
               <select
                 value={reviewSort}
                 onChange={(e) => setReviewSort(e.target.value as 'recent' | 'highest')}
-                className="border border-[#262626] bg-[#131313] text-[#f2efe9] px-3 py-1.5 text-xs focus:border-[#c9a45c] focus:outline-none"
+                className="rounded-lg border border-[#E8E8E8] bg-white text-[#1F2937] px-3 py-1.5 text-xs focus:border-[#1F2937] focus:outline-none"
               >
-                <option value="recent" className="bg-[#131313] text-[#f2efe9]">Most Recent</option>
-                <option value="highest" className="bg-[#131313] text-[#f2efe9]">Highest Rated</option>
+                <option value="recent" className="bg-white text-[#1F2937]">Most Recent</option>
+                <option value="highest" className="bg-white text-[#1F2937]">Highest Rated</option>
               </select>
             </div>
 
             {sortedReviews.length === 0 ? (
-              <p className="text-sm text-[#8a8a8a]">No reviews yet. Be the first to review this piece.</p>
+              <p className="text-sm text-[#6B7280]">No reviews yet. Be the first to review this piece.</p>
             ) : (
               <div className="space-y-4">
                 {sortedReviews.map((rev) => (
-                  <div key={rev.id} className="border border-[#262626] bg-[#131313] p-5 space-y-2.5">
+                  <div key={rev.id} className="rounded-xl border border-[#E8E8E8] bg-white p-5 space-y-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
                     <div className="flex items-center justify-between">
                       <RatingStars rating={rev.rating} />
-                      <span className="text-xs text-[#8a8a8a]">{new Date(rev.created_at).toLocaleDateString()}</span>
+                      <span className="text-xs text-[#6B7280]">{new Date(rev.created_at).toLocaleDateString()}</span>
                     </div>
-                    {rev.title && <h4 className="text-sm font-semibold text-[#f2efe9]">{rev.title}</h4>}
-                    <p className="text-sm text-[#8a8a8a] leading-relaxed">{rev.body}</p>
+                    {rev.title && <h4 className="text-sm font-semibold text-[#1F2937]">{rev.title}</h4>}
+                    <p className="text-sm text-[#4B5563] leading-relaxed">{rev.body}</p>
                     {rev.photos?.length > 0 && (
                       <div className="flex gap-2 pt-1">
                         {rev.photos.map((src, i) => (
-                          <img key={i} src={src} alt="Client review" loading="lazy" decoding="async" className="h-16 w-16 object-cover border border-[#262626]" />
+                          <img key={i} src={src} alt="Client review" loading="lazy" decoding="async" className="h-16 w-16 rounded-lg object-cover border border-[#E8E8E8]" />
                         ))}
                       </div>
                     )}
                     <div className="flex items-center gap-2 pt-1">
-                      <span className="keep-round flex h-6 w-6 items-center justify-center bg-[#1a1a1a] border border-[#262626] text-[10px] font-semibold uppercase text-[#c9a45c]">
+                      <span className="keep-round flex h-6 w-6 items-center justify-center bg-[#F7F7F8] border border-[#E8E8E8] text-[10px] font-semibold uppercase text-[#1F2937]">
                         {rev.author_name.slice(0, 1)}
                       </span>
-                      <p className="text-xs text-[#8a8a8a]">
+                      <p className="text-xs text-[#6B7280]">
                         {rev.author_name} {rev.verified_purchase ? '· Verified Buyer' : ''}
                       </p>
                     </div>
                     {rev.reply && (
-                      <div className="mt-2 border border-[#262626] bg-[#0a0a0a] p-3 text-xs text-[#8a8a8a]">
-                        <strong className="text-[#c9a45c]">Studio Reply:</strong> {rev.reply}
+                      <div className="mt-2 rounded-lg border border-[#E8E8E8] bg-[#F7F7F8] p-3 text-xs text-[#4B5563]">
+                        <strong className="text-[#1F2937]">Studio Reply:</strong> {rev.reply}
                       </div>
                     )}
                   </div>
@@ -867,10 +867,9 @@ export function ProductPage({ slug }: { slug: string }) {
 
       {/* Related Products */}
       {related.length > 0 && (
-        <section className="space-y-6 border-t border-[#262626] pt-12">
-          <div className="space-y-2">
-            <h2 className="font-display text-2xl font-semibold text-[#f2efe9]">You May Also Like</h2>
-            <div className="h-[1px] w-[40px] bg-[#c9a45c]" />
+        <section className="space-y-6 border-t border-[#E8E8E8] pt-12">
+          <div className="space-y-1.5">
+            <h2 className="text-2xl font-semibold text-[#1F2937]">You May Also Like</h2>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-[12px] md:gap-[20px]">
             {related.map((p) => (
@@ -882,10 +881,9 @@ export function ProductPage({ slug }: { slug: string }) {
 
       {/* Recently Viewed Products */}
       {recentProducts.length > 0 && (
-        <section className="space-y-6 border-t border-[#262626] pt-12">
-          <div className="space-y-2">
-            <h2 className="font-display text-2xl font-semibold text-[#f2efe9]">Recently Viewed</h2>
-            <div className="h-[1px] w-[40px] bg-[#c9a45c]" />
+        <section className="space-y-6 border-t border-[#E8E8E8] pt-12">
+          <div className="space-y-1.5">
+            <h2 className="text-2xl font-semibold text-[#1F2937]">Recently Viewed</h2>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-[12px] md:gap-[20px]">
             {recentProducts.map((p) => (
@@ -896,10 +894,10 @@ export function ProductPage({ slug }: { slug: string }) {
       )}
 
       {/* Sticky Mobile Add-to-Cart Bar */}
-      <div className="fixed bottom-0 inset-x-0 z-30 lg:hidden border-t border-[#262626] bg-[#0a0a0a]/95 backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3 no-print">
+      <div className="fixed bottom-0 inset-x-0 z-30 lg:hidden border-t border-[#E8E8E8] bg-white/95 backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3 no-print shadow-sm">
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#f2efe9] truncate">{product.title}</p>
-          <p className="text-xs font-mono text-[#c9a45c] tabular-nums">{formatMoney(price, currency)}</p>
+          <p className="text-xs font-semibold text-[#1F2937] truncate">{product.title}</p>
+          <p className="text-xs font-mono text-[#1F2937] tabular-nums">{formatMoney(price, currency)}</p>
         </div>
         <Button
           size="sm"
@@ -913,7 +911,7 @@ export function ProductPage({ slug }: { slug: string }) {
       {/* Image Lightbox Modal */}
       <Modal open={lightboxOpen} onClose={() => setLightboxOpen(false)} title={product.title} maxWidth="max-w-4xl">
         <div
-          className="relative aspect-[3/4] max-h-[76vh] w-full overflow-hidden border border-[#262626] bg-[#0a0a0a] select-none"
+          className="relative aspect-[3/4] max-h-[76vh] w-full overflow-hidden rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] select-none"
           onTouchStart={(e) => {
             touchStartX.current = e.touches[0]?.clientX ?? null;
           }}
@@ -942,7 +940,7 @@ export function ProductPage({ slug }: { slug: string }) {
                 type="button"
                 aria-label="Previous image"
                 onClick={() => setActiveImageIdx((prev) => (prev - 1 + product.images.length) % product.images.length)}
-                className="absolute left-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center bg-[#0a0a0a]/90 border border-[#262626] text-[#f2efe9] hover:border-[#c9a45c] cursor-pointer"
+                className="keep-round absolute left-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center bg-white/95 border border-[#E8E8E8] text-[#1F2937] hover:border-[#1F2937] shadow-xs cursor-pointer"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -950,7 +948,7 @@ export function ProductPage({ slug }: { slug: string }) {
                 type="button"
                 aria-label="Next image"
                 onClick={() => setActiveImageIdx((prev) => (prev + 1) % product.images.length)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center bg-[#0a0a0a]/90 border border-[#262626] text-[#f2efe9] hover:border-[#c9a45c] cursor-pointer"
+                className="keep-round absolute right-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center bg-white/95 border border-[#E8E8E8] text-[#1F2937] hover:border-[#1F2937] shadow-xs cursor-pointer"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -968,19 +966,19 @@ export function ProductPage({ slug }: { slug: string }) {
       >
         {product.product_type.toLowerCase().includes('footwear') ? (
           <div className="space-y-3">
-            <p className="text-xs text-[#8a8a8a]">
+            <p className="text-xs text-[#6B7280]">
               Measure from heel to longest toe while standing. If between sizes, choose the larger EU size.
             </p>
             <table className="w-full text-left text-xs border-collapse tabular-nums">
               <thead>
-                <tr className="border-b border-[#262626] text-[#8a8a8a]">
+                <tr className="border-b border-[#E8E8E8] text-[#6B7280]">
                   <th className="py-2">EU Size</th>
                   <th className="py-2">UK Size</th>
                   <th className="py-2">US Size</th>
                   <th className="py-2">Foot Length</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#262626] text-[#f2efe9]">
+              <tbody className="divide-y divide-[#E8E8E8] text-[#1F2937]">
                 {[
                   ['40', '6.5', '7.5', '25.4 cm'],
                   ['41', '7.5', '8.5', '26.0 cm'],
@@ -1001,19 +999,19 @@ export function ProductPage({ slug }: { slug: string }) {
         ) : (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <p className="text-xs text-[#8a8a8a]">Garment measurements (measured flat across piece)</p>
-              <div className="inline-flex border border-[#262626] bg-[#0a0a0a] p-0.5 text-[11px]">
+              <p className="text-xs text-[#6B7280]">Garment measurements (measured flat across piece)</p>
+              <div className="inline-flex rounded-lg border border-[#E8E8E8] bg-[#F7F7F8] p-0.5 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setSizeUnit('in')}
-                  className={`px-2.5 py-1 cursor-pointer ${sizeUnit === 'in' ? 'bg-[#c9a45c] font-semibold text-[#0a0a0a]' : 'text-[#8a8a8a]'}`}
+                  className={`rounded-md px-2.5 py-1 cursor-pointer ${sizeUnit === 'in' ? 'bg-[#1F2937] font-semibold text-white' : 'text-[#6B7280]'}`}
                 >
                   Inches
                 </button>
                 <button
                   type="button"
                   onClick={() => setSizeUnit('cm')}
-                  className={`px-2.5 py-1 cursor-pointer ${sizeUnit === 'cm' ? 'bg-[#c9a45c] font-semibold text-[#0a0a0a]' : 'text-[#8a8a8a]'}`}
+                  className={`rounded-md px-2.5 py-1 cursor-pointer ${sizeUnit === 'cm' ? 'bg-[#1F2937] font-semibold text-white' : 'text-[#6B7280]'}`}
                 >
                   CM
                 </button>
@@ -1021,14 +1019,14 @@ export function ProductPage({ slug }: { slug: string }) {
             </div>
             <table className="w-full text-left text-xs border-collapse tabular-nums">
               <thead>
-                <tr className="border-b border-[#262626] text-[#8a8a8a]">
+                <tr className="border-b border-[#E8E8E8] text-[#6B7280]">
                   <th className="py-2">Size</th>
                   <th className="py-2">Chest</th>
                   <th className="py-2">Shoulder</th>
                   <th className="py-2">Length</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#262626] text-[#f2efe9]">
+              <tbody className="divide-y divide-[#E8E8E8] text-[#1F2937]">
                 {(sizeUnit === 'in'
                   ? [
                       ['S', '40"', '17.5"', '40"'],

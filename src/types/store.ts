@@ -55,6 +55,11 @@ export interface Product {
   fit_note?: string;
   care_instructions?: string;
   image_fit?: 'cover' | 'contain';
+  fabric?: string;
+  colors?: string[];
+  back_image?: string;
+  show_in_showcase?: number;
+  deleted_at?: string | null;
   created_at: string;
   updated_at: string;
   images: ProductImage[];
@@ -150,6 +155,7 @@ export interface SiteSettings {
   id: number;
   store_name: string;
   logo_text: string;
+  logo_url?: string;
   primary_color: string;
   secondary_color: string;
   bg_color: string;
@@ -166,6 +172,7 @@ export interface SiteSettings {
   free_shipping_threshold: number;
   low_stock_threshold: number;
   return_days?: number;
+  delivery_estimate?: string;
   popup_enabled: number;
   popup_title: string;
   popup_subtitle: string;
@@ -291,7 +298,7 @@ export interface Order {
   payment_token?: string | null;
   gateway_transaction_id?: string | null;
   fulfillment_status: 'unfulfilled' | 'packed' | 'shipped' | 'delivered';
-  order_status: 'placed' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled';
+  order_status: 'placed' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'returned' | 'cancelled';
   notes?: string | null;
   tracking_number?: string | null;
   courier?: string | null;
@@ -385,4 +392,31 @@ export interface StaffUser {
   permissions: string[];
   is_active: number;
   created_at: string;
+}
+
+export interface AdminCategory {
+  id: number;
+  name: string;
+  slug: string;
+  sort_order: number;
+  is_default: number;
+  product_count?: number;
+  created_at: string;
+}
+
+export interface AdminShowcaseItem {
+  id: number;
+  key: string;
+  product_id?: number | null;
+  title: string;
+  front_image: string;
+  back_image: string;
+  price: number;
+  sale_price: number | null;
+  fabric: string;
+  sizes: string[];
+  description: string;
+  is_active: number;
+  is_center: number;
+  sort_order: number;
 }

@@ -9,6 +9,13 @@ export function setAdminMemoryToken(token: string | null) {
   adminMemoryToken = token;
 }
 
+export function getAdminAuthHeaders(): Record<string, string> {
+  return {
+    'X-Requested-With': 'XMLHttpRequest',
+    ...(adminMemoryToken ? { Authorization: `Bearer ${adminMemoryToken}` } : {}),
+  };
+}
+
 export async function apiFetch<T = any>(
   url: string,
   options: RequestInit & { authScope?: 'customer' | 'admin' } = {}

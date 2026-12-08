@@ -1,19 +1,21 @@
 import { db } from './db.ts';
 import type { CollectionRule, Product, ProductImage, ProductOption, ProductVariant } from '../src/types/store.ts';
 
-export function hydrateProducts(productIds?: number[], includeNonActive = false): Product[] {
+export function hydrateProducts(productIds?: number[], includeNonActive = false, onlyDeleted = false): Product[] {
   let baseRows: any[];
   if (productIds && productIds.length === 0) return [];
+
+  const deletedClause = onlyDeleted ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL';
 
   if (productIds) {
     const placeholders = productIds.map(() => '?').join(',');
     const statusClause = includeNonActive ? '' : `AND status = 'active'`;
     baseRows = db
-      .prepare(`SELECT * FROM products WHERE id IN (${placeholders}) ${statusClause}`)
+      .prepare(`SELECT * FROM products WHERE id IN (${placeholders}) AND ${deletedClause} ${statusClause}`)
       .all(...productIds);
   } else {
-    const statusClause = includeNonActive ? '' : `WHERE status = 'active'`;
-    baseRows = db.prepare(`SELECT * FROM products ${statusClause} ORDER BY created_at DESC`).all();
+    const statusClause = includeNonActive ? '' : `AND status = 'active'`;
+    baseRows = db.prepare(`SELECT * FROM products WHERE ${deletedClause} ${statusClause} ORDER BY created_at DESC`).all();
   }
 
   if (baseRows.length === 0) return [];
@@ -118,6 +120,11 @@ export function hydrateProducts(productIds?: number[], includeNonActive = false)
     fit_note: row.fit_note || '',
     care_instructions: row.care_instructions || '',
     image_fit: row.image_fit === 'contain' ? 'contain' : 'cover',
+    fabric: row.fabric || '',
+    colors: safeJsonParse(row.colors, []),
+    back_image: row.back_image || '',
+    show_in_showcase: row.show_in_showcase ? 1 : 0,
+    deleted_at: row.deleted_at || null,
     created_at: row.created_at,
     updated_at: row.updated_at,
     images: imagesMap.get(row.id) || [],

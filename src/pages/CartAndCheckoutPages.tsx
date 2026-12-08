@@ -49,9 +49,9 @@ export function CartPage() {
   if (cart.length === 0) {
     return (
       <div className="mx-auto max-w-xl px-4 py-24 text-center space-y-4">
-        <ShoppingBag className="h-12 w-12 mx-auto text-[#8a8a8a]" />
-        <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Your Shopping Bag is Empty</h1>
-        <p className="text-sm text-[#8a8a8a]">Explore our tailored cotton kurtas, linen overshirts, and footwear.</p>
+        <ShoppingBag className="h-12 w-12 mx-auto text-[#9CA3AF]" />
+        <h1 className="text-3xl font-semibold text-[#1F2937]">Your Shopping Bag is Empty</h1>
+        <p className="text-sm text-[#6B7280]">Explore our tailored cotton kurtas, linen overshirts, and footwear.</p>
         <Button onClick={() => navigate('/collections/all')}>{t('continueShopping')}</Button>
       </div>
     );
@@ -59,56 +59,56 @@ export function CartPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Shopping Bag</h1>
+      <h1 className="text-3xl font-semibold text-[#1F2937]">Shopping Bag</h1>
 
-      <div className="border border-[#262626] bg-[#131313] px-5 py-3.5 text-xs font-medium text-[#f2efe9]">
+      <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] px-5 py-3.5 text-xs font-medium text-[#1F2937]">
         {remaining === 0
           ? 'Complimentary express delivery across Pakistan unlocked.'
           : `Add ${formatMoney(remaining, currency)} more to unlock free nationwide shipping.`}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-        <div className="lg:col-span-8 divide-y divide-[#262626] border-y border-[#262626]">
+        <div className="lg:col-span-8 divide-y divide-[#E8E8E8] border-y border-[#E8E8E8]">
           {cart.map((item) => (
             <div key={item.variant_id} className="py-5 flex gap-5 items-center">
-              <ProductImage src={item.image} alt={item.title} className="h-24 w-24 border border-[#262626] shrink-0" />
+              <ProductImage src={item.image} alt={item.title} className="h-24 w-24 rounded-lg border border-[#E8E8E8] shrink-0" />
               <div className="flex-1 min-w-0 space-y-1">
                 <button
                   type="button"
                   onClick={() => navigate(`/products/${item.slug}`)}
-                  className="font-semibold text-base text-[#f2efe9] hover:text-[#c9a45c] text-left cursor-pointer"
+                  className="font-semibold text-base text-[#1F2937] hover:text-[#4B5563] text-left cursor-pointer"
                 >
                   {item.title}
                 </button>
-                <p className="text-xs text-[#8a8a8a]">{item.variant_title} · SKU {item.sku}</p>
-                <p className="text-sm font-medium text-[#f2efe9] tabular-nums">{formatMoney(item.price, currency)}</p>
+                <p className="text-xs text-[#6B7280]">{item.variant_title} · SKU {item.sku}</p>
+                <p className="text-sm font-medium text-[#1F2937] tabular-nums">{formatMoney(item.price, currency)}</p>
               </div>
               <div className="flex items-center gap-4">
-                <div className="inline-flex items-center border border-[#262626] bg-[#131313]">
+                <div className="inline-flex items-center rounded-lg border border-[#E8E8E8] bg-white">
                   <button
                     type="button"
                     onClick={() => updateCartQuantity(item.variant_id, item.quantity - 1)}
-                    className="p-2 text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
+                    className="p-2 text-[#6B7280] hover:text-[#1F2937] cursor-pointer"
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
-                  <span className="px-3 text-xs font-medium text-[#f2efe9] tabular-nums">{item.quantity}</span>
+                  <span className="px-3 text-xs font-medium text-[#1F2937] tabular-nums">{item.quantity}</span>
                   <button
                     type="button"
                     onClick={() => updateCartQuantity(item.variant_id, item.quantity + 1)}
-                    className="p-2 text-[#8a8a8a] hover:text-[#f2efe9] cursor-pointer"
+                    className="p-2 text-[#6B7280] hover:text-[#1F2937] cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <span className="w-24 text-right font-semibold text-[#f2efe9] tabular-nums text-sm">
+                <span className="w-24 text-right font-semibold text-[#1F2937] tabular-nums text-sm">
                   {formatMoney(item.price * item.quantity, currency)}
                 </span>
                 <button
                   type="button"
                   onClick={() => removeFromCart(item.variant_id)}
                   aria-label="Remove"
-                  className="p-2 text-[#8a8a8a] hover:text-[#e5534b] cursor-pointer"
+                  className="p-2 text-[#6B7280] hover:text-[#DC2626] cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -117,41 +117,41 @@ export function CartPage() {
           ))}
         </div>
 
-        <div className="lg:col-span-4 border border-[#262626] bg-[#131313] p-6 space-y-5">
-          <h2 className="font-display text-xl font-semibold text-[#f2efe9]">Order Summary</h2>
+        <div className="lg:col-span-4 rounded-xl border border-[#E8E8E8] bg-white p-6 space-y-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+          <h2 className="text-xl font-semibold text-[#1F2937]">Order Summary</h2>
           <form onSubmit={handleApply} className="flex gap-2">
             <input
               type="text"
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               placeholder="Discount or Gift Card"
-              className="flex-1 border border-[#262626] bg-[#0a0a0a] text-[#f2efe9] placeholder:text-[#8a8a8a] px-3 py-2 text-xs focus:border-[#c9a45c] focus:outline-none"
+              className="flex-1 rounded-lg border border-[#E8E8E8] bg-white text-[#1F2937] placeholder:text-[#9CA3AF] px-3 py-2 text-xs focus:border-[#1F2937] focus:outline-none"
             />
             <Button type="submit" size="sm" variant="outline">
               Apply
             </Button>
           </form>
           <div>
-            <label className="block text-xs font-medium text-[#8a8a8a] mb-1">Order Note</label>
+            <label className="block text-xs font-medium text-[#6B7280] mb-1">Order Note</label>
             <textarea
               rows={2}
               value={cartNote}
               onChange={(e) => setCartNote(e.target.value)}
-              className="w-full border border-[#262626] bg-[#0a0a0a] text-[#f2efe9] px-3 py-2 text-xs focus:border-[#c9a45c] focus:outline-none"
+              className="w-full rounded-lg border border-[#E8E8E8] bg-white text-[#1F2937] px-3 py-2 text-xs focus:border-[#1F2937] focus:outline-none"
             />
           </div>
-          <div className="space-y-2 border-t border-[#262626] pt-4 text-sm tabular-nums text-[#f2efe9]">
+          <div className="space-y-2 border-t border-[#E8E8E8] pt-4 text-sm tabular-nums text-[#1F2937]">
             <div className="flex justify-between">
-              <span className="text-[#8a8a8a]">{t('subtotal')}</span>
+              <span className="text-[#6B7280]">{t('subtotal')}</span>
               <span>{formatMoney(cartSubtotal, currency)}</span>
             </div>
             {discountAmount > 0 && (
-              <div className="flex justify-between text-[#c9a45c]">
+              <div className="flex justify-between text-[#15803D]">
                 <span>{t('discount')}</span>
                 <span>-{formatMoney(discountAmount, currency)}</span>
               </div>
             )}
-            <div className="flex justify-between text-xs text-[#8a8a8a]">
+            <div className="flex justify-between text-xs text-[#6B7280]">
               <span>Shipping</span>
               <span>Calculated at checkout</span>
             </div>
@@ -454,8 +454,8 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
   if (cart.length === 0) {
     return (
       <div className="mx-auto max-w-xl px-4 py-24 text-center space-y-4">
-        <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Nothing in Checkout</h1>
-        <p className="text-sm text-[#8a8a8a]">Add items to your shopping bag before proceeding to checkout.</p>
+        <h1 className="text-3xl font-semibold text-[#1F2937]">Nothing in Checkout</h1>
+        <p className="text-sm text-[#6B7280]">Add items to your shopping bag before proceeding to checkout.</p>
         <Button onClick={() => navigate('/collections/all')}>Browse Collection</Button>
       </div>
     );
@@ -463,16 +463,16 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 py-10">
-      <div className="flex items-center justify-between border-b border-[#262626] pb-5 mb-8">
+      <div className="flex items-center justify-between border-b border-[#E8E8E8] pb-5 mb-8">
         <div>
-          <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Checkout</h1>
-          <p className="text-xs text-[#8a8a8a] mt-1">Express Checkout & Local Payments across Pakistan</p>
+          <h1 className="text-3xl font-semibold text-[#1F2937]">Checkout</h1>
+          <p className="text-xs text-[#6B7280] mt-1">Express Checkout &amp; Local Payments across Pakistan</p>
         </div>
         {!customer && (
           <button
             type="button"
             onClick={() => navigate('/account')}
-            className="text-xs font-medium text-[#c9a45c] hover:underline cursor-pointer"
+            className="text-xs font-medium text-[#1F2937] hover:underline cursor-pointer"
           >
             Already have an account? Sign in →
           </button>
@@ -483,8 +483,8 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
         {/* Left: Form */}
         <div className="lg:col-span-7 space-y-8">
           {savedAddresses.length > 0 && (
-            <div className="border border-[#262626] bg-[#131313] p-5 space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#8a8a8a]">Saved Addresses</p>
+            <div className="rounded-xl border border-[#E8E8E8] bg-white p-5 space-y-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Saved Addresses</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {savedAddresses.map((addr) => (
                   <button
@@ -498,10 +498,10 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
                       setProvince(addr.province);
                       setPostalCode(addr.postal_code);
                     }}
-                    className="border border-[#262626] bg-[#0a0a0a] p-3 text-left text-xs hover:border-[#c9a45c] cursor-pointer"
+                    className="rounded-lg border border-[#E8E8E8] bg-[#F7F7F8] p-3 text-left text-xs hover:border-[#1F2937] cursor-pointer transition-colors"
                   >
-                    <p className="font-semibold text-[#f2efe9]">{addr.name}</p>
-                    <p className="text-[#8a8a8a] mt-0.5">{addr.address_line}, {addr.city}</p>
+                    <p className="font-semibold text-[#1F2937]">{addr.name}</p>
+                    <p className="text-[#6B7280] mt-0.5">{addr.address_line}, {addr.city}</p>
                   </button>
                 ))}
               </div>
@@ -509,8 +509,8 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
           )}
 
           {/* Contact */}
-          <div className="border border-[#262626] bg-[#131313] p-6 space-y-4">
-            <h2 className="font-display text-xl font-semibold text-[#f2efe9]">1. Contact Information</h2>
+          <div className="rounded-xl border border-[#E8E8E8] bg-white p-6 space-y-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+            <h2 className="text-xl font-semibold text-[#1F2937]">1. Contact Information</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
                 label="Email Address"
@@ -532,15 +532,15 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
                   placeholder="03001234567"
                 />
                 {phone.trim().length > 0 && !isValidPkMobile(phone) && (
-                  <p className="text-[11px] text-[#e5534b] mt-1">Use valid format: 03XXXXXXXXX (11 digits starting with 03)</p>
+                  <p className="text-[11px] text-[#DC2626] mt-1">Use valid format: 03XXXXXXXXX (11 digits starting with 03)</p>
                 )}
               </div>
             </div>
           </div>
 
           {/* Shipping Address */}
-          <div className="border border-[#262626] bg-[#131313] p-6 space-y-4">
-            <h2 className="font-display text-xl font-semibold text-[#f2efe9]">2. Delivery Address</h2>
+          <div className="rounded-xl border border-[#E8E8E8] bg-white p-6 space-y-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+            <h2 className="text-xl font-semibold text-[#1F2937]">2. Delivery Address</h2>
             <Input label="Full Name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Ayesha Khan" />
             <Input
               label="Street Address, House / Apartment & Sector"
@@ -551,14 +551,14 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
             />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-[#8a8a8a] uppercase tracking-[0.08em]">City</label>
+                <label className="block text-xs font-medium text-[#374151]">City</label>
                 <select
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full border border-[#262626] bg-[#131313] text-[#f2efe9] px-3 py-2.5 text-sm min-h-[42px] focus:border-[#c9a45c] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E8E8E8] bg-white text-[#1F2937] px-3 py-2.5 text-sm min-h-[42px] focus:border-[#1F2937] focus:outline-none"
                 >
                   {shippingZones.map((z) => (
-                    <option key={z.id} value={z.city} className="bg-[#131313] text-[#f2efe9]">
+                    <option key={z.id} value={z.city} className="bg-white text-[#1F2937]">
                       {z.city}
                     </option>
                   ))}
@@ -569,12 +569,12 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
             </div>
 
             {selectedZone && (
-              <div className="flex items-center justify-between border border-[#262626] bg-[#0a0a0a] px-4 py-3 text-xs">
-                <span className="flex items-center gap-2 font-medium text-[#f2efe9]">
-                  <Truck className="h-4 w-4 text-[#c9a45c]" />
+              <div className="flex items-center justify-between rounded-lg border border-[#E8E8E8] bg-[#F7F7F8] px-4 py-3 text-xs">
+                <span className="flex items-center gap-2 font-medium text-[#1F2937]">
+                  <Truck className="h-4 w-4 text-[#1F2937]" />
                   {selectedZone.name} ({selectedZone.estimated_days})
                 </span>
-                <span className="font-semibold text-[#f2efe9] tabular-nums">
+                <span className="font-semibold text-[#1F2937] tabular-nums">
                   {computedShipping === 0 ? 'FREE' : formatMoney(computedShipping, currency)}
                 </span>
               </div>
@@ -582,21 +582,21 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
           </div>
 
           {/* Payment Method */}
-          <div className="border border-[#262626] bg-[#131313] p-6 space-y-4">
+          <div className="rounded-xl border border-[#E8E8E8] bg-white p-6 space-y-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-xl font-semibold text-[#f2efe9]">3. Payment Method *</h2>
-              <span className="text-[11px] uppercase tracking-wider text-[#8a8a8a]">Select one to continue</span>
+              <h2 className="text-xl font-semibold text-[#1F2937]">3. Payment Method *</h2>
+              <span className="text-[11px] uppercase tracking-wider text-[#6B7280]">Select one to continue</span>
             </div>
             <div className="space-y-2.5">
               {paymentOptions.map((m) => (
                 <label
                   key={m.id}
-                  className={`flex items-start gap-3 border p-3.5 transition-colors ${
+                  className={`flex items-start gap-3 rounded-xl border p-3.5 transition-colors ${
                     !m.selectable
-                      ? 'border-[#262626] bg-[#0a0a0a]/60 opacity-60 cursor-not-allowed'
+                      ? 'border-[#E8E8E8] bg-[#F7F7F8] opacity-60 cursor-not-allowed'
                       : paymentMethod === m.id
-                      ? 'border-[#c9a45c] bg-[#1a1a1a] cursor-pointer'
-                      : 'border-[#262626] bg-[#0a0a0a] hover:border-[#8a8a8a] cursor-pointer'
+                      ? 'border-[#1F2937] bg-[#F7F7F8] cursor-pointer'
+                      : 'border-[#E8E8E8] bg-white hover:border-[#D1D5DB] cursor-pointer'
                   }`}
                 >
                   <input
@@ -605,23 +605,23 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
                     disabled={!m.selectable}
                     checked={paymentMethod === m.id}
                     onChange={() => m.selectable && setPaymentMethod(m.id)}
-                    className="mt-1 accent-[#c9a45c]"
+                    className="mt-1 accent-[#1F2937]"
                   />
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-medium text-[#f2efe9]">{m.label}</p>
+                      <p className="text-sm font-medium text-[#1F2937]">{m.label}</p>
                       {m.badge && (
-                        <Badge tone={m.selectable ? 'accent' : 'neutral'}>{m.badge}</Badge>
+                        <Badge tone={m.selectable ? 'success' : 'neutral'}>{m.badge}</Badge>
                       )}
                     </div>
-                    <p className="text-xs text-[#8a8a8a] mt-0.5">{m.sub}</p>
+                    <p className="text-xs text-[#6B7280] mt-0.5">{m.sub}</p>
                   </div>
                 </label>
               ))}
             </div>
 
             {paymentMethod && paymentMethod !== 'cod' && (
-              <div className="border border-[#c9a45c]/40 bg-[#0a0a0a] px-3.5 py-2.5 text-xs text-[#c9a45c]">
+              <div className="rounded-lg border border-[#E8E8E8] bg-[#F7F7F8] px-3.5 py-2.5 text-xs text-[#1F2937]">
                 {paymentMethod === 'bank_transfer'
                   ? 'Bank account details & screenshot upload will open immediately after placing your order.'
                   : 'You will be taken directly to the payment completion step after placing your order.'}
@@ -642,7 +642,7 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
           </div>
 
           {formError && (
-            <div className="border border-[#e5534b]/40 bg-[#e5534b]/10 px-4 py-3 text-xs text-[#e5534b]">
+            <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#DC2626]">
               {formError}
             </div>
           )}
@@ -660,32 +660,32 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
         </div>
 
         {/* Right: Order Summary */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-24 border border-[#262626] bg-[#131313] p-6 space-y-5">
-          <h2 className="font-display text-xl font-semibold text-[#f2efe9]">Order Summary</h2>
-          <div className="divide-y divide-[#262626] max-h-80 overflow-y-auto">
+        <aside className="lg:col-span-5 lg:sticky lg:top-24 rounded-xl border border-[#E8E8E8] bg-white p-6 space-y-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+          <h2 className="text-xl font-semibold text-[#1F2937]">Order Summary</h2>
+          <div className="divide-y divide-[#E8E8E8] max-h-80 overflow-y-auto">
             {cart.map((item) => (
               <div key={item.variant_id} className="py-3 flex items-center gap-3">
-                <ProductImage src={item.image} alt={item.title} className="h-14 w-14 border border-[#262626] shrink-0" />
+                <ProductImage src={item.image} alt={item.title} className="h-14 w-14 rounded-lg border border-[#E8E8E8] shrink-0" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-[#f2efe9] truncate">{item.title}</p>
-                  <p className="text-xs text-[#8a8a8a]">
+                  <p className="text-sm font-medium text-[#1F2937] truncate">{item.title}</p>
+                  <p className="text-xs text-[#6B7280]">
                     {item.variant_title} × {item.quantity}
                   </p>
                 </div>
-                <span className="text-sm font-medium text-[#f2efe9] tabular-nums">{formatMoney(item.price * item.quantity, currency)}</span>
+                <span className="text-sm font-medium text-[#1F2937] tabular-nums">{formatMoney(item.price * item.quantity, currency)}</span>
               </div>
             ))}
           </div>
 
           <div className="flex gap-2">
             <div className="relative flex-1">
-              <Tag className="h-3.5 w-3.5 text-[#8a8a8a] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Tag className="h-3.5 w-3.5 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={promoCode}
                 onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
                 placeholder="Discount or Gift Card code"
-                className="w-full border border-[#262626] bg-[#0a0a0a] text-[#f2efe9] placeholder:text-[#8a8a8a] pl-8 pr-3 py-2 text-xs focus:border-[#c9a45c] focus:outline-none"
+                className="w-full rounded-lg border border-[#E8E8E8] bg-white text-[#1F2937] placeholder:text-[#9CA3AF] pl-8 pr-3 py-2 text-xs focus:border-[#1F2937] focus:outline-none"
               />
             </div>
             <Button type="button" variant="outline" size="sm" onClick={applyPromo}>
@@ -694,53 +694,53 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
           </div>
 
           {availableCredit > 0 && (
-            <label className="flex items-center justify-between gap-3 border border-[#c9a45c]/40 bg-[#0a0a0a] px-3.5 py-2.5 text-xs cursor-pointer">
-              <span className="flex items-center gap-2 font-medium text-[#f2efe9]">
-                <Wallet className="h-4 w-4 text-[#c9a45c]" />
+            <label className="flex items-center justify-between gap-3 rounded-lg border border-[#BBF7D0] bg-[#ECFDF5] px-3.5 py-2.5 text-xs cursor-pointer">
+              <span className="flex items-center gap-2 font-medium text-[#1F2937]">
+                <Wallet className="h-4 w-4 text-[#15803D]" />
                 Apply Store Credit ({formatMoney(availableCredit, currency)} available)
               </span>
               <input
                 type="checkbox"
                 checked={useStoreCredit}
                 onChange={(e) => setUseStoreCredit(e.target.checked)}
-                className="accent-[#c9a45c]"
+                className="accent-[#1F2937]"
               />
             </label>
           )}
 
-          <div className="space-y-2 border-t border-[#262626] pt-4 text-sm tabular-nums">
-            <div className="flex justify-between text-[#8a8a8a]">
+          <div className="space-y-2 border-t border-[#E8E8E8] pt-4 text-sm tabular-nums">
+            <div className="flex justify-between text-[#6B7280]">
               <span>Subtotal</span>
-              <span className="text-[#f2efe9]">{formatMoney(cartSubtotal, currency)}</span>
+              <span className="text-[#1F2937]">{formatMoney(cartSubtotal, currency)}</span>
             </div>
             {discountAmount > 0 && (
-              <div className="flex justify-between text-[#c9a45c]">
+              <div className="flex justify-between text-[#15803D]">
                 <span>Discount ({appliedDiscountCode})</span>
                 <span>-{formatMoney(discountAmount, currency)}</span>
               </div>
             )}
-            <div className="flex justify-between text-[#8a8a8a]">
+            <div className="flex justify-between text-[#6B7280]">
               <span>Shipping ({city})</span>
-              <span className="text-[#f2efe9]">{computedShipping === 0 ? 'FREE' : formatMoney(computedShipping, currency)}</span>
+              <span className="text-[#1F2937]">{computedShipping === 0 ? 'FREE' : formatMoney(computedShipping, currency)}</span>
             </div>
             {taxTotal > 0 && (
-              <div className="flex justify-between text-[#8a8a8a]">
+              <div className="flex justify-between text-[#6B7280]">
                 <span>Tax</span>
-                <span className="text-[#f2efe9]">{formatMoney(taxTotal, currency)}</span>
+                <span className="text-[#1F2937]">{formatMoney(taxTotal, currency)}</span>
               </div>
             )}
             {appliedCredit > 0 && (
-              <div className="flex justify-between text-[#c9a45c]">
+              <div className="flex justify-between text-[#15803D]">
                 <span>Store Credit Applied</span>
                 <span>-{formatMoney(appliedCredit, currency)}</span>
               </div>
             )}
-            <div className="flex justify-between border-t border-[#262626] pt-3 text-base font-semibold text-[#f2efe9]">
+            <div className="flex justify-between border-t border-[#E8E8E8] pt-3 text-base font-semibold text-[#1F2937]">
               <span>Total</span>
               <span>{formatMoney(grandTotal, currency)}</span>
             </div>
           </div>
-          <p className="border border-[#262626] bg-[#0a0a0a] px-3 py-2 text-[11px] text-[#8a8a8a] leading-relaxed">
+          <p className="rounded-lg border border-[#E8E8E8] bg-[#F7F7F8] px-3 py-2 text-[11px] text-[#6B7280] leading-relaxed">
             {getReturnPolicyStatement(getReturnDays(settings))}
           </p>
         </aside>
@@ -754,9 +754,9 @@ export function ThankYouPage({ lastOrder }: { lastOrder: any }) {
   if (!lastOrder) {
     return (
       <div className="mx-auto max-w-xl px-4 py-24 text-center space-y-4">
-        <CheckCircle2 className="h-12 w-12 mx-auto text-[#c9a45c]" />
-        <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">Thank You for Your Order</h1>
-        <p className="text-sm text-[#8a8a8a]">You can check live courier status anytime on our Order Tracking page.</p>
+        <CheckCircle2 className="h-12 w-12 mx-auto text-[#15803D]" />
+        <h1 className="text-3xl font-semibold text-[#1F2937]">Thank You for Your Order</h1>
+        <p className="text-sm text-[#6B7280]">You can check live courier status anytime on our Order Tracking page.</p>
         <div className="flex justify-center gap-3">
           <Button onClick={() => navigate('/track')}>Track Order</Button>
           <Button variant="outline" onClick={() => navigate('/')}>
@@ -778,50 +778,50 @@ export function ThankYouPage({ lastOrder }: { lastOrder: any }) {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 space-y-8">
-      <div className="border border-[#262626] bg-[#131313] p-8 space-y-6">
+      <div className="rounded-2xl border border-[#E8E8E8] bg-white p-8 space-y-6 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
         <div className="flex items-start gap-4">
-          <CheckCircle2 className="h-10 w-10 text-[#c9a45c] shrink-0" />
+          <CheckCircle2 className="h-10 w-10 text-[#15803D] shrink-0" />
           <div>
-            <p className="text-xs font-mono uppercase tracking-wider text-[#c9a45c]">
+            <p className="text-xs font-mono uppercase tracking-wider text-[#15803D]">
               {lastOrder.payment_method === 'cod' ? 'Confirmed (COD)' : paymentMeta.label}
             </p>
-            <h1 className="font-display text-3xl font-semibold text-[#f2efe9]">
+            <h1 className="text-3xl font-semibold text-[#1F2937]">
               Thank you, {lastOrder.shipping_address?.name}!
             </h1>
-            <p className="text-sm text-[#8a8a8a] mt-1">
-              Order <strong className="font-mono text-[#f2efe9]">{lastOrder.order_number}</strong> has been received and recorded.
+            <p className="text-sm text-[#6B7280] mt-1">
+              Order <strong className="font-mono text-[#1F2937]">{lastOrder.order_number}</strong> has been received and recorded.
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border border-[#262626] bg-[#0a0a0a] p-4 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-4 text-xs">
           <div>
-            <p className="font-semibold text-[#f2efe9]">Shipping To</p>
-            <p className="text-[#8a8a8a] mt-1">{lastOrder.shipping_address?.address_line}</p>
-            <p className="text-[#8a8a8a]">
+            <p className="font-semibold text-[#1F2937]">Shipping To</p>
+            <p className="text-[#6B7280] mt-1">{lastOrder.shipping_address?.address_line}</p>
+            <p className="text-[#6B7280]">
               {lastOrder.shipping_address?.city}, {lastOrder.shipping_address?.province}
             </p>
-            <p className="text-[#8a8a8a]">{lastOrder.shipping_address?.phone}</p>
+            <p className="text-[#6B7280]">{lastOrder.shipping_address?.phone}</p>
           </div>
           <div className="space-y-1.5">
-            <p className="font-semibold text-[#f2efe9]">Payment Summary</p>
-            <p className="text-[#8a8a8a] uppercase">Method: {lastOrder.payment_method}</p>
+            <p className="font-semibold text-[#1F2937]">Payment Summary</p>
+            <p className="text-[#6B7280] uppercase">Method: {lastOrder.payment_method}</p>
             <div className="flex items-center gap-2">
-              <span className="text-[#8a8a8a]">Status:</span>
+              <span className="text-[#6B7280]">Status:</span>
               <Badge tone={paymentMeta.tone}>{paymentMeta.label}</Badge>
             </div>
             {lastOrder.credit_used > 0 && (
-              <p className="text-[#c9a45c] tabular-nums">Store Credit: -{formatMoney(lastOrder.credit_used, currency)}</p>
+              <p className="text-[#15803D] tabular-nums">Store Credit: -{formatMoney(lastOrder.credit_used, currency)}</p>
             )}
-            <p className="font-semibold text-[#f2efe9] pt-0.5 tabular-nums">Total: {formatMoney(lastOrder.total, currency)}</p>
+            <p className="font-semibold text-[#1F2937] pt-0.5 tabular-nums">Total: {formatMoney(lastOrder.total, currency)}</p>
           </div>
         </div>
 
         {payRequired && (
-          <div className="border border-[#c9a45c]/50 bg-[#c9a45c]/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs space-y-0.5">
-              <p className="font-semibold text-[#f2efe9]">Payment Pending</p>
-              <p className="text-[#8a8a8a]">Complete your payment within 24 hours so we can dispatch your order.</p>
+              <p className="font-semibold text-[#1F2937]">Payment Pending</p>
+              <p className="text-[#6B7280]">Complete your payment within 24 hours so we can dispatch your order.</p>
             </div>
             <Button onClick={() => navigate(`/payment/${encodeURIComponent(lastOrder.order_number)}`)}>
               <CreditCard className="h-4 w-4" />
@@ -830,37 +830,37 @@ export function ThankYouPage({ lastOrder }: { lastOrder: any }) {
           </div>
         )}
 
-        <div className="divide-y divide-[#262626] border-y border-[#262626]">
+        <div className="divide-y divide-[#E8E8E8] border-y border-[#E8E8E8]">
           {(lastOrder.items || []).map((item: any, idx: number) => (
             <div key={idx} className="py-3 flex items-center justify-between text-sm">
               <div>
-                <p className="font-medium text-[#f2efe9]">{item.title}</p>
-                <p className="text-xs text-[#8a8a8a]">
+                <p className="font-medium text-[#1F2937]">{item.title}</p>
+                <p className="text-xs text-[#6B7280]">
                   {item.variant_title} × {item.quantity}
                 </p>
               </div>
-              <span className="font-medium text-[#f2efe9] tabular-nums">{formatMoney(item.price * item.quantity, currency)}</span>
+              <span className="font-medium text-[#1F2937] tabular-nums">{formatMoney(item.price * item.quantity, currency)}</span>
             </div>
           ))}
         </div>
 
-        <div className="border border-[#c9a45c]/40 bg-[#0a0a0a] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs space-y-0.5">
-            <p className="font-semibold text-[#f2efe9]">Fast-Track Order Confirmation via WhatsApp</p>
-            <p className="text-[#8a8a8a]">Send a 1-tap verification message for delivery all over Pakistan.</p>
+            <p className="font-semibold text-[#1F2937]">Fast-Track Order Confirmation via WhatsApp</p>
+            <p className="text-[#6B7280]">Send a 1-tap verification message for delivery all over Pakistan.</p>
           </div>
           <a
             href={`https://wa.me/${settings?.whatsapp_number || '923709317114'}?text=${waConfirmText}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center justify-center gap-2 border border-[#c9a45c] bg-[#c9a45c] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#0a0a0a] hover:bg-[#d4b67d] shrink-0"
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#1F2937] bg-[#1F2937] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#374151] shrink-0 transition-colors"
           >
             <MessageCircle className="h-4 w-4" />
             <span>Confirm on WhatsApp</span>
           </a>
         </div>
 
-        <p className="text-xs text-[#8a8a8a]">{policyText}</p>
+        <p className="text-xs text-[#6B7280]">{policyText}</p>
 
         <div className="flex flex-wrap gap-3">
           <Button onClick={() => navigate('/track')}>Track Order Status</Button>

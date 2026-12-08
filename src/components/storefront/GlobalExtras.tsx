@@ -94,31 +94,31 @@ export function GlobalExtras() {
 
   return (
     <>
-      {/* Sharp Toast Notifications */}
+      {/* Clean White Toast Notifications */}
       <div className={`fixed ${isAdminRoute ? 'bottom-5' : isMobileProductSticky ? 'bottom-36 lg:bottom-20' : 'bottom-20'} right-4 z-50 flex flex-col gap-2 max-w-sm no-print`}>
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`flex items-center justify-between gap-3 px-4 py-3 text-xs font-medium border ${
+            className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-xs font-medium border shadow-md ${
               toast.tone === 'error'
-                ? 'bg-[#121212] text-[#e5534b] border-[#e5534b]/40'
+                ? 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]'
                 : toast.tone === 'success'
-                ? 'bg-[#121212] text-[#f2efe9] border-[#c9a45c]'
-                : 'bg-[#121212] text-[#f2efe9] border-[#262626]'
+                ? 'bg-white text-[#1F2937] border-[#BBF7D0]'
+                : 'bg-white text-[#1F2937] border-[#E8E8E8]'
             }`}
           >
             <span className="flex items-center gap-2">
-              {toast.tone === 'success' && <Check className="h-3.5 w-3.5 shrink-0 text-[#3fb97a]" />}
+              {toast.tone === 'success' && <Check className="h-3.5 w-3.5 shrink-0 text-[#15803D]" />}
               {toast.message}
             </span>
-            <button type="button" onClick={() => dismissToast(toast.id)} className="opacity-75 hover:opacity-100 cursor-pointer">
+            <button type="button" onClick={() => dismissToast(toast.id)} className="opacity-70 hover:opacity-100 cursor-pointer">
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
         ))}
       </div>
 
-      {/* Floating Back-to-Top & Sharp Square WhatsApp Concierge (Storefront Only) */}
+      {/* Floating Back-to-Top & WhatsApp Concierge (Storefront Only) */}
       {!isAdminRoute && (
         <div className={`fixed ${isMobileProductSticky ? 'bottom-20 lg:bottom-5' : 'bottom-5'} right-4 z-40 flex items-center gap-2 no-print`}>
           {showTop && (
@@ -126,9 +126,9 @@ export function GlobalExtras() {
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
               aria-label="Back to top"
-              className="flex h-11 w-11 items-center justify-center border border-[#262626] bg-[#131313] text-[#f2efe9] hover:border-[#c9a45c] hover:text-[#c9a45c] transition-colors cursor-pointer"
+              className="keep-round flex h-11 w-11 items-center justify-center border border-[#E8E8E8] bg-white text-[#1F2937] shadow-md hover:bg-[#F7F7F8] transition-colors cursor-pointer"
             >
-              <ArrowUp className="h-4 w-4" strokeWidth={1.5} />
+              <ArrowUp className="h-4 w-4" strokeWidth={1.75} />
             </button>
           )}
           <a
@@ -137,19 +137,19 @@ export function GlobalExtras() {
             rel="noreferrer"
             aria-label="WhatsApp"
             title="Order Support on WhatsApp"
-            className="flex h-11 w-11 items-center justify-center border border-[#c9a45c] bg-[#0a0a0a] text-[#c9a45c] hover:bg-[#c9a45c] hover:text-[#0a0a0a] transition-colors"
+            className="keep-round flex h-11 w-11 items-center justify-center border border-[#1F2937] bg-[#1F2937] text-white shadow-md hover:bg-[#374151] transition-colors"
           >
-            <MessageCircle className="h-5 w-5" strokeWidth={1.5} />
+            <MessageCircle className="h-5 w-5" strokeWidth={1.75} />
           </a>
         </div>
       )}
 
-      {/* Sharp Cookie Consent Notice (Storefront Only) */}
+      {/* Cookie Consent Notice (Storefront Only) */}
       {!isAdminRoute && !cookieAccepted && (
         <div
-          className={`fixed ${isMobileProductSticky ? 'bottom-20 lg:bottom-5' : 'bottom-5'} left-4 right-20 sm:right-auto sm:max-w-sm z-40 border border-[#262626] bg-[#131313] p-4 no-print`}
+          className={`fixed ${isMobileProductSticky ? 'bottom-20 lg:bottom-5' : 'bottom-5'} left-4 right-20 sm:right-auto sm:max-w-sm z-40 rounded-xl border border-[#E8E8E8] bg-white p-4 shadow-lg no-print`}
         >
-          <p className="text-xs text-[#8a8a8a] leading-relaxed">
+          <p className="text-xs text-[#6B7280] leading-relaxed">
             We use essential session storage and cookies to preserve your shopping bag, wishlist, and checkout preferences.
           </p>
           <div className="mt-3 flex items-center gap-2">
@@ -174,10 +174,10 @@ export function GlobalExtras() {
       {!isAdminRoute && (
         <Modal open={popupOpen} onClose={handleClosePopup} title={settings?.popup_title || 'Unlock 10% Off'} maxWidth="max-w-md">
           <div className="space-y-4">
-            <p className="text-sm text-[#8a8a8a]">{settings?.popup_subtitle}</p>
-            <div className="border border-[#262626] bg-[#0a0a0a] px-4 py-3 text-center">
-              <span className="text-xs text-[#8a8a8a] block">Use code at checkout</span>
-              <span className="font-mono text-base font-semibold tracking-wider text-[#c9a45c]">
+            <p className="text-sm text-[#6B7280]">{settings?.popup_subtitle}</p>
+            <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] px-4 py-3 text-center">
+              <span className="text-xs text-[#6B7280] block">Use code at checkout</span>
+              <span className="font-mono text-base font-semibold tracking-wider text-[#1F2937]">
                 {settings?.popup_discount_code || 'WELCOME10'}
               </span>
             </div>
@@ -188,7 +188,7 @@ export function GlobalExtras() {
                 value={popupEmail}
                 onChange={(e) => setPopupEmail(e.target.value)}
                 placeholder="Enter your email address"
-                className="w-full border border-[#262626] bg-[#0a0a0a] px-3.5 py-2.5 text-sm text-[#f2efe9] focus:border-[#c9a45c] focus:outline-none"
+                className="w-full rounded-lg border border-[#E8E8E8] bg-white px-3.5 py-2.5 text-sm text-[#1F2937] placeholder:text-[#9CA3AF] focus:border-[#1F2937] focus:outline-none"
               />
               <Button type="submit" className="w-full">
                 Claim 10% Dispatch Offer
