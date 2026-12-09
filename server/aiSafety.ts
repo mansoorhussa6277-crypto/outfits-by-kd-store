@@ -1,7 +1,6 @@
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import { db } from './db.ts';
+import { getDb, syncProductExplicitColumns } from './db.ts';
+import { listStorageFiles, STORAGE_BUCKET } from './supabase.ts';
 import type { AuthedRequest } from './auth.ts';
 
 export type AiMode = 'data' | 'design';
@@ -98,9 +97,9 @@ export interface SafetyApplyParams<TOld = Record<string, unknown>, TNew = Record
   actionPayload: Record<string, unknown>;
   summary: string;
   expectedTargetHash?: string;
-  captureSnapshot: () => TOld | null;
-  applyMutation: (oldSnapshot: TOld | null) => TNew;
-  verifyAfterApply?: () => void;
+  captureSnapshot: () => Promise<TOld | null>;
+  applyMutation: (oldSnapshot: TOld | null) => Promise<TNew>;
+  verifyAfterApply?: () => Promise<void>;
 }
 
 export interface SafetyApplyResult<TOld = Record<string, unknown>, TNew = Record<string, unknown>> {
@@ -110,9 +109,6 @@ export interface SafetyApplyResult<TOld = Record<string, unknown>, TNew = Record
   newValue: TNew;
 }
 
-/**
- * Blocks any reset, reseed, truncate, schema destruction, or un-scoped mutation.
- */
 export function assertNoResetOrDestructiveOperation(rawInput: string): void {
   const text = String(rawInput || '');
   for (const pattern of FORBIDDEN_PATTERNS) {
@@ -122,9 +118,6 @@ export function assertNoResetOrDestructiveOperation(rawInput: string): void {
   }
 }
 
-/**
- * Ensures partial updates only touch allowed fields on a single explicit target.
- */
 export function assertPartialUpdateSafe(
   targetTable: string,
   targetId: string | number | null | undefined,
@@ -154,9 +147,6 @@ export function assertPartialUpdateSafe(
   }
 }
 
-/**
- * Detects attempts to inspect, reset, or modify passwords or server secrets via chat.
- */
 export function isPasswordOrSecretRequest(text: string): boolean {
   const lower = String(text || '').toLowerCase();
   const passwordKeywords = [
@@ -166,7 +156,7 @@ export function isPasswordOrSecretRequest(text: string): boolean {
     /\bpwd\b/i,
     /پاسورڈ/,
     /\badmin\s*login\s*(key|secret|password)\b/i,
-    /\b(api[_\s-]*key|session[_\s-]*secret|webhook[_\s-]*secret|integrity[_\s-]*salt|hash[_\s-]*key|gemini_api_key)\b/i,
+    /\b(api[_\s-]*key|session[_\s-]*secret|webhook[_\s-]*secret|integrity[_\s-]*salt|hash[_\s-]*key|gemini_api_key|supabase_service_role_key)\b/i,
   ];
   return passwordKeywords.some((rx) => rx.test(lower));
 }
@@ -176,40 +166,55 @@ export function computeTargetHash(snapshot: unknown): string {
   return crypto.createHash('sha256').update(canonical).digest('hex');
 }
 
-function listExistingUploadFiles(): string[] {
-  const uploadsDir = path.resolve(process.cwd(), 'data', 'uploads');
-  if (!fs.existsSync(uploadsDir)) return [];
-  try {
-    return fs.readdirSync(uploadsDir).filter((name) => !name.startsWith('.'));
-  } catch {
-    return [];
-  }
+async function listExistingStorageFiles(): Promise<string[]> {
+  return listStorageFiles(STORAGE_BUCKET);
 }
 
-export function captureIntegrityBaseline(): IntegrityBaseline {
-  const count = (sql: string) => Number((db.prepare(sql).get() as { c: number } | undefined)?.c || 0);
-  const siteRow = db.prepare('SELECT id FROM site_settings WHERE id = 1').get() as { id: number } | undefined;
+export async function captureIntegrityBaseline(): Promise<IntegrityBaseline> {
+  const supabase = getDb();
+  const countTable = async (table: string): Promise<number> => {
+    const { count } = await supabase.from(table).select('*', { count: 'exact', head: true });
+    return Number(count || 0);
+  };
+
+  const [
+    productsCount,
+    variantsCount,
+    collectionsCount,
+    ordersCount,
+    customersCount,
+    pagesCount,
+    siteRes,
+    existingUploadFiles,
+  ] = await Promise.all([
+    countTable('products'),
+    countTable('product_variants'),
+    countTable('collections'),
+    countTable('orders'),
+    countTable('customers'),
+    countTable('pages'),
+    supabase.from('site_settings').select('id').eq('id', 1).maybeSingle(),
+    listExistingStorageFiles(),
+  ]);
+
   return {
-    productsCount: count('SELECT COUNT(*) as c FROM products'),
-    variantsCount: count('SELECT COUNT(*) as c FROM product_variants'),
-    collectionsCount: count('SELECT COUNT(*) as c FROM collections'),
-    ordersCount: count('SELECT COUNT(*) as c FROM orders'),
-    customersCount: count('SELECT COUNT(*) as c FROM customers'),
-    pagesCount: count('SELECT COUNT(*) as c FROM pages'),
-    siteSettingsExists: Boolean(siteRow),
-    existingUploadFiles: listExistingUploadFiles(),
+    productsCount,
+    variantsCount,
+    collectionsCount,
+    ordersCount,
+    customersCount,
+    pagesCount,
+    siteSettingsExists: Boolean(siteRes.data),
+    existingUploadFiles,
   };
 }
 
-/**
- * Verifies after an AI action that unrelated tables, settings, and uploaded files remain intact.
- */
-export function verifyIntegrityAfterAction(
+export async function verifyIntegrityAfterAction(
   baseline: IntegrityBaseline,
   targetTable: AllowedTargetTable,
   actionName: string
-): void {
-  const after = captureIntegrityBaseline();
+): Promise<void> {
+  const after = await captureIntegrityBaseline();
 
   if (!after.siteSettingsExists) {
     throw new Error('Integrity check failed: site_settings row disappeared.');
@@ -239,67 +244,84 @@ export function verifyIntegrityAfterAction(
     throw new Error('Integrity check failed: pages count changed unexpectedly.');
   }
 
-  // Uploaded images/banners in data/uploads must never vanish
   const afterUploadSet = new Set(after.existingUploadFiles);
   for (const fname of baseline.existingUploadFiles) {
     if (!afterUploadSet.has(fname)) {
-      throw new Error(`Integrity check failed: uploaded file "${fname}" was removed.`);
+      throw new Error(`Integrity check failed: storage file "${fname}" was removed.`);
     }
   }
 }
 
-/**
- * Captures a minimal structured snapshot of an allow-listed target row for preview/concurrency/undo.
- */
-export function captureTargetSnapshot(targetTable: AllowedTargetTable, targetId: string | number): Record<string, unknown> | null {
+export async function captureTargetSnapshot(
+  targetTable: AllowedTargetTable,
+  targetId: string | number
+): Promise<Record<string, unknown> | null> {
+  const supabase = getDb();
+
   if (targetTable === 'products') {
-    const prod = db.prepare('SELECT id, title, slug, description, status FROM products WHERE id = ?').get(Number(targetId)) as
-      | Record<string, unknown>
-      | undefined;
+    const { data: prod } = await supabase
+      .from('products')
+      .select('id, title, slug, description, status')
+      .eq('id', Number(targetId))
+      .maybeSingle();
     if (!prod) return null;
-    const variants = db
-      .prepare('SELECT id, sku, price, compare_at_price, stock_quantity FROM product_variants WHERE product_id = ? ORDER BY id ASC')
-      .all(Number(targetId));
-    const images = db
-      .prepare('SELECT id, url, alt_text, position, focal_x, focal_y FROM product_images WHERE product_id = ? ORDER BY position ASC, id ASC')
-      .all(Number(targetId));
-    return { ...prod, variants, images };
+    const [{ data: variants }, { data: images }] = await Promise.all([
+      supabase
+        .from('product_variants')
+        .select('id, sku, price, compare_at_price, stock_quantity')
+        .eq('product_id', Number(targetId))
+        .order('id', { ascending: true }),
+      supabase
+        .from('product_images')
+        .select('id, url, alt_text, position, focal_x, focal_y')
+        .eq('product_id', Number(targetId))
+        .order('position', { ascending: true })
+        .order('id', { ascending: true }),
+    ]);
+    return { ...prod, variants: variants || [], images: images || [] };
   }
 
   if (targetTable === 'collections') {
-    const col = db.prepare('SELECT * FROM collections WHERE id = ?').get(Number(targetId)) as Record<string, unknown> | undefined;
+    const { data: col } = await supabase
+      .from('collections')
+      .select('*')
+      .eq('id', Number(targetId))
+      .maybeSingle();
     if (!col) return null;
-    const productIds = db
-      .prepare('SELECT product_id, position FROM collection_products WHERE collection_id = ? ORDER BY position ASC')
-      .all(Number(targetId));
-    return { ...col, product_links: productIds };
+    const { data: productIds } = await supabase
+      .from('collection_products')
+      .select('product_id, position')
+      .eq('collection_id', Number(targetId))
+      .order('position', { ascending: true });
+    return { ...col, product_links: productIds || [] };
   }
 
   if (targetTable === 'homepage_sections') {
-    const sec = db.prepare('SELECT * FROM homepage_sections WHERE id = ?').get(Number(targetId)) as
-      | Record<string, unknown>
-      | undefined;
+    const { data: sec } = await supabase
+      .from('homepage_sections')
+      .select('*')
+      .eq('id', Number(targetId))
+      .maybeSingle();
     return sec ? { ...sec } : null;
   }
 
   if (targetTable === 'site_settings') {
-    const row = db
-      .prepare(
-        `SELECT id, store_name, logo_text, primary_color, secondary_color, bg_color,
-                announcement_messages, announcement_config, contact_email, contact_phone,
-                whatsapp_number, address, popup_enabled, popup_title, popup_subtitle, popup_discount_code
-         FROM site_settings WHERE id = 1`
+    const { data: row } = await supabase
+      .from('site_settings')
+      .select(
+        'id, store_name, logo_text, primary_color, secondary_color, bg_color, announcement_messages, announcement_config, contact_email, contact_phone, whatsapp_number, address, popup_enabled, popup_title, popup_subtitle, popup_discount_code'
       )
-      .get() as Record<string, unknown> | undefined;
+      .eq('id', 1)
+      .maybeSingle();
     return row ? { ...row } : null;
   }
 
   if (targetTable === 'pages') {
     const byId = Number.isInteger(Number(targetId)) && Number(targetId) > 0;
-    const page = byId
-      ? db.prepare('SELECT id, title, slug, content FROM pages WHERE id = ?').get(Number(targetId))
-      : db.prepare('SELECT id, title, slug, content FROM pages WHERE slug = ?').get(String(targetId));
-    return page ? { ...(page as Record<string, unknown>) } : null;
+    const { data: page } = byId
+      ? await supabase.from('pages').select('id, title, slug, content').eq('id', Number(targetId)).maybeSingle()
+      : await supabase.from('pages').select('id, title, slug, content').eq('slug', String(targetId)).maybeSingle();
+    return page ? { ...page } : null;
   }
 
   return null;
@@ -311,23 +333,16 @@ export function nextSessionHistoryId(): number {
   return Date.now() * 1000 + sessionHistoryCounter;
 }
 
-/**
- * Executes a validated AI data change inside an atomic transaction with:
- * 1) concurrency check against expectedTargetHash
- * 2) exact old_value snapshot
- * 3) post-apply integrity check (and automatic rollback on failure)
- * Chat & rollback history stay session-only on client while the DB change itself is permanent.
- */
-export function executeWithSafetyRollback<TOld = Record<string, unknown>, TNew = Record<string, unknown>>(
+export async function executeWithSafetyRollback<TOld = Record<string, unknown>, TNew = Record<string, unknown>>(
   params: SafetyApplyParams<TOld, TNew>
-): SafetyApplyResult<TOld, TNew> {
+): Promise<SafetyApplyResult<TOld, TNew>> {
   assertNoResetOrDestructiveOperation(params.commandText);
   if (!ALLOWED_DATA_TABLES.has(params.targetTable)) {
     throw new Error(`Target table "${params.targetTable}" is not allow-listed.`);
   }
 
-  const baseline = captureIntegrityBaseline();
-  const initialSnapshot = params.captureSnapshot();
+  const baseline = await captureIntegrityBaseline();
+  const initialSnapshot = await params.captureSnapshot();
 
   if (params.expectedTargetHash) {
     const currentHash = computeTargetHash(initialSnapshot);
@@ -342,16 +357,14 @@ export function executeWithSafetyRollback<TOld = Record<string, unknown>, TNew =
   const historyId = nextSessionHistoryId();
 
   try {
-    db.transaction(() => {
-      newValue = params.applyMutation(initialSnapshot);
-      verifyIntegrityAfterAction(baseline, params.targetTable, params.actionName);
-      if (params.verifyAfterApply) {
-        params.verifyAfterApply();
-      }
-    })();
+    newValue = await params.applyMutation(initialSnapshot);
+    await verifyIntegrityAfterAction(baseline, params.targetTable, params.actionName);
+    if (params.verifyAfterApply) {
+      await params.verifyAfterApply();
+    }
   } catch (err: any) {
     const msg = err?.message || 'Unknown safety error';
-    throw new Error(`Change was automatically rolled back for safety: ${msg}`);
+    throw new Error(`Change was automatically rejected for safety: ${msg}`);
   }
 
   return {
@@ -373,195 +386,206 @@ export interface SessionDataRollbackPayload {
   newValue: Record<string, unknown>;
 }
 
-/**
- * Restores ONLY the fields/rows touched by a single session rollback entry.
- * Never resets unrelated site data or persists rollback history in DB.
- */
-export function rollbackSessionEntry(
+export async function rollbackSessionEntry(
   entry: SessionDataRollbackPayload,
   _staff: NonNullable<AuthedRequest['staff']>
-): { ok: true; historyId: number; summary: string } {
+): Promise<{ ok: true; historyId: number; summary: string }> {
   if (entry.mode !== 'data') {
     throw new Error('Design-mode rollback uses Design Mode snapshot restoration.');
   }
 
+  const supabase = getDb();
   const oldVal: any = entry.oldValue || {};
   const newVal: any = entry.newValue || {};
-  const baseline = captureIntegrityBaseline();
+  const baseline = await captureIntegrityBaseline();
+  const tid = Number(entry.targetId);
+  const nowIso = new Date().toISOString();
 
-  db.transaction(() => {
-    const tid = Number(entry.targetId);
+  if (entry.actionName === 'update_product') {
+    const { data: existing } = await supabase.from('products').select('id').eq('id', tid).maybeSingle();
+    if (!existing) throw new Error(`Product #${tid} no longer exists.`);
 
-    if (entry.actionName === 'update_product') {
-      const existing = db.prepare('SELECT id FROM products WHERE id = ?').get(tid);
-      if (!existing) throw new Error(`Product #${tid} no longer exists.`);
-
-      const scalarFields = ['title', 'description', 'status'] as const;
-      const setClauses: string[] = [];
-      const values: unknown[] = [];
-      for (const f of scalarFields) {
-        if (Object.prototype.hasOwnProperty.call(newVal, f) && Object.prototype.hasOwnProperty.call(oldVal, f)) {
-          setClauses.push(`${f} = ?`);
-          values.push(oldVal[f]);
-        }
-      }
-      if (setClauses.length > 0) {
-        setClauses.push("updated_at = datetime('now')");
-        db.prepare(`UPDATE products SET ${setClauses.join(', ')} WHERE id = ?`).run(...values, tid);
-      }
-
-      if (Array.isArray(newVal.variants) && Array.isArray(oldVal.variants)) {
-        for (const oldV of oldVal.variants) {
-          db.prepare(
-            "UPDATE product_variants SET price = ?, compare_at_price = ?, stock_quantity = ?, updated_at = datetime('now') WHERE id = ? AND product_id = ?"
-          ).run(oldV.price, oldV.compare_at_price ?? null, oldV.stock_quantity, oldV.id, tid);
-        }
-      }
-
-      if (Array.isArray(newVal.images) && Array.isArray(oldVal.images)) {
-        db.prepare('DELETE FROM product_images WHERE product_id = ?').run(tid);
-        const ins = db.prepare(
-          'INSERT INTO product_images (product_id, url, alt_text, position, focal_x, focal_y) VALUES (?, ?, ?, ?, ?, ?)'
-        );
-        oldVal.images.forEach((img: any, idx: number) => {
-          ins.run(tid, img.url, img.alt_text || '', img.position ?? idx, img.focal_x ?? 50, img.focal_y ?? 0);
-        });
-      }
-    } else if (entry.actionName === 'create_collection') {
-      const createdId = Number(newVal?.id || entry.targetId);
-      if (createdId > 0) {
-        db.prepare('DELETE FROM collection_products WHERE collection_id = ?').run(createdId);
-        db.prepare('DELETE FROM collections WHERE id = ?').run(createdId);
-      }
-    } else if (entry.actionName === 'delete_collection') {
-      if (!oldVal || !oldVal.title || !oldVal.slug) {
-        throw new Error('Deleted collection snapshot is incomplete.');
-      }
-      db.prepare(
-        `INSERT OR IGNORE INTO collections (id, title, slug, description, image, type, rules, seo_title, seo_description, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        oldVal.id,
-        oldVal.title,
-        oldVal.slug,
-        oldVal.description || '',
-        oldVal.image || '',
-        oldVal.type || 'manual',
-        typeof oldVal.rules === 'string' ? oldVal.rules : JSON.stringify(oldVal.rules || []),
-        oldVal.seo_title || oldVal.title,
-        oldVal.seo_description || '',
-        Number(oldVal.sort_order || 0)
-      );
-      if (Array.isArray(oldVal.product_links)) {
-        const ins = db.prepare('INSERT OR IGNORE INTO collection_products (collection_id, product_id, position) VALUES (?, ?, ?)');
-        for (const link of oldVal.product_links) {
-          ins.run(oldVal.id, link.product_id, link.position ?? 0);
-        }
-      }
-    } else if (entry.actionName === 'update_collection') {
-      const colFields = ['title', 'slug', 'description', 'seo_title', 'seo_description', 'sort_order'] as const;
-      const setClauses: string[] = [];
-      const values: unknown[] = [];
-      for (const f of colFields) {
-        if (Object.prototype.hasOwnProperty.call(newVal, f) && Object.prototype.hasOwnProperty.call(oldVal, f)) {
-          setClauses.push(`${f} = ?`);
-          values.push(oldVal[f]);
-        }
-      }
-      if (setClauses.length > 0) {
-        setClauses.push("updated_at = datetime('now')");
-        db.prepare(`UPDATE collections SET ${setClauses.join(', ')} WHERE id = ?`).run(...values, tid);
-      }
-    } else if (entry.actionName === 'reorder_collection') {
-      if (Array.isArray(oldVal.order)) {
-        const upd = db.prepare("UPDATE collections SET sort_order = ?, updated_at = datetime('now') WHERE id = ?");
-        for (const item of oldVal.order) {
-          upd.run(item.sort_order, item.id);
-        }
-      }
-    } else if (entry.actionName === 'update_banner') {
-      db.prepare("UPDATE homepage_sections SET title = ?, subtitle = ?, content = ?, updated_at = datetime('now') WHERE id = ?").run(
-        oldVal.title,
-        oldVal.subtitle || '',
-        typeof oldVal.content === 'string' ? oldVal.content : JSON.stringify(oldVal.content || {}),
-        tid
-      );
-    } else if (entry.actionName === 'update_announcement_bar') {
-      const setClauses: string[] = [];
-      const values: unknown[] = [];
-      if (Object.prototype.hasOwnProperty.call(newVal, 'announcement_messages') && Object.prototype.hasOwnProperty.call(oldVal, 'announcement_messages')) {
-        setClauses.push('announcement_messages = ?');
-        values.push(
-          typeof oldVal.announcement_messages === 'string'
-            ? oldVal.announcement_messages
-            : JSON.stringify(oldVal.announcement_messages || [])
-        );
-      }
-      if (Object.prototype.hasOwnProperty.call(newVal, 'announcement_config') && Object.prototype.hasOwnProperty.call(oldVal, 'announcement_config')) {
-        setClauses.push('announcement_config = ?');
-        values.push(
-          typeof oldVal.announcement_config === 'string'
-            ? oldVal.announcement_config
-            : JSON.stringify(oldVal.announcement_config || {})
-        );
-      }
-      if (setClauses.length > 0) {
-        setClauses.push("updated_at = datetime('now')");
-        db.prepare(`UPDATE site_settings SET ${setClauses.join(', ')} WHERE id = 1`).run(...values);
-      }
-    } else if (entry.actionName === 'update_policy_text') {
-      const setClauses: string[] = [];
-      const values: unknown[] = [];
-      for (const f of ['title', 'content'] as const) {
-        if (Object.prototype.hasOwnProperty.call(newVal, f) && Object.prototype.hasOwnProperty.call(oldVal, f)) {
-          setClauses.push(`${f} = ?`);
-          values.push(oldVal[f]);
-        }
-      }
-      if (setClauses.length > 0) {
-        setClauses.push("updated_at = datetime('now')");
-        db.prepare(`UPDATE pages SET ${setClauses.join(', ')} WHERE id = ?`).run(...values, Number(oldVal.id || tid));
-      }
-    } else if (entry.actionName === 'update_footer_popup' || entry.actionName === 'update_contact_info' || entry.actionName === 'update_theme_setting') {
-      const allowedSettingsCols = [
-        'popup_enabled',
-        'popup_title',
-        'popup_subtitle',
-        'popup_discount_code',
-        'contact_email',
-        'contact_phone',
-        'whatsapp_number',
-        'address',
-        'primary_color',
-        'secondary_color',
-        'bg_color',
-        'store_name',
-        'logo_text',
-      ];
-      const setClauses: string[] = [];
-      const values: unknown[] = [];
-      for (const col of allowedSettingsCols) {
-        if (Object.prototype.hasOwnProperty.call(newVal, col) && Object.prototype.hasOwnProperty.call(oldVal, col)) {
-          setClauses.push(`${col} = ?`);
-          values.push(oldVal[col]);
-        }
-      }
-      if (setClauses.length > 0) {
-        setClauses.push("updated_at = datetime('now')");
-        db.prepare(`UPDATE site_settings SET ${setClauses.join(', ')} WHERE id = 1`).run(...values);
-      }
-    } else {
-      throw new Error(`Unsupported rollback action "${entry.actionName}".`);
-    }
-
-    const after = captureIntegrityBaseline();
-    const afterUploadSet = new Set(after.existingUploadFiles);
-    for (const fname of baseline.existingUploadFiles) {
-      if (!afterUploadSet.has(fname)) {
-        throw new Error(`Rollback verification failed: upload "${fname}" missing.`);
+    const updates: Record<string, unknown> = {};
+    for (const f of ['title', 'description', 'status'] as const) {
+      if (Object.prototype.hasOwnProperty.call(newVal, f) && Object.prototype.hasOwnProperty.call(oldVal, f)) {
+        updates[f] = oldVal[f];
       }
     }
-  })();
+    if (Object.keys(updates).length > 0) {
+      updates.updated_at = nowIso;
+      await supabase.from('products').update(updates).eq('id', tid);
+    }
+
+    if (Array.isArray(newVal.variants) && Array.isArray(oldVal.variants)) {
+      for (const oldV of oldVal.variants) {
+        await supabase
+          .from('product_variants')
+          .update({
+            price: oldV.price,
+            compare_at_price: oldV.compare_at_price ?? null,
+            stock_quantity: oldV.stock_quantity,
+            updated_at: nowIso,
+          })
+          .eq('id', oldV.id)
+          .eq('product_id', tid);
+      }
+    }
+
+    if (Array.isArray(newVal.images) && Array.isArray(oldVal.images)) {
+      await supabase.from('product_images').delete().eq('product_id', tid);
+      if (oldVal.images.length > 0) {
+        await supabase.from('product_images').insert(
+          oldVal.images.map((img: any, idx: number) => ({
+            product_id: tid,
+            url: img.url,
+            alt_text: img.alt_text || '',
+            position: img.position ?? idx,
+            focal_x: img.focal_x ?? 50,
+            focal_y: img.focal_y ?? 0,
+          }))
+        );
+      }
+    }
+
+    await syncProductExplicitColumns(tid);
+  } else if (entry.actionName === 'create_collection') {
+    const createdId = Number(newVal?.id || entry.targetId);
+    if (createdId > 0) {
+      await supabase.from('collection_products').delete().eq('collection_id', createdId);
+      await supabase.from('collections').delete().eq('id', createdId);
+    }
+  } else if (entry.actionName === 'delete_collection') {
+    if (!oldVal || !oldVal.title || !oldVal.slug) {
+      throw new Error('Deleted collection snapshot is incomplete.');
+    }
+    await supabase.from('collections').upsert({
+      id: oldVal.id,
+      title: oldVal.title,
+      slug: oldVal.slug,
+      description: oldVal.description || '',
+      image: oldVal.image || '',
+      type: oldVal.type || 'manual',
+      rules: typeof oldVal.rules === 'string' ? oldVal.rules : JSON.stringify(oldVal.rules || []),
+      seo_title: oldVal.seo_title || oldVal.title,
+      seo_description: oldVal.seo_description || '',
+      sort_order: Number(oldVal.sort_order || 0),
+    });
+    if (Array.isArray(oldVal.product_links) && oldVal.product_links.length > 0) {
+      await supabase.from('collection_products').upsert(
+        oldVal.product_links.map((link: any) => ({
+          collection_id: oldVal.id,
+          product_id: link.product_id,
+          position: link.position ?? 0,
+        })),
+        { onConflict: 'collection_id,product_id' }
+      );
+    }
+  } else if (entry.actionName === 'update_collection') {
+    const updates: Record<string, unknown> = {};
+    for (const f of ['title', 'slug', 'description', 'seo_title', 'seo_description', 'sort_order'] as const) {
+      if (Object.prototype.hasOwnProperty.call(newVal, f) && Object.prototype.hasOwnProperty.call(oldVal, f)) {
+        updates[f] = oldVal[f];
+      }
+    }
+    if (Object.keys(updates).length > 0) {
+      updates.updated_at = nowIso;
+      await supabase.from('collections').update(updates).eq('id', tid);
+    }
+  } else if (entry.actionName === 'reorder_collection') {
+    if (Array.isArray(oldVal.order)) {
+      for (const item of oldVal.order) {
+        await supabase
+          .from('collections')
+          .update({ sort_order: item.sort_order, updated_at: nowIso })
+          .eq('id', item.id);
+      }
+    }
+  } else if (entry.actionName === 'update_banner') {
+    await supabase
+      .from('homepage_sections')
+      .update({
+        title: oldVal.title,
+        subtitle: oldVal.subtitle || '',
+        content: typeof oldVal.content === 'string' ? oldVal.content : JSON.stringify(oldVal.content || {}),
+        updated_at: nowIso,
+      })
+      .eq('id', tid);
+  } else if (entry.actionName === 'update_announcement_bar') {
+    const updates: Record<string, unknown> = {};
+    if (
+      Object.prototype.hasOwnProperty.call(newVal, 'announcement_messages') &&
+      Object.prototype.hasOwnProperty.call(oldVal, 'announcement_messages')
+    ) {
+      updates.announcement_messages =
+        typeof oldVal.announcement_messages === 'string'
+          ? oldVal.announcement_messages
+          : JSON.stringify(oldVal.announcement_messages || []);
+    }
+    if (
+      Object.prototype.hasOwnProperty.call(newVal, 'announcement_config') &&
+      Object.prototype.hasOwnProperty.call(oldVal, 'announcement_config')
+    ) {
+      updates.announcement_config =
+        typeof oldVal.announcement_config === 'string'
+          ? oldVal.announcement_config
+          : JSON.stringify(oldVal.announcement_config || {});
+    }
+    if (Object.keys(updates).length > 0) {
+      updates.updated_at = nowIso;
+      await supabase.from('site_settings').update(updates).eq('id', 1);
+    }
+  } else if (entry.actionName === 'update_policy_text') {
+    const updates: Record<string, unknown> = {};
+    for (const f of ['title', 'content'] as const) {
+      if (Object.prototype.hasOwnProperty.call(newVal, f) && Object.prototype.hasOwnProperty.call(oldVal, f)) {
+        updates[f] = oldVal[f];
+      }
+    }
+    if (Object.keys(updates).length > 0) {
+      updates.updated_at = nowIso;
+      await supabase.from('pages').update(updates).eq('id', Number(oldVal.id || tid));
+    }
+  } else if (
+    entry.actionName === 'update_footer_popup' ||
+    entry.actionName === 'update_contact_info' ||
+    entry.actionName === 'update_theme_setting'
+  ) {
+    const allowedSettingsCols = [
+      'popup_enabled',
+      'popup_title',
+      'popup_subtitle',
+      'popup_discount_code',
+      'contact_email',
+      'contact_phone',
+      'whatsapp_number',
+      'address',
+      'primary_color',
+      'secondary_color',
+      'bg_color',
+      'store_name',
+      'logo_text',
+    ];
+    const updates: Record<string, unknown> = {};
+    for (const col of allowedSettingsCols) {
+      if (Object.prototype.hasOwnProperty.call(newVal, col) && Object.prototype.hasOwnProperty.call(oldVal, col)) {
+        updates[col] = oldVal[col];
+      }
+    }
+    if (Object.keys(updates).length > 0) {
+      updates.updated_at = nowIso;
+      await supabase.from('site_settings').update(updates).eq('id', 1);
+    }
+  } else {
+    throw new Error(`Unsupported rollback action "${entry.actionName}".`);
+  }
+
+  const after = await captureIntegrityBaseline();
+  const afterUploadSet = new Set(after.existingUploadFiles);
+  for (const fname of baseline.existingUploadFiles) {
+    if (!afterUploadSet.has(fname)) {
+      throw new Error(`Rollback verification failed: storage file "${fname}" missing.`);
+    }
+  }
 
   return { ok: true, historyId: entry.historyId, summary: entry.summary };
 }

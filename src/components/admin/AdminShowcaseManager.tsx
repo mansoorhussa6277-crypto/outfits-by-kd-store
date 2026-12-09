@@ -18,8 +18,7 @@ import {
 import { apiFetch } from '../../utils/api';
 import { formatMoney } from '../../utils/format';
 import { compressFileToWebP } from '../../utils/themeDefaults';
-import type { AdminShowcaseItem, Product } from '../../types/store';
-import type { ShowcaseDress } from '../../data/collectionShowcaseData';
+import type { AdminShowcaseItem, Product, ShowcaseDress } from '../../types/store';
 import { CollectionShowcase } from '../storefront/CollectionShowcase';
 import {
   AdminBadge,

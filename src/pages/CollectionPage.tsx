@@ -54,15 +54,15 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
   useEffect(() => {
     setLoading(true);
     if (isSearch) {
-      apiFetch<{ products: Product[] }>(`/api/search?q=${encodeURIComponent(q)}`)
+      apiFetch<{ products?: Product[] }>(`/api/search?q=${encodeURIComponent(q)}`)
         .then((res) => {
-          let list = res.products || [];
-          if (size) list = list.filter((p) => p.variants.some((v) => v.option1 === size));
-          if (color) list = list.filter((p) => p.variants.some((v) => v.option2 === color));
-          if (inStock) list = list.filter((p) => p.variants.some((v) => v.stock_quantity > 0));
-          if (priceMax) list = list.filter((p) => (p.variants[0]?.price || 0) <= Number(priceMax));
-          if (sort === 'price_asc') list.sort((a, b) => (a.variants[0]?.price || 0) - (b.variants[0]?.price || 0));
-          if (sort === 'price_desc') list.sort((a, b) => (b.variants[0]?.price || 0) - (a.variants[0]?.price || 0));
+          let list = Array.isArray(res?.products) ? res.products : [];
+          if (size) list = list.filter((p) => (p.variants || []).some((v) => v.option1 === size));
+          if (color) list = list.filter((p) => (p.variants || []).some((v) => v.option2 === color));
+          if (inStock) list = list.filter((p) => (p.variants || []).some((v) => v.stock_quantity > 0));
+          if (priceMax) list = list.filter((p) => (p.variants?.[0]?.price || 0) <= Number(priceMax));
+          if (sort === 'price_asc') list.sort((a, b) => (a.variants?.[0]?.price || 0) - (b.variants?.[0]?.price || 0));
+          if (sort === 'price_desc') list.sort((a, b) => (b.variants?.[0]?.price || 0) - (a.variants?.[0]?.price || 0));
           const computedPages = Math.max(1, Math.ceil(list.length / ITEMS_PER_PAGE));
           const safePage = Math.min(Math.max(1, page), computedPages);
           setCollection({
@@ -79,7 +79,11 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
           setTotalPages(computedPages);
           setProducts(list.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE));
         })
-        .catch(() => {})
+        .catch(() => {
+          setProducts([]);
+          setTotalCount(0);
+          setTotalPages(1);
+        })
         .finally(() => setLoading(false));
       return;
     }
@@ -90,13 +94,25 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
     }
     apiFetch<any>(`/api/collections/${slug}?${reqParams.toString()}`)
       .then((res) => {
-        setCollection(res.collection);
-        setProducts(res.products);
-        setTotalCount(res.totalCount);
-        setTotalPages(res.totalPages);
-        setFacets(res.facets);
+        setCollection(res?.collection ?? null);
+        setProducts(Array.isArray(res?.products) ? res.products : []);
+        setTotalCount(Number(res?.totalCount ?? 0));
+        setTotalPages(Math.max(1, Number(res?.totalPages ?? 1)));
+        setFacets({
+          sizes: res?.facets?.sizes || {},
+          colors: res?.facets?.colors || {},
+          vendors: res?.facets?.vendors || {},
+          tags: res?.facets?.tags || {},
+          priceRange: res?.facets?.priceRange || { min: 0, max: 20000 },
+        });
       })
-      .catch(() => setCollection(null))
+      .catch(() => {
+        setCollection(null);
+        setProducts([]);
+        setTotalCount(0);
+        setTotalPages(1);
+        setFacets({ sizes: {}, colors: {}, vendors: {}, tags: {}, priceRange: { min: 0, max: 20000 } });
+      })
       .finally(() => setLoading(false));
   }, [slug, routePath, isSearch, q, size, color, inStock, priceMax, sort, page]);
 
@@ -134,20 +150,20 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
         <input
           type="range"
           min={3000}
-          max={Math.max(20000, facets.priceRange.max)}
+          max={Math.max(20000, facets?.priceRange?.max ?? 20000)}
           step={500}
-          value={priceMax || Math.max(20000, facets.priceRange.max)}
+          value={priceMax || Math.max(20000, facets?.priceRange?.max ?? 20000)}
           onChange={(e) => updateParam('price_max', e.target.value)}
           className="w-full accent-[#1F2937]"
         />
       </div>
 
       {/* Size Filter */}
-      {Object.keys(facets.sizes).length > 0 && (
+      {Object.keys(facets?.sizes || {}).length > 0 && (
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Size</p>
           <div className="flex flex-wrap gap-1.5">
-            {Object.entries(facets.sizes).map(([s, cnt]) => (
+            {Object.entries(facets?.sizes || {}).map(([s, cnt]) => (
               <button
                 key={s}
                 type="button"
@@ -164,11 +180,11 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
       )}
 
       {/* Color Swatches */}
-      {Object.keys(facets.colors).length > 0 && (
+      {Object.keys(facets?.colors || {}).length > 0 && (
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Color</p>
           <div className="space-y-1.5">
-            {Object.entries(facets.colors).map(([c, cnt]) => (
+            {Object.entries(facets?.colors || {}).map(([c, cnt]) => (
               <button
                 key={c}
                 type="button"
@@ -186,11 +202,11 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
       )}
 
       {/* Brand */}
-      {Object.keys(facets.vendors).length > 0 && (
+      {Object.keys(facets?.vendors || {}).length > 0 && (
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Brand</p>
           <div className="space-y-1">
-            {Object.entries(facets.vendors).map(([v, cnt]) => (
+            {Object.entries(facets?.vendors || {}).map(([v, cnt]) => (
               <button
                 key={v}
                 type="button"
@@ -227,11 +243,11 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
       </div>
 
       {/* Tags */}
-      {Object.keys(facets.tags).length > 0 && (
+      {Object.keys(facets?.tags || {}).length > 0 && (
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Tags</p>
           <div className="flex flex-wrap gap-1.5">
-            {Object.entries(facets.tags).map(([tg]) => (
+            {Object.entries(facets?.tags || {}).map(([tg]) => (
               <button
                 key={tg}
                 type="button"
@@ -324,7 +340,7 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
                 <ProductCardSkeleton key={i} />
               ))}
             </div>
-          ) : products.length === 0 ? (
+          ) : (products || []).length === 0 ? (
             <div className="rounded-2xl border border-[#E8E8E8] bg-[#F7F7F8] p-12 text-center space-y-3">
               {size || color || brand || tag || inStock || priceMax || rating || q ? (
                 <>
@@ -343,7 +359,7 @@ export function CollectionPage({ slug, isSearch = false }: { slug: string; isSea
             </div>
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 gap-[12px] md:gap-[20px]">
-              {products.map((product) => (
+              {(products || []).map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>

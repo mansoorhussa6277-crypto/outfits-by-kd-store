@@ -21,7 +21,6 @@ import { apiFetch } from '../../utils/api';
 import {
   compressFileToWebP,
   createDefaultHeroSlide,
-  DEFAULT_HERO_IMAGE,
   DEFAULT_HERO_SLIDER,
   normalizeHeroConfig,
   resolveHeroBannerSources,
@@ -265,7 +264,7 @@ export function ThemeCustomizer({
       setPreviewSlideIdx(targetIdx);
       await refreshBootstrap();
       showToast(
-        `${target === 'desktop' ? 'Desktop / PC' : 'Mobile'} banner deleted — automatic fallback active`,
+        `${target === 'desktop' ? 'Desktop / PC' : 'Mobile'} banner deleted`,
         'success'
       );
     } catch (err: any) {
@@ -324,7 +323,7 @@ export function ThemeCustomizer({
     const defaultSlides = [
       createDefaultHeroSlide({
         id: 'slide-1',
-        heroBannerDesktop: DEFAULT_HERO_IMAGE,
+        heroBannerDesktop: '',
         heroBannerMobile: '',
       }),
     ];
@@ -657,7 +656,7 @@ export function ThemeCustomizer({
                     />
                   ) : (
                     <div className="h-10 w-16 rounded-md border border-[#E8E8E8] bg-[#F3F4F6] flex items-center justify-center text-[10px] font-medium text-[#6B7280]">
-                      Default
+                      Empty
                     </div>
                   )}
                   <div className="min-w-0 max-w-[140px]">
@@ -718,11 +717,7 @@ export function ThemeCustomizer({
                           : 'neutral'
                       }
                     >
-                      {currentBannerSources.hasDesktopOwn
-                        ? 'Own Image'
-                        : currentBannerSources.hasMobileOwn
-                        ? 'Using Mobile'
-                        : 'Default'}
+                      {currentBannerSources.hasDesktopOwn ? 'Own Image' : 'Not Uploaded'}
                     </AdminBadge>
                   </div>
 
@@ -735,7 +730,7 @@ export function ThemeCustomizer({
                         className={`h-full w-full ${currentSlide.fit === 'contain' ? 'object-contain' : 'object-cover'}`}
                       />
                     ) : (
-                      <span className="text-[11px] text-[#6B7280]">Default Studio Backdrop</span>
+                      <span className="text-[11px] text-[#6B7280]">No Desktop Banner</span>
                     )}
                   </div>
 
@@ -794,11 +789,7 @@ export function ThemeCustomizer({
                           : 'neutral'
                       }
                     >
-                      {currentBannerSources.hasMobileOwn
-                        ? 'Own Image'
-                        : currentBannerSources.hasDesktopOwn
-                        ? 'Using Desktop'
-                        : 'Default'}
+                      {currentBannerSources.hasMobileOwn ? 'Own Image' : 'Not Uploaded'}
                     </AdminBadge>
                   </div>
 
@@ -811,7 +802,7 @@ export function ThemeCustomizer({
                         className={`h-full w-full ${currentSlide.fit === 'contain' ? 'object-contain' : 'object-cover'}`}
                       />
                     ) : (
-                      <span className="text-[10px] text-[#6B7280]">Default</span>
+                      <span className="text-[10px] text-[#6B7280]">No Mobile Banner</span>
                     )}
                   </div>
 

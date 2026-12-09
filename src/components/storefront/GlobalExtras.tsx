@@ -4,42 +4,43 @@ import { useStore } from '../../context/StoreContext';
 import { apiFetch } from '../../utils/api';
 import { Button, Modal } from '../ui/DesignSystem';
 
+function getCookieFlag(name: string): boolean {
+  try {
+    return document.cookie.split(';').some((part) => part.trim().startsWith(`${name}=1`));
+  } catch {
+    return false;
+  }
+}
+
+function setCookieFlag(name: string, maxAgeSeconds: number) {
+  try {
+    document.cookie = `${name}=1; path=/; max-age=${maxAgeSeconds}; SameSite=Lax`;
+  } catch {
+    // ignore cookie errors
+  }
+}
+
 export function GlobalExtras() {
   const { settings, toasts, dismissToast, showToast, routePath } = useStore();
   const normalizedPath = routePath.split('?')[0];
   const isAdminRoute = normalizedPath === '/admin' || normalizedPath.startsWith('/admin/');
   const isMobileProductSticky = normalizedPath.startsWith('/products/');
   const [showTop, setShowTop] = useState(false);
-  const [cookieAccepted, setCookieAccepted] = useState<boolean>(() => {
-    try {
-      return Boolean(localStorage.getItem('zayr_cookie_ok'));
-    } catch {
-      return false;
-    }
-  });
+  const [cookieAccepted, setCookieAccepted] = useState<boolean>(() => getCookieFlag('obkd_cookie_ok'));
   const [popupOpen, setPopupOpen] = useState(false);
   const [popupEmail, setPopupEmail] = useState('');
   const popupHandledRef = useRef(false);
 
-  const POPUP_STORAGE_KEY = 'outfitsbykd_popup_done';
+  const POPUP_COOKIE_KEY = 'outfitsbykd_popup_done';
 
   const markPopupDone = () => {
     popupHandledRef.current = true;
-    try {
-      localStorage.setItem(POPUP_STORAGE_KEY, '1');
-      sessionStorage.setItem('zayr_popup_seen', '1');
-    } catch {
-      // ignore storage errors
-    }
+    setCookieFlag(POPUP_COOKIE_KEY, 60 * 60 * 24 * 30);
   };
 
   const isPopupDone = () => {
     if (popupHandledRef.current) return true;
-    try {
-      return Boolean(localStorage.getItem(POPUP_STORAGE_KEY) || sessionStorage.getItem('zayr_popup_seen'));
-    } catch {
-      return false;
-    }
+    return getCookieFlag(POPUP_COOKIE_KEY);
   };
 
   useEffect(() => {
@@ -157,11 +158,7 @@ export function GlobalExtras() {
               size="sm"
               onClick={() => {
                 setCookieAccepted(true);
-                try {
-                  localStorage.setItem('zayr_cookie_ok', '1');
-                } catch {
-                  // ignore
-                }
+                setCookieFlag('obkd_cookie_ok', 60 * 60 * 24 * 180);
               }}
             >
               Accept

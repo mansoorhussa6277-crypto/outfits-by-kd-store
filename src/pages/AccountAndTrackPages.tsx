@@ -119,7 +119,7 @@ export function AccountPage() {
     if (!order.items?.length) return;
     try {
       const res = await apiFetch<{ products: Product[] }>('/api/collections/all?limit=48');
-      const prodMap = new Map(res.products.map((p) => [p.id, p]));
+      const prodMap = new Map((res?.products || []).map((p) => [p.id, p]));
       let added = 0;
       for (const it of order.items) {
         const p = prodMap.get(it.product_id);

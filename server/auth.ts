@@ -1,29 +1,22 @@
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
 import type { Request, Response, NextFunction } from 'express';
-import { db } from './db.ts';
+import { getDb, mustMaybe } from './db.ts';
+import {
+  getSupabaseAdmin,
+  getSupabaseAuthClient,
+  isSupabaseServerConfigured,
+} from './supabase.ts';
 
-function loadOrCreateFallbackSecret(): string {
-  const secretPath = path.resolve(process.cwd(), 'data', '.session_secret');
-  try {
-    if (fs.existsSync(secretPath)) {
-      const existing = fs.readFileSync(secretPath, 'utf8').trim();
-      if (existing.length >= 32) return existing;
-    }
-    const created = crypto.randomBytes(32).toString('hex');
-    fs.mkdirSync(path.dirname(secretPath), { recursive: true });
-    fs.writeFileSync(secretPath, created, { mode: 0o600 });
-    return created;
-  } catch {
-    return crypto.randomBytes(32).toString('hex');
+const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
+
+export function getSigningSecret(): string {
+  const envSecret = process.env.SESSION_SECRET?.trim();
+  if (envSecret && envSecret.length >= 16) return envSecret;
+  const srk = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (srk && srk.length >= 32) {
+    return crypto.createHash('sha256').update(`session_secret:${srk}`).digest('hex');
   }
-}
-
-const FALLBACK_SECRET = loadOrCreateFallbackSecret();
-
-function getSigningSecret(): string {
-  return process.env.SESSION_SECRET || FALLBACK_SECRET;
+  return EPHEMERAL_SECRET;
 }
 
 export function hashPassword(password: string): string {
@@ -99,11 +92,19 @@ export function verifySignedData<T = unknown>(token: string): T | null {
   }
 }
 
-export function extractBearerOrCookie(req: Request, cookieName: string): TokenPayload | null {
+export function extractRawBearer(req: Request): string | null {
   const authHeader = req.headers.authorization;
   if (authHeader?.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
-    const parsed = verifyToken(token);
+    if (token) return token;
+  }
+  return null;
+}
+
+export function extractBearerOrCookie(req: Request, cookieName: string): TokenPayload | null {
+  const rawBearer = extractRawBearer(req);
+  if (rawBearer) {
+    const parsed = verifyToken(rawBearer);
     if (parsed) return parsed;
   }
   const cookieVal = req.cookies?.[cookieName];
@@ -136,8 +137,6 @@ export function clearAuthCookie(res: Response, name: string) {
 
 export function verifyCsrfIfCookieAuth(req: Request, res: Response, next: NextFunction) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-  // Payment gateway return/webhook callbacks originate from external payment servers/forms
-  // and authenticate via strict cryptographic HMAC signature verification inside their handlers.
   const fullPath = req.originalUrl.split('?')[0];
   if (
     fullPath === '/api/payment/webhook' ||
@@ -186,66 +185,178 @@ export interface AuthedRequest extends Request {
   staff?: { id: number; email: string; name: string; role: 'owner' | 'manager' | 'staff'; permissions: string[] };
 }
 
-export function attachCustomer(req: AuthedRequest, _res: Response, next: NextFunction) {
-  const payload = extractBearerOrCookie(req, 'zayr_customer_session');
-  if (payload && payload.kind === 'customer') {
-    const row = db.prepare('SELECT id, email, name FROM customers WHERE id = ?').get(payload.sub) as
-      | { id: number; email: string; name: string }
-      | undefined;
-    if (row) req.customer = row;
+export async function attachCustomer(req: AuthedRequest, _res: Response, next: NextFunction) {
+  try {
+    const payload = extractBearerOrCookie(req, 'zayr_customer_session');
+    if (payload && payload.kind === 'customer' && isSupabaseServerConfigured()) {
+      const row = await mustMaybe<{ id: number; email: string; name: string }>(
+        getDb().from('customers').select('id, email, name').eq('id', payload.sub).maybeSingle()
+      );
+      if (row) req.customer = row;
+    }
+    next();
+  } catch (err) {
+    next(err);
   }
-  next();
 }
 
-export function requireCustomer(req: AuthedRequest, res: Response, next: NextFunction) {
-  attachCustomer(req, res, () => {
+export async function requireCustomer(req: AuthedRequest, res: Response, next: NextFunction) {
+  try {
+    await new Promise<void>((resolve, reject) => {
+      attachCustomer(req, res, (err?: unknown) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
     if (!req.customer) {
       return res.status(401).json({ error: 'Please sign in to access your customer account.' });
     }
     next();
-  });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function syncStaffToSupabaseAuth(email: string, password: string, name: string): Promise<void> {
+  if (!isSupabaseServerConfigured() || !password) return;
+  try {
+    const admin = getSupabaseAdmin();
+    const cleanEmail = email.trim().toLowerCase();
+    const { data: listed } = await admin.auth.admin.listUsers({ page: 1, perPage: 500 });
+    const existing = listed?.users?.find((u) => (u.email || '').toLowerCase() === cleanEmail);
+    if (existing) {
+      await admin.auth.admin.updateUserById(existing.id, {
+        password,
+        email_confirm: true,
+        user_metadata: { name, role: 'admin' },
+      });
+    } else {
+      await admin.auth.admin.createUser({
+        email: cleanEmail,
+        password,
+        email_confirm: true,
+        user_metadata: { name, role: 'admin' },
+      });
+    }
+  } catch (err) {
+    console.warn('[Auth] Non-fatal Supabase Auth sync warning:', err instanceof Error ? err.message : err);
+  }
+}
+
+export async function signInStaffSupabaseSession(email: string, password: string): Promise<{
+  access_token: string;
+  refresh_token: string;
+} | null> {
+  if (!isSupabaseServerConfigured() || !password) return null;
+  try {
+    const authClient = getSupabaseAuthClient();
+    const { data, error } = await authClient.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
+    if (error || !data.session) return null;
+    return {
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function requireStaff(roles?: Array<'owner' | 'manager' | 'staff'>) {
-  return (req: AuthedRequest, res: Response, next: NextFunction) => {
-    const payload = extractBearerOrCookie(req, 'zayr_admin_session');
-    if (!payload || payload.kind !== 'staff') {
-      return res.status(401).json({ error: 'Admin authentication required.' });
-    }
-    // Check env passcode virtual owner session
-    if (payload.sub === 0 && process.env.ADMIN_PASSCODE) {
+  return async (req: AuthedRequest, res: Response, next: NextFunction) => {
+    try {
+      const payload = extractBearerOrCookie(req, 'zayr_admin_session');
+
+      if (!payload || payload.kind !== 'staff') {
+        // Also allow Supabase Auth JWT passed as Bearer header if user exists in active staff_users
+        const rawBearer = extractRawBearer(req);
+        if (rawBearer && isSupabaseServerConfigured()) {
+          const { data: userRes } = await getSupabaseAdmin().auth.getUser(rawBearer);
+          const supaEmail = userRes?.user?.email?.toLowerCase();
+          if (supaEmail) {
+            const staffRow = await mustMaybe<{
+              id: number;
+              name: string;
+              email: string;
+              role: 'owner' | 'manager' | 'staff';
+              permissions: string;
+              is_active: number;
+            }>(
+              getDb()
+                .from('staff_users')
+                .select('id, name, email, role, permissions, is_active')
+                .ilike('email', supaEmail)
+                .eq('is_active', 1)
+                .maybeSingle()
+            );
+            if (staffRow) {
+              if (roles && !roles.includes(staffRow.role)) {
+                return res.status(403).json({ error: 'Insufficient role permissions for this action.' });
+              }
+              req.staff = {
+                id: staffRow.id,
+                name: staffRow.name,
+                email: staffRow.email,
+                role: staffRow.role,
+                permissions: JSON.parse(staffRow.permissions || '[]'),
+              };
+              return next();
+            }
+          }
+        }
+        return res.status(401).json({ error: 'Admin authentication required.' });
+      }
+
+      // Check env passcode virtual owner session
+      if (payload.sub === 0 && process.env.ADMIN_PASSCODE) {
+        req.staff = {
+          id: 0,
+          email: payload.email,
+          name: 'Store Owner',
+          role: 'owner',
+          permissions: ['*'],
+        };
+        return next();
+      }
+
+      const staffRow = await mustMaybe<{
+        id: number;
+        name: string;
+        email: string;
+        role: 'owner' | 'manager' | 'staff';
+        permissions: string;
+        is_active: number;
+      }>(
+        getDb()
+          .from('staff_users')
+          .select('id, name, email, role, permissions, is_active')
+          .eq('id', payload.sub)
+          .maybeSingle()
+      );
+
+      if (!staffRow || !staffRow.is_active) {
+        return res.status(401).json({ error: 'Staff session is invalid or inactive.' });
+      }
+      if (roles && !roles.includes(staffRow.role)) {
+        return res.status(403).json({ error: 'Insufficient role permissions for this action.' });
+      }
       req.staff = {
-        id: 0,
-        email: payload.email,
-        name: 'Store Owner',
-        role: 'owner',
-        permissions: ['*'],
+        id: staffRow.id,
+        name: staffRow.name,
+        email: staffRow.email,
+        role: staffRow.role,
+        permissions: JSON.parse(staffRow.permissions || '[]'),
       };
-      return next();
+      next();
+    } catch (err) {
+      next(err);
     }
-    const staffRow = db
-      .prepare('SELECT id, name, email, role, permissions, is_active FROM staff_users WHERE id = ?')
-      .get(payload.sub) as
-      | { id: number; name: string; email: string; role: 'owner' | 'manager' | 'staff'; permissions: string; is_active: number }
-      | undefined;
-    if (!staffRow || !staffRow.is_active) {
-      return res.status(401).json({ error: 'Staff session is invalid or inactive.' });
-    }
-    if (roles && !roles.includes(staffRow.role)) {
-      return res.status(403).json({ error: 'Insufficient role permissions for this action.' });
-    }
-    req.staff = {
-      id: staffRow.id,
-      name: staffRow.name,
-      email: staffRow.email,
-      role: staffRow.role,
-      permissions: JSON.parse(staffRow.permissions || '[]'),
-    };
-    next();
   };
 }
 
-export function recordAudit(
+export async function recordAudit(
   staff: AuthedRequest['staff'] | undefined,
   action: string,
   entityType: string,
@@ -253,9 +364,17 @@ export function recordAudit(
   details = ''
 ) {
   try {
-    db.prepare(
-      'INSERT INTO audit_logs (staff_id, staff_email, action, entity_type, entity_id, details) VALUES (?, ?, ?, ?, ?, ?)'
-    ).run(staff?.id ?? null, staff?.email ?? 'system', action, entityType, entityId ? String(entityId) : null, details);
+    if (!isSupabaseServerConfigured()) return;
+    await getDb()
+      .from('audit_logs')
+      .insert({
+        staff_id: staff?.id ?? null,
+        staff_email: staff?.email ?? 'system',
+        action,
+        entity_type: entityType,
+        entity_id: entityId !== null && entityId !== undefined ? String(entityId) : null,
+        details,
+      });
   } catch {
     // Non-blocking audit log
   }

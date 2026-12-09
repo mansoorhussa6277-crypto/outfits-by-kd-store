@@ -1,6 +1,5 @@
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
+import { getSigningSecret } from './auth.ts';
 import { safeJsonParse } from './catalog.ts';
 
 export interface BankDetails {
@@ -20,41 +19,20 @@ export interface GatewayEnvStatus {
   webhookSecretConfigured: boolean;
 }
 
-let cachedFallbackSecret: string | null = null;
-
 function getPaymentSigningSecret(): string {
-  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
-    return process.env.SESSION_SECRET;
-  }
-  if (cachedFallbackSecret) return cachedFallbackSecret;
-
-  const secretPath = path.resolve(process.cwd(), 'data', '.session_secret');
-  try {
-    if (fs.existsSync(secretPath)) {
-      const existing = fs.readFileSync(secretPath, 'utf8').trim();
-      if (existing.length >= 32) {
-        cachedFallbackSecret = existing;
-        return existing;
-      }
-    }
-  } catch {
-    // ignore read error
-  }
-  cachedFallbackSecret = crypto.randomBytes(32).toString('hex');
-  return cachedFallbackSecret;
+  return getSigningSecret();
 }
 
-export function getProofsDir(): string {
-  const dir = path.resolve(process.cwd(), 'data', 'payment-proofs');
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  return dir;
+export function sanitizeProofObjectName(filename: string | null | undefined): string | null {
+  const raw = String(filename || '').trim().replace(/^\/+/, '');
+  const clean = raw.includes('/') ? raw.split('/').pop() || '' : raw;
+  if (!clean || !/^[a-zA-Z0-9._-]+$/.test(clean)) return null;
+  return clean;
 }
 
 export function signProofAccess(filename: string | null | undefined, ttlSeconds = 3600): string | null {
-  const clean = path.basename(String(filename || '').trim());
-  if (!clean || !/^[a-zA-Z0-9._-]+$/.test(clean)) return null;
+  const clean = sanitizeProofObjectName(filename);
+  if (!clean) return null;
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
   const sig = crypto
     .createHmac('sha256', getPaymentSigningSecret())
@@ -64,7 +42,7 @@ export function signProofAccess(filename: string | null | undefined, ttlSeconds 
 }
 
 export function verifyProofAccess(filename: string, expParam: string, sigParam: string): boolean {
-  const clean = path.basename(String(filename || '').trim());
+  const clean = sanitizeProofObjectName(filename);
   if (!clean || clean !== filename) return false;
   const exp = Number(expParam);
   if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return false;

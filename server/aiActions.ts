@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { db } from './db.ts';
+import { getDb, syncProductExplicitColumns } from './db.ts';
 import { type AuthedRequest, recordAudit } from './auth.ts';
 import { safeJsonParse } from './catalog.ts';
 import {
@@ -61,8 +61,8 @@ const safeImageUrlSchema = z
   .min(1)
   .max(500)
   .refine(
-    (u) => u.startsWith('/uploads/') || u.startsWith('/src/assets/') || /^https?:\/\//i.test(u),
-    'Image URL must be an uploaded asset path or http(s) URL.'
+    (u) => u.startsWith('svg:') || /^https?:\/\//i.test(u),
+    'Image URL must be an https:// Supabase Storage URL or studio svg icon.'
   );
 
 const targetSchema = z.object({
@@ -91,11 +91,13 @@ const proposalEnvelopeSchema = z.object({
 });
 
 function slugifyTitle(input: string): string {
-  return input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '') || `collection-${Date.now().toString().slice(-4)}`;
+  return (
+    input
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || `collection-${Date.now().toString().slice(-4)}`
+  );
 }
 
 function getDeleteCollectionWarning(lang: SupportedAiLanguage, title: string): string {
@@ -108,38 +110,41 @@ function getDeleteCollectionWarning(lang: SupportedAiLanguage, title: string): s
   return `Warning: This will permanently remove collection "${title}" (products inside will remain intact). Please verify before confirming.`;
 }
 
-function resolveProductRow(target: { id?: number; slug?: string }): any | null {
+async function resolveProductRow(target: { id?: number; slug?: string }): Promise<any | null> {
+  const supabase = getDb();
   if (target.id) {
-    return db.prepare('SELECT * FROM products WHERE id = ?').get(target.id) || null;
+    const { data } = await supabase.from('products').select('*').eq('id', target.id).maybeSingle();
+    return data || null;
   }
   if (target.slug) {
-    return (
-      db.prepare('SELECT * FROM products WHERE slug = ?').get(target.slug) ||
-      db.prepare('SELECT * FROM products WHERE lower(title) = lower(?)').get(target.slug) ||
-      null
-    );
+    const { data: bySlug } = await supabase.from('products').select('*').eq('slug', target.slug).maybeSingle();
+    if (bySlug) return bySlug;
+    const { data: byTitle } = await supabase.from('products').select('*').ilike('title', target.slug).maybeSingle();
+    return byTitle || null;
   }
   return null;
 }
 
-function resolveCollectionRow(target: { id?: number; slug?: string }): any | null {
+async function resolveCollectionRow(target: { id?: number; slug?: string }): Promise<any | null> {
+  const supabase = getDb();
   if (target.id) {
-    return db.prepare('SELECT * FROM collections WHERE id = ?').get(target.id) || null;
+    const { data } = await supabase.from('collections').select('*').eq('id', target.id).maybeSingle();
+    return data || null;
   }
   if (target.slug) {
-    return (
-      db.prepare('SELECT * FROM collections WHERE slug = ?').get(target.slug) ||
-      db.prepare('SELECT * FROM collections WHERE lower(title) = lower(?)').get(target.slug) ||
-      null
-    );
+    const { data: bySlug } = await supabase.from('collections').select('*').eq('slug', target.slug).maybeSingle();
+    if (bySlug) return bySlug;
+    const { data: byTitle } = await supabase.from('collections').select('*').ilike('title', target.slug).maybeSingle();
+    return byTitle || null;
   }
   return null;
 }
 
-function resolvePolicyPageRow(target: { id?: number; slug?: string }): any | null {
+async function resolvePolicyPageRow(target: { id?: number; slug?: string }): Promise<any | null> {
+  const supabase = getDb();
   const allowedSlugs = new Set(['faq', 'shipping-policy', 'return-policy', 'privacy-policy', 'terms']);
   if (target.id) {
-    const row = db.prepare('SELECT * FROM pages WHERE id = ?').get(target.id) as any;
+    const { data: row } = await supabase.from('pages').select('*').eq('id', target.id).maybeSingle();
     return row && allowedSlugs.has(row.slug) ? row : null;
   }
   if (target.slug) {
@@ -159,19 +164,16 @@ function resolvePolicyPageRow(target: { id?: number; slug?: string }): any | nul
     };
     const resolvedSlug = aliasMap[raw] || raw;
     if (!allowedSlugs.has(resolvedSlug)) return null;
-    return db.prepare('SELECT * FROM pages WHERE slug = ?').get(resolvedSlug) || null;
+    const { data } = await supabase.from('pages').select('*').eq('slug', resolvedSlug).maybeSingle();
+    return data || null;
   }
   return null;
 }
 
-/**
- * Validates any AI structured action against the strict allow-list, schema,
- * existing target record, and partial-update rules BEFORE showing Confirm/Cancel to the admin.
- */
-export function validateAndPrepareActionProposal(
+export async function validateAndPrepareActionProposal(
   rawAction: unknown,
   lang: SupportedAiLanguage
-): { ok: true; proposal: PreparedActionCard; confirmQuestion: string } | { ok: false; reason: string } {
+): Promise<{ ok: true; proposal: PreparedActionCard; confirmQuestion: string } | { ok: false; reason: string }> {
   const envParsed = proposalEnvelopeSchema.safeParse(rawAction);
   if (!envParsed.success) {
     return {
@@ -180,6 +182,7 @@ export function validateAndPrepareActionProposal(
     };
   }
 
+  const supabase = getDb();
   const { actionName, target, changes, summary } = envParsed.data;
   try {
     assertNoResetOrDestructiveOperation(JSON.stringify({ actionName, target, changes }));
@@ -187,9 +190,8 @@ export function validateAndPrepareActionProposal(
     return { ok: false, reason: err?.message || 'Action blocked by safety guard.' };
   }
 
-  // Group 1: update_product
   if (actionName === 'update_product') {
-    const prod = resolveProductRow(target);
+    const prod = await resolveProductRow(target);
     if (!prod) {
       return {
         ok: false,
@@ -247,7 +249,7 @@ export function validateAndPrepareActionProposal(
       };
     }
 
-    const snapshot = captureTargetSnapshot('products', prod.id);
+    const snapshot = await captureTargetSnapshot('products', prod.id);
     if (!snapshot) return { ok: false, reason: 'Failed to snapshot target product.' };
 
     const variants = Array.isArray(snapshot.variants) ? (snapshot.variants as any[]) : [];
@@ -306,7 +308,6 @@ export function validateAndPrepareActionProposal(
     };
   }
 
-  // Group 2a: create_collection
   if (actionName === 'create_collection') {
     const rawTitle = String(changes.title ?? changes.name ?? '').trim();
     const schema = z.object({
@@ -327,10 +328,13 @@ export function validateAndPrepareActionProposal(
     }
 
     const baseSlug = slugifyTitle(parsedCol.data.title);
-    const existingSlug = db.prepare('SELECT id FROM collections WHERE slug = ?').get(baseSlug);
+    const { data: existingSlug } = await supabase.from('collections').select('id').eq('slug', baseSlug).maybeSingle();
     const finalSlug = existingSlug ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
-    const maxSortRow = db.prepare('SELECT COALESCE(MAX(sort_order), 0) as m FROM collections').get() as { m: number };
-    const nextSort = parsedCol.data.sortOrder ?? Number(maxSortRow?.m || 0) + 1;
+    const { data: allSortRows, count: colsCount } = await supabase
+      .from('collections')
+      .select('sort_order', { count: 'exact' });
+    const maxSort = (allSortRows || []).reduce((m, r: any) => Math.max(m, Number(r.sort_order || 0)), 0);
+    const nextSort = parsedCol.data.sortOrder ?? maxSort + 1;
 
     return {
       ok: true,
@@ -353,7 +357,7 @@ export function validateAndPrepareActionProposal(
           description: parsedCol.data.description || '',
           sort_order: nextSort,
         },
-        target_hash: computeTargetHash({ count: Number((db.prepare('SELECT COUNT(*) as c FROM collections').get() as any)?.c || 0) }),
+        target_hash: computeTargetHash({ count: Number(colsCount || 0) }),
         summary,
         is_dangerous: false,
         action_status: 'pending',
@@ -362,9 +366,8 @@ export function validateAndPrepareActionProposal(
     };
   }
 
-  // Group 2b: update_collection (rename / description / sort_order)
   if (actionName === 'update_collection') {
-    const col = resolveCollectionRow(target);
+    const col = await resolveCollectionRow(target);
     if (!col) {
       return {
         ok: false,
@@ -391,7 +394,7 @@ export function validateAndPrepareActionProposal(
       return { ok: false, reason: err?.message || 'Please provide valid collection fields to update.' };
     }
 
-    const snapshot = captureTargetSnapshot('collections', col.id);
+    const snapshot = await captureTargetSnapshot('collections', col.id);
     if (!snapshot) return { ok: false, reason: 'Unable to snapshot collection.' };
 
     const oldVal: Record<string, unknown> = {};
@@ -429,9 +432,8 @@ export function validateAndPrepareActionProposal(
     };
   }
 
-  // Group 2c: delete_collection (extra warning!)
   if (actionName === 'delete_collection') {
-    const col = resolveCollectionRow(target);
+    const col = await resolveCollectionRow(target);
     if (!col) {
       return {
         ok: false,
@@ -443,7 +445,7 @@ export function validateAndPrepareActionProposal(
             : 'Target collection to delete was not found.',
       };
     }
-    const snapshot = captureTargetSnapshot('collections', col.id);
+    const snapshot = await captureTargetSnapshot('collections', col.id);
     if (!snapshot) return { ok: false, reason: 'Unable to snapshot collection.' };
 
     return {
@@ -467,9 +469,8 @@ export function validateAndPrepareActionProposal(
     };
   }
 
-  // Group 2d: reorder_collection
   if (actionName === 'reorder_collection') {
-    const col = resolveCollectionRow(target);
+    const col = await resolveCollectionRow(target);
     if (!col) {
       return {
         ok: false,
@@ -480,11 +481,11 @@ export function validateAndPrepareActionProposal(
     if (!Number.isInteger(nextOrder) || nextOrder < 0 || nextOrder > 500) {
       return { ok: false, reason: 'A valid non-negative sortOrder position is required.' };
     }
-    const allCols = db.prepare('SELECT id, title, sort_order FROM collections ORDER BY sort_order ASC, id ASC').all() as Array<{
-      id: number;
-      title: string;
-      sort_order: number;
-    }>;
+    const { data: allCols } = await supabase
+      .from('collections')
+      .select('id, title, sort_order')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true });
 
     return {
       ok: true,
@@ -497,7 +498,7 @@ export function validateAndPrepareActionProposal(
         changes: { sort_order: nextOrder },
         old_value: { title: col.title, sort_order: col.sort_order },
         new_value: { title: col.title, sort_order: nextOrder },
-        target_hash: computeTargetHash({ order: allCols }),
+        target_hash: computeTargetHash({ order: allCols || [] }),
         summary,
         is_dangerous: false,
         action_status: 'pending',
@@ -506,9 +507,8 @@ export function validateAndPrepareActionProposal(
     };
   }
 
-  // Group 3a: update_banner (text fields on hero section — NEVER touches heroBannerDesktop or heroBannerMobile images)
   if (actionName === 'update_banner') {
-    const heroRow = db.prepare("SELECT * FROM homepage_sections WHERE type = 'hero'").get() as any;
+    const { data: heroRow } = await supabase.from('homepage_sections').select('*').eq('type', 'hero').maybeSingle();
     if (!heroRow) return { ok: false, reason: 'Hero banner section not found.' };
 
     const slideIdx = Math.max(0, Math.min(10, Number(target.slideIndex ?? 0)));
@@ -574,7 +574,7 @@ export function validateAndPrepareActionProposal(
       newVal.buttonLink = b.buttonLink;
     }
 
-    const snapshot = captureTargetSnapshot('homepage_sections', heroRow.id);
+    const snapshot = await captureTargetSnapshot('homepage_sections', heroRow.id);
     if (!snapshot) return { ok: false, reason: 'Failed to snapshot hero banner section.' };
 
     return {
@@ -597,9 +597,12 @@ export function validateAndPrepareActionProposal(
     };
   }
 
-  // Group 3b: update_announcement_bar
   if (actionName === 'update_announcement_bar') {
-    const row = db.prepare('SELECT announcement_messages, announcement_config FROM site_settings WHERE id = 1').get() as any;
+    const { data: row } = await supabase
+      .from('site_settings')
+      .select('announcement_messages, announcement_config')
+      .eq('id', 1)
+      .maybeSingle();
     if (!row) return { ok: false, reason: 'Site settings row missing.' };
 
     const currMessages = safeJsonParse<string[]>(row.announcement_messages, []);
@@ -640,7 +643,7 @@ export function validateAndPrepareActionProposal(
       newVal.announcement_enabled = parsedAnn.data.announcementEnabled;
     }
 
-    const snapshot = captureTargetSnapshot('site_settings', 1);
+    const snapshot = await captureTargetSnapshot('site_settings', 1);
     if (!snapshot) return { ok: false, reason: 'Failed to snapshot site settings.' };
 
     return {
@@ -663,9 +666,8 @@ export function validateAndPrepareActionProposal(
     };
   }
 
-  // Group 4a: update_policy_text
   if (actionName === 'update_policy_text') {
-    const pageRow = resolvePolicyPageRow(target);
+    const pageRow = await resolvePolicyPageRow(target);
     if (!pageRow) {
       return {
         ok: false,
@@ -692,7 +694,7 @@ export function validateAndPrepareActionProposal(
     }
 
     assertPartialUpdateSafe('pages', pageRow.id, parsedPage.data, new Set(['title', 'content']));
-    const snapshot = captureTargetSnapshot('pages', pageRow.id);
+    const snapshot = await captureTargetSnapshot('pages', pageRow.id);
     if (!snapshot) return { ok: false, reason: 'Unable to snapshot policy page.' };
 
     const oldVal: Record<string, unknown> = {};
@@ -726,15 +728,16 @@ export function validateAndPrepareActionProposal(
     };
   }
 
-  // Group 4b: update_footer_popup (supports promo popup settings + footer policy page content if targeted by slug)
   if (actionName === 'update_footer_popup') {
-    if (target.slug && resolvePolicyPageRow(target)) {
+    if (target.slug && (await resolvePolicyPageRow(target))) {
       return validateAndPrepareActionProposal({ actionName: 'update_policy_text', target, changes, summary }, lang);
     }
 
-    const settingsRow = db
-      .prepare('SELECT popup_enabled, popup_title, popup_subtitle, popup_discount_code FROM site_settings WHERE id = 1')
-      .get() as any;
+    const { data: settingsRow } = await supabase
+      .from('site_settings')
+      .select('popup_enabled, popup_title, popup_subtitle, popup_discount_code')
+      .eq('id', 1)
+      .maybeSingle();
     if (!settingsRow) return { ok: false, reason: 'Site settings not found.' };
 
     const schema = z
@@ -765,13 +768,13 @@ export function validateAndPrepareActionProposal(
       parsedPopup.data,
       new Set(['popup_enabled', 'popup_title', 'popup_subtitle', 'popup_discount_code'])
     );
-    const snapshot = captureTargetSnapshot('site_settings', 1);
+    const snapshot = await captureTargetSnapshot('site_settings', 1);
     if (!snapshot) return { ok: false, reason: 'Failed to snapshot site settings.' };
 
     const oldVal: Record<string, unknown> = {};
     const newVal: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(parsedPopup.data)) {
-      oldVal[k] = settingsRow[k];
+      oldVal[k] = (settingsRow as any)[k];
       newVal[k] = v;
     }
 
@@ -795,11 +798,12 @@ export function validateAndPrepareActionProposal(
     };
   }
 
-  // Group 5a: update_theme_setting (colors & brand text stored in site_settings)
   if (actionName === 'update_theme_setting') {
-    const row = db
-      .prepare('SELECT primary_color, secondary_color, bg_color, store_name, logo_text FROM site_settings WHERE id = 1')
-      .get() as any;
+    const { data: row } = await supabase
+      .from('site_settings')
+      .select('primary_color, secondary_color, bg_color, store_name, logo_text')
+      .eq('id', 1)
+      .maybeSingle();
     if (!row) return { ok: false, reason: 'Site settings not found.' };
 
     const hexRegex = /^#[0-9A-Fa-f]{6}$/;
@@ -824,10 +828,9 @@ export function validateAndPrepareActionProposal(
     if (!parsedTheme.success || Object.keys(parsedTheme.data).length === 0) {
       return {
         ok: false,
-        reason:
-          parsedTheme.success
-            ? 'Please specify a valid theme setting (primaryColor, secondaryColor, bgColor, storeName, or logoText).'
-            : parsedTheme.error.issues[0]?.message || 'Invalid theme value.',
+        reason: parsedTheme.success
+          ? 'Please specify a valid theme setting (primaryColor, secondaryColor, bgColor, storeName, or logoText).'
+          : parsedTheme.error.issues[0]?.message || 'Invalid theme value.',
       };
     }
 
@@ -837,13 +840,13 @@ export function validateAndPrepareActionProposal(
       parsedTheme.data,
       new Set(['primary_color', 'secondary_color', 'bg_color', 'store_name', 'logo_text'])
     );
-    const snapshot = captureTargetSnapshot('site_settings', 1);
+    const snapshot = await captureTargetSnapshot('site_settings', 1);
     if (!snapshot) return { ok: false, reason: 'Failed to snapshot site settings.' };
 
     const oldVal: Record<string, unknown> = {};
     const newVal: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(parsedTheme.data)) {
-      oldVal[k] = row[k];
+      oldVal[k] = (row as any)[k];
       newVal[k] = v;
     }
 
@@ -867,11 +870,12 @@ export function validateAndPrepareActionProposal(
     };
   }
 
-  // Group 5b: update_contact_info (WhatsApp, phone, email, address in site_settings)
   if (actionName === 'update_contact_info') {
-    const row = db
-      .prepare('SELECT contact_email, contact_phone, whatsapp_number, address FROM site_settings WHERE id = 1')
-      .get() as any;
+    const { data: row } = await supabase
+      .from('site_settings')
+      .select('contact_email, contact_phone, whatsapp_number, address')
+      .eq('id', 1)
+      .maybeSingle();
     if (!row) return { ok: false, reason: 'Site settings not found.' };
 
     const schema = z
@@ -893,10 +897,9 @@ export function validateAndPrepareActionProposal(
     if (!parsedContact.success || Object.keys(parsedContact.data).length === 0) {
       return {
         ok: false,
-        reason:
-          parsedContact.success
-            ? 'Please provide contactEmail, contactPhone, whatsappNumber, or address to update.'
-            : parsedContact.error.issues[0]?.message || 'Invalid contact value.',
+        reason: parsedContact.success
+          ? 'Please provide contactEmail, contactPhone, whatsappNumber, or address to update.'
+          : parsedContact.error.issues[0]?.message || 'Invalid contact value.',
       };
     }
 
@@ -906,13 +909,13 @@ export function validateAndPrepareActionProposal(
       parsedContact.data,
       new Set(['contact_email', 'contact_phone', 'whatsapp_number', 'address'])
     );
-    const snapshot = captureTargetSnapshot('site_settings', 1);
+    const snapshot = await captureTargetSnapshot('site_settings', 1);
     if (!snapshot) return { ok: false, reason: 'Failed to snapshot site settings.' };
 
     const oldVal: Record<string, unknown> = {};
     const newVal: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(parsedContact.data)) {
-      oldVal[k] = row[k];
+      oldVal[k] = (row as any)[k];
       newVal[k] = v;
     }
 
@@ -939,11 +942,7 @@ export function validateAndPrepareActionProposal(
   return { ok: false, reason: `Action "${actionName}" is not in the allow-list.` };
 }
 
-/**
- * Executes a previously validated PreparedActionCard safely via executeWithSafetyRollback.
- * Uses partial column updates only and verifies post-apply integrity.
- */
-export function executePreparedAction(params: {
+export async function executePreparedAction(params: {
   proposal: PreparedActionCard;
   commandText: string;
   staff: NonNullable<AuthedRequest['staff']>;
@@ -953,7 +952,9 @@ export function executePreparedAction(params: {
     throw new Error(`Action "${proposal.action}" is not allow-listed.`);
   }
 
-  const result = executeWithSafetyRollback<Record<string, unknown>, Record<string, unknown>>({
+  const supabase = getDb();
+
+  const result = await executeWithSafetyRollback<Record<string, unknown>, Record<string, unknown>>({
     staff,
     mode: 'data',
     commandText,
@@ -967,61 +968,72 @@ export function executePreparedAction(params: {
     },
     summary: proposal.summary,
     expectedTargetHash: proposal.target_hash,
-    captureSnapshot: () => {
+    captureSnapshot: async () => {
       if (proposal.action === 'create_collection') {
-        return {
-          count: Number((db.prepare('SELECT COUNT(*) as c FROM collections').get() as any)?.c || 0),
-        };
+        const { count } = await supabase.from('collections').select('*', { count: 'exact', head: true });
+        return { count: Number(count || 0) };
       }
       if (proposal.action === 'reorder_collection') {
-        const order = db.prepare('SELECT id, title, sort_order FROM collections ORDER BY sort_order ASC, id ASC').all();
-        return { order };
+        const { data: order } = await supabase
+          .from('collections')
+          .select('id, title, sort_order')
+          .order('sort_order', { ascending: true })
+          .order('id', { ascending: true });
+        return { order: order || [] };
       }
       return captureTargetSnapshot(proposal.targetTable, proposal.targetId);
     },
-    applyMutation: () => {
+    applyMutation: async () => {
       const tid = Number(proposal.targetId);
       const ch = proposal.changes;
+      const nowIso = new Date().toISOString();
 
       if (proposal.action === 'update_product') {
         const appliedNew: Record<string, unknown> = {};
-        const scalarCols: string[] = [];
-        const scalarVals: unknown[] = [];
+        const updates: Record<string, unknown> = {};
 
         if (ch.title !== undefined) {
-          scalarCols.push('title = ?');
-          scalarVals.push(ch.title);
+          updates.title = ch.title;
+          updates.name = ch.title;
           appliedNew.title = ch.title;
         }
         if (ch.description !== undefined) {
-          scalarCols.push('description = ?');
-          scalarVals.push(ch.description);
+          updates.description = ch.description;
           appliedNew.description = ch.description;
         }
         if (ch.status !== undefined) {
-          scalarCols.push('status = ?');
-          scalarVals.push(ch.status);
+          updates.status = ch.status;
           appliedNew.status = ch.status;
         }
-        if (scalarCols.length > 0) {
-          scalarCols.push("updated_at = datetime('now')");
-          db.prepare(`UPDATE products SET ${scalarCols.join(', ')} WHERE id = ?`).run(...scalarVals, tid);
+        if (Object.keys(updates).length > 0) {
+          updates.updated_at = nowIso;
+          await supabase.from('products').update(updates).eq('id', tid);
         }
 
         if (ch.price !== undefined || ch.compareAtPrice !== undefined || ch.stockQuantity !== undefined) {
-          const variants = db.prepare('SELECT * FROM product_variants WHERE product_id = ? ORDER BY id ASC').all(tid) as any[];
+          const { data: variants } = await supabase
+            .from('product_variants')
+            .select('*')
+            .eq('product_id', tid)
+            .order('id', { ascending: true });
           const updatedVariants: Array<{ id: number; price: number; compare_at_price: number | null; stock_quantity: number }> = [];
-          for (const v of variants) {
+          for (const v of variants || []) {
             const nextPrice = ch.price !== undefined ? Number(ch.price) : v.price;
             const nextCompare = ch.compareAtPrice !== undefined ? ch.compareAtPrice : v.compare_at_price;
             const nextStock = ch.stockQuantity !== undefined ? Number(ch.stockQuantity) : v.stock_quantity;
-            db.prepare(
-              "UPDATE product_variants SET price = ?, compare_at_price = ?, stock_quantity = ?, updated_at = datetime('now') WHERE id = ?"
-            ).run(nextPrice, nextCompare, nextStock, v.id);
+            await supabase
+              .from('product_variants')
+              .update({
+                price: nextPrice,
+                compare_at_price: nextCompare,
+                stock_quantity: nextStock,
+                updated_at: nowIso,
+              })
+              .eq('id', v.id);
             updatedVariants.push({
               id: v.id,
               price: nextPrice,
-              compare_at_price: nextCompare ?? null,
+              compare_at_price: (nextCompare as number | null) ?? null,
               stock_quantity: nextStock,
             });
           }
@@ -1029,62 +1041,77 @@ export function executePreparedAction(params: {
         }
 
         if (Array.isArray(ch.images)) {
-          const prod = db.prepare('SELECT title FROM products WHERE id = ?').get(tid) as { title: string };
-          db.prepare('DELETE FROM product_images WHERE product_id = ?').run(tid);
-          const ins = db.prepare(
-            'INSERT INTO product_images (product_id, url, alt_text, position, focal_x, focal_y) VALUES (?, ?, ?, ?, 50, 0)'
-          );
-          ch.images.forEach((url: unknown, idx: number) => {
-            ins.run(tid, String(url), prod?.title || '', idx);
-          });
+          const { data: prod } = await supabase.from('products').select('title').eq('id', tid).maybeSingle();
+          await supabase.from('product_images').delete().eq('product_id', tid);
+          if (ch.images.length > 0) {
+            await supabase.from('product_images').insert(
+              ch.images.map((url: unknown, idx: number) => ({
+                product_id: tid,
+                url: String(url),
+                alt_text: prod?.title || '',
+                position: idx,
+                focal_x: 50,
+                focal_y: 0,
+              }))
+            );
+          }
           appliedNew.images = ch.images;
         }
 
+        await syncProductExplicitColumns(tid);
         return appliedNew;
       }
 
       if (proposal.action === 'create_collection') {
-        const res = db
-          .prepare(
-            `INSERT INTO collections (title, slug, description, image, type, rules, seo_title, seo_description, sort_order)
-             VALUES (?, ?, ?, '/src/assets/images/collection_summer_edit_1796040732728.jpg', 'manual', '[]', ?, '', ?)`
-          )
-          .run(ch.title, ch.slug, ch.description || '', ch.title, Number(ch.sort_order || 0));
-        return { id: Number(res.lastInsertRowid), title: ch.title, slug: ch.slug };
+        const { data: inserted, error } = await supabase
+          .from('collections')
+          .insert({
+            title: ch.title,
+            slug: ch.slug,
+            description: ch.description || '',
+            image: '',
+            type: 'manual',
+            rules: '[]',
+            seo_title: ch.title,
+            seo_description: '',
+            sort_order: Number(ch.sort_order || 0),
+          })
+          .select('id, title, slug')
+          .single();
+        if (error || !inserted) throw new Error(error?.message || 'Unable to create collection');
+        return { id: inserted.id, title: inserted.title, slug: inserted.slug };
       }
 
       if (proposal.action === 'update_collection') {
-        const cols: string[] = [];
-        const vals: unknown[] = [];
+        const updates: Record<string, unknown> = { updated_at: nowIso };
         const appliedNew: Record<string, unknown> = {};
         for (const field of ['title', 'description', 'sort_order'] as const) {
           if (ch[field] !== undefined) {
-            cols.push(`${field} = ?`);
-            vals.push(ch[field]);
+            updates[field] = ch[field];
             appliedNew[field] = ch[field];
           }
         }
-        cols.push("updated_at = datetime('now')");
-        db.prepare(`UPDATE collections SET ${cols.join(', ')} WHERE id = ?`).run(...vals, tid);
+        await supabase.from('collections').update(updates).eq('id', tid);
         return appliedNew;
       }
 
       if (proposal.action === 'delete_collection') {
-        db.prepare('DELETE FROM collection_products WHERE collection_id = ?').run(tid);
-        db.prepare('DELETE FROM collections WHERE id = ?').run(tid);
+        await supabase.from('collection_products').delete().eq('collection_id', tid);
+        await supabase.from('collections').delete().eq('id', tid);
         return { deleted: true, id: tid };
       }
 
       if (proposal.action === 'reorder_collection') {
-        db.prepare("UPDATE collections SET sort_order = ?, updated_at = datetime('now') WHERE id = ?").run(
-          Number(ch.sort_order),
-          tid
-        );
+        await supabase
+          .from('collections')
+          .update({ sort_order: Number(ch.sort_order), updated_at: nowIso })
+          .eq('id', tid);
         return { id: tid, sort_order: Number(ch.sort_order) };
       }
 
       if (proposal.action === 'update_banner') {
-        const heroRow = db.prepare('SELECT * FROM homepage_sections WHERE id = ?').get(tid) as any;
+        const { data: heroRow } = await supabase.from('homepage_sections').select('*').eq('id', tid).maybeSingle();
+        if (!heroRow) throw new Error('Hero banner section not found');
         const content = safeJsonParse<any>(heroRow.content, {});
         const hasSlides = Array.isArray(content.slides) && content.slides.length > 0;
         const slides = hasSlides ? [...content.slides] : [];
@@ -1119,136 +1146,147 @@ export function executePreparedAction(params: {
           slides[slideIdx] = targetSlide;
           content.slides = slides;
         }
-        db.prepare("UPDATE homepage_sections SET title = ?, subtitle = ?, content = ?, updated_at = datetime('now') WHERE id = ?").run(
-          nextTitle,
-          nextSubtitle,
-          JSON.stringify(content),
-          tid
-        );
+        await supabase
+          .from('homepage_sections')
+          .update({
+            title: nextTitle,
+            subtitle: nextSubtitle,
+            content: JSON.stringify(content),
+            updated_at: nowIso,
+          })
+          .eq('id', tid);
         return { slideIndex: slideIdx, ...ch };
       }
 
       if (proposal.action === 'update_announcement_bar') {
-        const existing = db.prepare('SELECT announcement_messages, announcement_config FROM site_settings WHERE id = 1').get() as any;
+        const { data: existing } = await supabase
+          .from('site_settings')
+          .select('announcement_messages, announcement_config')
+          .eq('id', 1)
+          .maybeSingle();
         const prevConfig = safeJsonParse<any>(existing?.announcement_config, {
           enabled: true,
           bg_color: '#18181B',
           text_color: '#FAF9F6',
         });
         const appliedNew: Record<string, unknown> = {};
-        const setCols: string[] = [];
-        const vals: unknown[] = [];
+        const updates: Record<string, unknown> = { updated_at: nowIso };
 
         if (Array.isArray(ch.announcementMessages)) {
           const encoded = JSON.stringify(ch.announcementMessages);
-          setCols.push('announcement_messages = ?');
-          vals.push(encoded);
+          updates.announcement_messages = encoded;
           appliedNew.announcement_messages = encoded;
         }
         if (ch.announcementEnabled !== undefined) {
           const nextConfig = JSON.stringify({ ...prevConfig, enabled: Boolean(ch.announcementEnabled) });
-          setCols.push('announcement_config = ?');
-          vals.push(nextConfig);
+          updates.announcement_config = nextConfig;
           appliedNew.announcement_config = nextConfig;
         }
-        setCols.push("updated_at = datetime('now')");
-        db.prepare(`UPDATE site_settings SET ${setCols.join(', ')} WHERE id = 1`).run(...vals);
+        await supabase.from('site_settings').update(updates).eq('id', 1);
         return appliedNew;
       }
 
       if (proposal.action === 'update_policy_text') {
-        const cols: string[] = [];
-        const vals: unknown[] = [];
+        const updates: Record<string, unknown> = { updated_at: nowIso };
         const appliedNew: Record<string, unknown> = {};
         for (const f of ['title', 'content'] as const) {
           if (ch[f] !== undefined) {
-            cols.push(`${f} = ?`);
-            vals.push(ch[f]);
+            updates[f] = ch[f];
             appliedNew[f] = ch[f];
           }
         }
-        cols.push("updated_at = datetime('now')");
-        db.prepare(`UPDATE pages SET ${cols.join(', ')} WHERE id = ?`).run(...vals, tid);
+        await supabase.from('pages').update(updates).eq('id', tid);
         return appliedNew;
       }
 
       if (proposal.action === 'update_footer_popup') {
-        const cols: string[] = [];
-        const vals: unknown[] = [];
+        const updates: Record<string, unknown> = { updated_at: nowIso };
         const appliedNew: Record<string, unknown> = {};
         for (const f of ['popup_enabled', 'popup_title', 'popup_subtitle', 'popup_discount_code'] as const) {
           if (ch[f] !== undefined) {
-            cols.push(`${f} = ?`);
-            vals.push(ch[f]);
+            updates[f] = ch[f];
             appliedNew[f] = ch[f];
           }
         }
-        cols.push("updated_at = datetime('now')");
-        db.prepare(`UPDATE site_settings SET ${cols.join(', ')} WHERE id = 1`).run(...vals);
+        await supabase.from('site_settings').update(updates).eq('id', 1);
         return appliedNew;
       }
 
       if (proposal.action === 'update_theme_setting') {
-        const cols: string[] = [];
-        const vals: unknown[] = [];
+        const updates: Record<string, unknown> = { updated_at: nowIso };
         const appliedNew: Record<string, unknown> = {};
         for (const f of ['primary_color', 'secondary_color', 'bg_color', 'store_name', 'logo_text'] as const) {
           if (ch[f] !== undefined) {
-            cols.push(`${f} = ?`);
-            vals.push(ch[f]);
+            updates[f] = ch[f];
             appliedNew[f] = ch[f];
           }
         }
-        cols.push("updated_at = datetime('now')");
-        db.prepare(`UPDATE site_settings SET ${cols.join(', ')} WHERE id = 1`).run(...vals);
+        await supabase.from('site_settings').update(updates).eq('id', 1);
         return appliedNew;
       }
 
       if (proposal.action === 'update_contact_info') {
-        const cols: string[] = [];
-        const vals: unknown[] = [];
+        const updates: Record<string, unknown> = { updated_at: nowIso };
         const appliedNew: Record<string, unknown> = {};
         for (const f of ['contact_email', 'contact_phone', 'whatsapp_number', 'address'] as const) {
           if (ch[f] !== undefined) {
-            cols.push(`${f} = ?`);
-            vals.push(ch[f]);
+            updates[f] = ch[f];
             appliedNew[f] = ch[f];
           }
         }
-        cols.push("updated_at = datetime('now')");
-        db.prepare(`UPDATE site_settings SET ${cols.join(', ')} WHERE id = 1`).run(...vals);
+        await supabase.from('site_settings').update(updates).eq('id', 1);
         return appliedNew;
       }
 
       throw new Error(`Unsupported action "${proposal.action}".`);
     },
-    verifyAfterApply: () => {
+    verifyAfterApply: async () => {
       if (proposal.targetTable === 'homepage_sections') {
-        const sec = db.prepare('SELECT id, content FROM homepage_sections WHERE id = ?').get(Number(proposal.targetId)) as any;
+        const { data: sec } = await supabase
+          .from('homepage_sections')
+          .select('id, content')
+          .eq('id', Number(proposal.targetId))
+          .maybeSingle();
         if (!sec) throw new Error('Hero section missing after update.');
         JSON.parse(sec.content || '{}');
       } else if (proposal.targetTable === 'site_settings') {
-        const s = db.prepare('SELECT id, announcement_messages, announcement_config FROM site_settings WHERE id = 1').get() as any;
+        const { data: s } = await supabase
+          .from('site_settings')
+          .select('id, announcement_messages, announcement_config')
+          .eq('id', 1)
+          .maybeSingle();
         if (!s) throw new Error('Site settings row missing after update.');
         const msgs = JSON.parse(s.announcement_messages || '[]');
         if (!Array.isArray(msgs)) throw new Error('Announcement messages corrupted after update.');
         JSON.parse(s.announcement_config || '{}');
       } else if (proposal.targetTable === 'pages') {
-        const pg = db.prepare('SELECT id, title, content FROM pages WHERE id = ?').get(Number(proposal.targetId)) as any;
+        const { data: pg } = await supabase
+          .from('pages')
+          .select('id, title, content')
+          .eq('id', Number(proposal.targetId))
+          .maybeSingle();
         if (!pg || !pg.title) throw new Error('Policy page verification failed after update.');
       } else if (proposal.targetTable === 'products') {
-        const pr = db.prepare('SELECT id, title FROM products WHERE id = ?').get(Number(proposal.targetId)) as any;
+        const { data: pr } = await supabase
+          .from('products')
+          .select('id, title')
+          .eq('id', Number(proposal.targetId))
+          .maybeSingle();
         if (!pr || !pr.title) throw new Error('Product verification failed after update.');
       } else if (proposal.targetTable === 'collections' && proposal.action !== 'delete_collection') {
         const targetCheckId = proposal.action === 'create_collection' ? undefined : Number(proposal.targetId);
         if (targetCheckId) {
-          const col = db.prepare('SELECT id, title FROM collections WHERE id = ?').get(targetCheckId) as any;
+          const { data: col } = await supabase
+            .from('collections')
+            .select('id, title')
+            .eq('id', targetCheckId)
+            .maybeSingle();
           if (!col || !col.title) throw new Error('Collection verification failed after update.');
         }
       }
     },
   });
 
-  recordAudit(staff, `AI_${proposal.action.toUpperCase()}`, proposal.targetTable, proposal.targetId, proposal.summary);
+  await recordAudit(staff, `AI_${proposal.action.toUpperCase()}`, proposal.targetTable, proposal.targetId, proposal.summary);
   return result;
 }

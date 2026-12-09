@@ -42,5 +42,8 @@ export async function apiFetch<T = any>(
     const errMsg = typeof data === 'object' && data?.error ? data.error : `Request failed (${res.status})`;
     throw new Error(errMsg);
   }
+  if (url.startsWith('/api/') && !contentType.includes('application/json')) {
+    throw new Error('Expected JSON response from API.');
+  }
   return data as T;
 }

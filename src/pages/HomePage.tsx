@@ -103,7 +103,7 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
       ? 'justify-center lg:justify-end'
       : 'justify-center lg:justify-start';
 
-  const { displayDesktop, displayMobile, isBothEmpty } = resolveHeroBannerSources(current);
+  const { displayDesktop, displayMobile } = resolveHeroBannerSources(current);
   const rawText = (current.textColor || '').trim().toLowerCase();
   const effectiveTextColor = !rawText || rawText === '#ffffff' || rawText === '#f2efe9' ? '#1F2937' : current.textColor;
 
@@ -131,29 +131,44 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
         }
       }}
     >
-      {isBothEmpty ? (
-        <div
-          className="absolute inset-0 h-full w-full bg-gradient-to-br from-white via-[#F7F7F8] to-[#EFEFF1]"
-          aria-hidden="true"
+      {/* Desktop / PC hero image ONLY (no fallback to mobile) */}
+      {displayDesktop ? (
+        <img
+          key={`desktop-${current.id}-${displayDesktop}`}
+          src={displayDesktop}
+          alt={current.heading || section.title}
+          loading="eager"
+          decoding="sync"
+          fetchPriority="high"
+          referrerPolicy="no-referrer"
+          style={current.fit === 'cover' ? { objectPosition: `${current.focalX}% ${current.focalY}%` } : undefined}
+          className={`hidden md:block absolute inset-0 h-full w-full hero-slow-zoom ${current.fit === 'contain' ? 'object-contain bg-[#F7F7F8]' : 'object-cover'}`}
         />
       ) : (
-        <picture
-          key={`${current.id}-${displayDesktop}-${displayMobile}`}
-          className="absolute inset-0 h-full w-full overflow-hidden bg-[#F7F7F8]"
-        >
-          <source media="(max-width: 767px)" srcSet={displayMobile} />
-          <img
-            key={displayDesktop}
-            src={displayDesktop}
-            alt={current.heading || section.title}
-            loading="eager"
-            decoding="sync"
-            fetchPriority="high"
-            referrerPolicy="no-referrer"
-            style={current.fit === 'cover' ? { objectPosition: `${current.focalX}% ${current.focalY}%` } : undefined}
-            className={`h-full w-full hero-slow-zoom ${current.fit === 'contain' ? 'object-contain bg-[#F7F7F8]' : 'object-cover'}`}
-          />
-        </picture>
+        <div
+          className="hidden md:block absolute inset-0 h-full w-full bg-gradient-to-br from-white via-[#F7F7F8] to-[#EFEFF1]"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Mobile hero image ONLY (no fallback to desktop) */}
+      {displayMobile ? (
+        <img
+          key={`mobile-${current.id}-${displayMobile}`}
+          src={displayMobile}
+          alt={current.heading || section.title}
+          loading="eager"
+          decoding="sync"
+          fetchPriority="high"
+          referrerPolicy="no-referrer"
+          style={current.fit === 'cover' ? { objectPosition: `${current.focalX}% ${current.focalY}%` } : undefined}
+          className={`block md:hidden absolute inset-0 h-full w-full hero-slow-zoom ${current.fit === 'contain' ? 'object-contain bg-[#F7F7F8]' : 'object-cover'}`}
+        />
+      ) : (
+        <div
+          className="block md:hidden absolute inset-0 h-full w-full bg-gradient-to-br from-white via-[#F7F7F8] to-[#EFEFF1]"
+          aria-hidden="true"
+        />
       )}
 
       {/* Slide Content: small label, heading, short line, solid charcoal button */}
@@ -244,8 +259,6 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
   );
 }
 
-const HOME_CACHE_KEY = 'obkd_home_cache_v1';
-
 type HomeDataPayload = {
   featuredProducts: Product[];
   newArrivals: Product[];
@@ -254,33 +267,16 @@ type HomeDataPayload = {
   blogPosts: BlogPost[];
 };
 
-function readHomeCache(): HomeDataPayload | null {
-  try {
-    const raw = localStorage.getItem(HOME_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && Array.isArray(parsed.featuredProducts)) {
-      return parsed;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 export function HomePage() {
   const { homepageSections, loadingBootstrap, collections, settings, navigate, showToast } = useStore();
-  const [initialHome] = useState<HomeDataPayload | null>(() => readHomeCache());
-  const [loading, setLoading] = useState(!initialHome);
-  const [data, setData] = useState<HomeDataPayload>(
-    initialHome || {
-      featuredProducts: [],
-      newArrivals: [],
-      bestSellers: [],
-      reviews: [],
-      blogPosts: [],
-    }
-  );
+  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<HomeDataPayload>({
+    featuredProducts: [],
+    newArrivals: [],
+    bestSellers: [],
+    reviews: [],
+    blogPosts: [],
+  });
   const [catalogTab, setCatalogTab] = useState<'new' | 'best'>('new');
   const [newsletterEmail, setNewsletterEmail] = useState('');
 
@@ -297,16 +293,17 @@ export function HomePage() {
         if (!res) {
           res = await apiFetch<any>('/api/home');
         }
-        if (!cancelled && res) {
-          setData(res);
-          try {
-            localStorage.setItem(HOME_CACHE_KEY, JSON.stringify(res));
-          } catch {
-            // ignore quota errors
-          }
+        if (!cancelled && res && typeof res === 'object') {
+          setData({
+            featuredProducts: Array.isArray(res.featuredProducts) ? res.featuredProducts : [],
+            newArrivals: Array.isArray(res.newArrivals) ? res.newArrivals : [],
+            bestSellers: Array.isArray(res.bestSellers) ? res.bestSellers : [],
+            reviews: Array.isArray(res.reviews) ? res.reviews : [],
+            blogPosts: Array.isArray(res.blogPosts) ? res.blogPosts : [],
+          });
         }
       } catch {
-        // keep cached or empty fallback
+        // keep empty fallback
       } finally {
         if (!cancelled) setLoading(false);
       }

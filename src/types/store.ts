@@ -420,3 +420,18 @@ export interface AdminShowcaseItem {
   is_center: number;
   sort_order: number;
 }
+
+export interface ShowcaseDress {
+  id: string;
+  productId?: number | null;
+  name: string;
+  frontImage: string;
+  backImage: string;
+  price: number;
+  salePrice?: number | null;
+  compareAtPrice?: number | null;
+  fabric: string;
+  sizes: string[];
+  description: string;
+  isDefaultCenter?: boolean;
+}

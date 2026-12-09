@@ -188,12 +188,6 @@ class AppErrorBoundary extends React.Component<
               <button
                 type="button"
                 onClick={() => {
-                  try {
-                    localStorage.removeItem('obkd_boot_cache_v1');
-                    localStorage.removeItem('obkd_home_cache_v1');
-                  } catch {
-                    // ignore
-                  }
                   window.location.reload();
                 }}
                 className="rounded-lg border border-[#1F2937] bg-[#1F2937] px-5 py-2.5 text-xs font-medium text-white hover:bg-[#374151] transition-colors cursor-pointer"

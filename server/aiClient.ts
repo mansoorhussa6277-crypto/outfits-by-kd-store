@@ -1,5 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, Type, type GenerateContentResponse } from '@google/genai';
-import { db } from './db.ts';
+import { getDb } from './db.ts';
 import { safeJsonParse } from './catalog.ts';
 import {
   detectUserLanguage,
@@ -10,7 +10,6 @@ import {
 
 export const AI_MODEL_NAME = 'gemini-3.1-flash-lite';
 
-// Conservative per-1M token cost estimate for budget tracking (USD)
 const INPUT_COST_PER_1M_USD = 0.15;
 const OUTPUT_COST_PER_1M_USD = 0.6;
 
@@ -113,7 +112,7 @@ export function formatGeminiApiError(err: any, apiKey?: string): { statusCode: n
         reason = innerStatus ? `${innerStatus}: ${innerMsg}` : innerMsg;
       }
     } catch {
-      // Keep original reason string if not JSON
+      // Keep original reason string
     }
   }
 
@@ -149,17 +148,20 @@ export function getServerAiClient(): GoogleGenAI {
   });
 }
 
-/**
- * Read-only diagnostic scan of the live store so AI can pinpoint real root causes
- * when the admin reports a broken feature, pricing error, empty policy, or config issue.
- */
-export function runStoreDiagnostics(): {
+export async function runStoreDiagnostics(): Promise<{
   issues: Array<{ area: string; severity: 'high' | 'medium' | 'low'; detail: string; suggestedAction?: string }>;
   summaryCount: number;
-} {
+}> {
   const issues: Array<{ area: string; severity: 'high' | 'medium' | 'low'; detail: string; suggestedAction?: string }> = [];
+  const supabase = getDb();
 
-  const settings = db.prepare('SELECT * FROM site_settings WHERE id = 1').get() as any;
+  const [{ data: settings }, { data: heroRow }, { data: productsRows }, { data: pages }] = await Promise.all([
+    supabase.from('site_settings').select('*').eq('id', 1).maybeSingle(),
+    supabase.from('homepage_sections').select('id, title, subtitle, content').eq('type', 'hero').maybeSingle(),
+    supabase.from('products').select('id, title, status').limit(100),
+    supabase.from('pages').select('id, slug, title, content'),
+  ]);
+
   if (settings) {
     if (!String(settings.contact_email || '').trim()) {
       issues.push({ area: 'contact', severity: 'medium', detail: 'Contact email is empty in site_settings.', suggestedAction: 'update_contact_info' });
@@ -177,12 +179,11 @@ export function runStoreDiagnostics(): {
     }
   }
 
-  const heroRow = db.prepare("SELECT id, title, subtitle, content FROM homepage_sections WHERE type = 'hero'").get() as any;
   if (heroRow) {
     const heroContent = safeJsonParse<any>(heroRow.content, {});
     const slides = Array.isArray(heroContent.slides) ? heroContent.slides : [];
     const slide0 = slides[0] || {};
-    const desktopImg = String(slide0.heroBannerDesktop || heroContent.heroBannerDesktop || heroContent.image || '').trim();
+    const desktopImg = String(slide0.heroBannerDesktop || heroContent.heroBannerDesktop || '').trim();
     const btnLink = String(slide0.buttonLink || heroContent.ctaUrl || '').trim();
     const heading = String(slide0.heading || heroRow.title || '').trim();
     if (!heading) {
@@ -192,34 +193,37 @@ export function runStoreDiagnostics(): {
       issues.push({ area: 'hero_banner', severity: 'medium', detail: `Hero button link ("${btnLink || 'empty'}") is missing or does not start with "/".`, suggestedAction: 'update_banner' });
     }
     if (!desktopImg) {
-      issues.push({ area: 'hero_banner', severity: 'low', detail: 'Hero slide 1 has no custom uploaded desktop banner image yet (using default/placeholder).' });
+      issues.push({ area: 'hero_banner', severity: 'low', detail: 'Hero slide 1 has no uploaded desktop banner image yet.' });
     }
   }
 
-  const badPricing = db
-    .prepare(
-      `SELECT p.id, p.title, v.price, v.compare_at_price, v.stock_quantity, p.status
-       FROM products p JOIN product_variants v ON v.product_id = p.id
-       WHERE v.price <= 0 OR (v.compare_at_price IS NOT NULL AND v.compare_at_price > 0 AND v.compare_at_price <= v.price)
-       LIMIT 10`
-    )
-    .all() as any[];
-  for (const bp of badPricing) {
-    issues.push({
-      area: 'product_pricing',
-      severity: 'high',
-      detail: `Product #${bp.id} ("${bp.title}") has invalid pricing (price=${bp.price}, compareAtPrice=${bp.compare_at_price}).`,
-      suggestedAction: 'update_product',
-    });
+  const prodIds = (productsRows || []).map((p: any) => p.id);
+  if (prodIds.length > 0) {
+    const { data: variants } = await supabase
+      .from('product_variants')
+      .select('product_id, price, compare_at_price')
+      .in('product_id', prodIds);
+    const prodMap = new Map<number, string>((productsRows || []).map((p: any) => [Number(p.id), p.title]));
+    for (const v of variants || []) {
+      if (Number(v.price) <= 0 || (v.compare_at_price !== null && Number(v.compare_at_price) > 0 && Number(v.compare_at_price) <= Number(v.price))) {
+        issues.push({
+          area: 'product_pricing',
+          severity: 'high',
+          detail: `Product #${v.product_id} ("${prodMap.get(Number(v.product_id)) || ''}") has invalid pricing (price=${v.price}, compareAtPrice=${v.compare_at_price}).`,
+          suggestedAction: 'update_product',
+        });
+        if (issues.length >= 12) break;
+      }
+    }
   }
 
-  const pages = db.prepare('SELECT id, slug, title, length(content) as len FROM pages').all() as any[];
-  for (const pg of pages) {
-    if (Number(pg.len || 0) < 30) {
+  for (const pg of pages || []) {
+    const len = String(pg.content || '').length;
+    if (len < 30) {
       issues.push({
         area: 'policy_page',
         severity: 'low',
-        detail: `Page "${pg.slug}" has very short content (${pg.len} chars).`,
+        detail: `Page "${pg.slug}" has very short content (${len} chars).`,
         suggestedAction: 'update_policy_text',
       });
     }
@@ -228,46 +232,50 @@ export function runStoreDiagnostics(): {
   return { issues: issues.slice(0, 12), summaryCount: issues.length };
 }
 
-/**
- * Builds a short, minimal store snapshot for prompt grounding (cost control — Section 14).
- */
-export function buildCompactStoreContext(): string {
-  const settings = db
-    .prepare(
-      `SELECT store_name, logo_text, primary_color, secondary_color, bg_color,
-              announcement_messages, announcement_config, contact_email, contact_phone,
-              whatsapp_number, address, popup_enabled, popup_title, popup_discount_code
-       FROM site_settings WHERE id = 1`
-    )
-    .get() as any;
+export async function buildCompactStoreContext(): Promise<string> {
+  const supabase = getDb();
 
-  const products = db
-    .prepare(
-      `SELECT p.id, p.title, p.slug, p.status,
-              (SELECT MIN(price) FROM product_variants v WHERE v.product_id = p.id) as price,
-              (SELECT SUM(stock_quantity) FROM product_variants v WHERE v.product_id = p.id) as stock
-       FROM products p
-       ORDER BY p.id ASC LIMIT 30`
-    )
-    .all() as any[];
+  const [
+    { data: settings },
+    { data: products },
+    { data: collections },
+    { data: heroRow },
+    { data: pages },
+    diagnostics,
+  ] = await Promise.all([
+    supabase
+      .from('site_settings')
+      .select(
+        'store_name, logo_text, primary_color, secondary_color, bg_color, announcement_messages, announcement_config, contact_email, contact_phone, whatsapp_number, address, popup_enabled, popup_title, popup_discount_code'
+      )
+      .eq('id', 1)
+      .maybeSingle(),
+    supabase
+      .from('products')
+      .select('id, title, slug, status, price, stock')
+      .is('deleted_at', null)
+      .order('id', { ascending: true })
+      .limit(30),
+    supabase
+      .from('collections')
+      .select('id, title, slug, sort_order')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(25),
+    supabase.from('homepage_sections').select('id, title, subtitle, content').eq('type', 'hero').maybeSingle(),
+    supabase.from('pages').select('id, slug, title').order('id', { ascending: true }),
+    runStoreDiagnostics(),
+  ]);
 
-  const collections = db
-    .prepare('SELECT id, title, slug, sort_order FROM collections ORDER BY sort_order ASC, id ASC LIMIT 25')
-    .all() as any[];
-
-  const heroRow = db.prepare("SELECT id, title, subtitle, content FROM homepage_sections WHERE type = 'hero'").get() as any;
   const heroContent = safeJsonParse<any>(heroRow?.content, {});
   const firstSlide = Array.isArray(heroContent?.slides) && heroContent.slides[0] ? heroContent.slides[0] : {};
-
-  const pages = db.prepare('SELECT id, slug, title FROM pages ORDER BY id ASC').all() as any[];
-  const diagnostics = runStoreDiagnostics();
 
   return JSON.stringify({
     store: settings?.store_name || 'Outfits By KD',
     theme: {
       primaryColor: settings?.primary_color || '#18181B',
       secondaryColor: settings?.secondary_color || '#C9A45C',
-      bgColor: settings?.bg_color || '#FAF9F6',
+      bgColor: settings?.bg_color || '#FFFFFF',
       logoText: settings?.logo_text || 'OUTFITS BY KD',
     },
     contact: {
@@ -291,8 +299,8 @@ export function buildCompactStoreContext(): string {
       buttonText: firstSlide.buttonText || heroContent?.ctaText || '',
       buttonLink: firstSlide.buttonLink || heroContent?.ctaUrl || '',
     },
-    collections: collections.map((c) => ({ id: c.id, title: c.title, slug: c.slug, sortOrder: c.sort_order })),
-    products: products.map((p) => ({
+    collections: (collections || []).map((c: any) => ({ id: c.id, title: c.title, slug: c.slug, sortOrder: c.sort_order })),
+    products: (products || []).map((p: any) => ({
       id: p.id,
       title: p.title,
       slug: p.slug,
@@ -300,7 +308,7 @@ export function buildCompactStoreContext(): string {
       price: p.price,
       stock: p.stock,
     })),
-    pages: pages.map((pg) => ({ id: pg.id, slug: pg.slug, title: pg.title })),
+    pages: (pages || []).map((pg: any) => ({ id: pg.id, slug: pg.slug, title: pg.title })),
     diagnostics: diagnostics.issues,
   });
 }
@@ -423,7 +431,7 @@ export async function generateAiStructuredReply(params: {
   recentTurns?: Array<{ role: 'user' | 'assistant'; content: string }>;
 }): Promise<AiCallResult> {
   const ai = getServerAiClient();
-  const contextJson = buildCompactStoreContext();
+  const contextJson = await buildCompactStoreContext();
   const detectedLang = params.detectedLanguage || detectUserLanguage(params.userMessage);
   const langLabel =
     detectedLang === 'ur'
@@ -476,7 +484,6 @@ export async function generateAiStructuredReply(params: {
     throw new AiConfigurationError('AI response could not be parsed as structured JSON.', 502);
   }
 
-  // Prefer deterministic user script/vocabulary detection so reply language always matches user input
   const normalizedLang: SupportedAiLanguage = detectedLang;
   let normalizedMode: StructuredAiOutput['mode'] =
     parsed.mode === 'data' ||
@@ -489,7 +496,6 @@ export async function generateAiStructuredReply(params: {
   let finalAction = parsed.action;
   let finalReply = String(parsed.reply || '').trim() || 'Request processed.';
 
-  // Safety: if AI picked data mode without a concrete changes payload (unless delete_collection), ask 1 clarifying question instead
   if (normalizedMode === 'data') {
     const hasChangesObj =
       finalAction?.changes &&

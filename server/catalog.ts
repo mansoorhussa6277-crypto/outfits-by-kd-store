@@ -1,148 +1,202 @@
-import { db } from './db.ts';
+import { getDb, must, mustMaybe } from './db.ts';
 import type { CollectionRule, Product, ProductImage, ProductOption, ProductVariant } from '../src/types/store.ts';
 
-export function hydrateProducts(productIds?: number[], includeNonActive = false, onlyDeleted = false): Product[] {
-  let baseRows: any[];
-  if (productIds && productIds.length === 0) return [];
-
-  const deletedClause = onlyDeleted ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL';
-
-  if (productIds) {
-    const placeholders = productIds.map(() => '?').join(',');
-    const statusClause = includeNonActive ? '' : `AND status = 'active'`;
-    baseRows = db
-      .prepare(`SELECT * FROM products WHERE id IN (${placeholders}) AND ${deletedClause} ${statusClause}`)
-      .all(...productIds);
-  } else {
-    const statusClause = includeNonActive ? '' : `AND status = 'active'`;
-    baseRows = db.prepare(`SELECT * FROM products WHERE ${deletedClause} ${statusClause} ORDER BY created_at DESC`).all();
-  }
-
-  if (baseRows.length === 0) return [];
-  const ids = baseRows.map((r) => r.id);
-  const ph = ids.map(() => '?').join(',');
-
-  const images = db
-    .prepare(`SELECT * FROM product_images WHERE product_id IN (${ph}) ORDER BY position ASC, id ASC`)
-    .all(...ids) as ProductImage[];
-
-  const options = db
-    .prepare(`SELECT * FROM product_options WHERE product_id IN (${ph}) ORDER BY position ASC, id ASC`)
-    .all(...ids) as any[];
-
-  const optIds = options.map((o) => o.id);
-  const optionValues = optIds.length
-    ? (db
-        .prepare(`SELECT * FROM product_option_values WHERE option_id IN (${optIds.map(() => '?').join(',')}) ORDER BY id ASC`)
-        .all(...optIds) as any[])
-    : [];
-
-  const variants = db
-    .prepare(`SELECT * FROM product_variants WHERE product_id IN (${ph}) ORDER BY id ASC`)
-    .all(...ids) as ProductVariant[];
-
-  const reviewStats = db
-    .prepare(
-      `SELECT product_id, AVG(rating) as avg_rating, COUNT(*) as review_count
-       FROM reviews WHERE product_id IN (${ph}) AND status = 'approved'
-       GROUP BY product_id`
-    )
-    .all(...ids) as Array<{ product_id: number; avg_rating: number; review_count: number }>;
-
-  const salesStats = db
-    .prepare(
-      `SELECT oi.product_id, COALESCE(SUM(oi.quantity), 0) as sales_count
-       FROM order_items oi
-       JOIN orders o ON o.id = oi.order_id
-       WHERE oi.product_id IN (${ph}) AND o.order_status != 'cancelled'
-       GROUP BY oi.product_id`
-    )
-    .all(...ids) as Array<{ product_id: number; sales_count: number }>;
-
-  const imagesMap = new Map<number, ProductImage[]>();
-  images.forEach((img) => {
-    const list = imagesMap.get(img.product_id) || [];
-    list.push({
-      ...img,
-      focal_x: img.focal_x ?? 50,
-      focal_y: img.focal_y ?? 0,
-    });
-    imagesMap.set(img.product_id, list);
-  });
-
-  const optValMap = new Map<number, string[]>();
-  optionValues.forEach((v) => {
-    const list = optValMap.get(v.option_id) || [];
-    list.push(v.value);
-    optValMap.set(v.option_id, list);
-  });
-
-  const optionsMap = new Map<number, ProductOption[]>();
-  options.forEach((o) => {
-    const list = optionsMap.get(o.product_id) || [];
-    list.push({
-      id: o.id,
-      product_id: o.product_id,
-      name: o.name,
-      position: o.position,
-      values: optValMap.get(o.id) || [],
-    });
-    optionsMap.set(o.product_id, list);
-  });
-
-  const variantsMap = new Map<number, ProductVariant[]>();
-  variants.forEach((v) => {
-    const list = variantsMap.get(v.product_id) || [];
-    list.push(v);
-    variantsMap.set(v.product_id, list);
-  });
-
-  const reviewMap = new Map<number, { avg_rating: number; review_count: number }>();
-  reviewStats.forEach((r) => reviewMap.set(r.product_id, { avg_rating: Number(r.avg_rating.toFixed(1)), review_count: r.review_count }));
-
-  const salesMap = new Map<number, number>();
-  salesStats.forEach((s) => salesMap.set(s.product_id, s.sales_count));
-
-  return baseRows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    slug: row.slug,
-    description: row.description,
-    vendor: row.vendor,
-    product_type: row.product_type,
-    tags: safeJsonParse(row.tags, []),
-    status: row.status,
-    seo_title: row.seo_title,
-    seo_description: row.seo_description,
-    is_featured: row.is_featured,
-    is_new: row.is_new,
-    sale_ends_at: row.sale_ends_at,
-    fit_note: row.fit_note || '',
-    care_instructions: row.care_instructions || '',
-    image_fit: row.image_fit === 'contain' ? 'contain' : 'cover',
-    fabric: row.fabric || '',
-    colors: safeJsonParse(row.colors, []),
-    back_image: row.back_image || '',
-    show_in_showcase: row.show_in_showcase ? 1 : 0,
-    deleted_at: row.deleted_at || null,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    images: imagesMap.get(row.id) || [],
-    options: optionsMap.get(row.id) || [],
-    variants: variantsMap.get(row.id) || [],
-    avg_rating: reviewMap.get(row.id)?.avg_rating ?? 0,
-    review_count: reviewMap.get(row.id)?.review_count ?? 0,
-    sales_count: salesMap.get(row.id) ?? 0,
-  }));
-}
-
-export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
-  if (!raw) return fallback;
+export function safeJsonParse<T>(raw: unknown, fallback: T): T {
+  if (raw === null || raw === undefined || raw === '') return fallback;
+  if (typeof raw === 'object') return raw as T;
+  if (typeof raw !== 'string') return fallback;
   try {
     return JSON.parse(raw) as T;
   } catch {
     return fallback;
   }
+}
+
+export async function hydrateProducts(
+  productIds?: number[],
+  includeNonActive = false,
+  onlyDeleted = false
+): Promise<Product[]> {
+  if (productIds && productIds.length === 0) return [];
+
+  const supabase = getDb();
+  let query = supabase.from('products').select('*');
+
+  if (productIds) {
+    query = query.in('id', productIds);
+  }
+  if (onlyDeleted) {
+    query = query.not('deleted_at', 'is', null);
+  } else {
+    query = query.is('deleted_at', null);
+  }
+  if (!includeNonActive) {
+    query = query.eq('status', 'active');
+  }
+  if (!productIds) {
+    query = query.order('created_at', { ascending: false });
+  }
+
+  const baseRows = await must<any[]>(query);
+  if (baseRows.length === 0) return [];
+
+  const ids = baseRows.map((r) => Number(r.id));
+
+  const [images, options, variants, approvedReviews, orderItems] = await Promise.all([
+    must<ProductImage[]>(
+      supabase
+        .from('product_images')
+        .select('*')
+        .in('product_id', ids)
+        .order('position', { ascending: true })
+        .order('id', { ascending: true })
+    ),
+    must<any[]>(
+      supabase
+        .from('product_options')
+        .select('*')
+        .in('product_id', ids)
+        .order('position', { ascending: true })
+        .order('id', { ascending: true })
+    ),
+    must<ProductVariant[]>(
+      supabase
+        .from('product_variants')
+        .select('*')
+        .in('product_id', ids)
+        .order('id', { ascending: true })
+    ),
+    must<Array<{ product_id: number; rating: number }>>(
+      supabase
+        .from('reviews')
+        .select('product_id, rating')
+        .in('product_id', ids)
+        .eq('status', 'approved')
+    ),
+    must<Array<{ product_id: number; quantity: number; order_id: number }>>(
+      supabase
+        .from('order_items')
+        .select('product_id, quantity, order_id')
+        .in('product_id', ids)
+    ),
+  ]);
+
+  const optIds = options.map((o) => Number(o.id));
+  const optionValues = optIds.length
+    ? await must<any[]>(
+        supabase
+          .from('product_option_values')
+          .select('*')
+          .in('option_id', optIds)
+          .order('id', { ascending: true })
+      )
+    : [];
+
+  // Filter out cancelled orders from sales_count
+  const orderIds = Array.from(new Set(orderItems.map((oi) => Number(oi.order_id))));
+  const nonCancelledOrders = new Set<number>();
+  if (orderIds.length > 0) {
+    const ordersRows = await must<Array<{ id: number; order_status: string }>>(
+      supabase.from('orders').select('id, order_status').in('id', orderIds)
+    );
+    for (const o of ordersRows) {
+      if (o.order_status !== 'cancelled') nonCancelledOrders.add(Number(o.id));
+    }
+  }
+
+  const imagesMap = new Map<number, ProductImage[]>();
+  images.forEach((img) => {
+    const pid = Number(img.product_id);
+    const list = imagesMap.get(pid) || [];
+    list.push({
+      ...img,
+      focal_x: img.focal_x ?? 50,
+      focal_y: img.focal_y ?? 0,
+    });
+    imagesMap.set(pid, list);
+  });
+
+  const optValMap = new Map<number, string[]>();
+  optionValues.forEach((v) => {
+    const oid = Number(v.option_id);
+    const list = optValMap.get(oid) || [];
+    list.push(v.value);
+    optValMap.set(oid, list);
+  });
+
+  const optionsMap = new Map<number, ProductOption[]>();
+  options.forEach((o) => {
+    const pid = Number(o.product_id);
+    const list = optionsMap.get(pid) || [];
+    list.push({
+      id: Number(o.id),
+      product_id: pid,
+      name: o.name,
+      position: o.position,
+      values: optValMap.get(Number(o.id)) || [],
+    });
+    optionsMap.set(pid, list);
+  });
+
+  const variantsMap = new Map<number, ProductVariant[]>();
+  variants.forEach((v) => {
+    const pid = Number(v.product_id);
+    const list = variantsMap.get(pid) || [];
+    list.push(v);
+    variantsMap.set(pid, list);
+  });
+
+  const reviewAgg = new Map<number, { sum: number; count: number }>();
+  for (const r of approvedReviews) {
+    const pid = Number(r.product_id);
+    const cur = reviewAgg.get(pid) || { sum: 0, count: 0 };
+    cur.sum += Number(r.rating || 0);
+    cur.count += 1;
+    reviewAgg.set(pid, cur);
+  }
+
+  const salesMap = new Map<number, number>();
+  for (const oi of orderItems) {
+    if (!nonCancelledOrders.has(Number(oi.order_id))) continue;
+    const pid = Number(oi.product_id);
+    salesMap.set(pid, (salesMap.get(pid) || 0) + Number(oi.quantity || 0));
+  }
+
+  return baseRows.map((row) => {
+    const pid = Number(row.id);
+    const rev = reviewAgg.get(pid);
+    return {
+      id: pid,
+      title: row.title,
+      slug: row.slug,
+      description: row.description || '',
+      vendor: row.vendor || 'Outfits By KD',
+      product_type: row.product_type || 'Apparel',
+      tags: safeJsonParse(row.tags, []),
+      status: row.status,
+      seo_title: row.seo_title,
+      seo_description: row.seo_description,
+      is_featured: Number(row.is_featured || 0),
+      is_new: Number(row.is_new || 0),
+      sale_ends_at: row.sale_ends_at,
+      fit_note: row.fit_note || '',
+      care_instructions: row.care_instructions || '',
+      image_fit: row.image_fit === 'contain' ? 'contain' : 'cover',
+      fabric: row.fabric || '',
+      colors: safeJsonParse(row.colors, []),
+      back_image: row.back_image || '',
+      show_in_showcase: row.show_in_showcase ? 1 : 0,
+      deleted_at: row.deleted_at || null,
+      created_at: String(row.created_at || new Date().toISOString()),
+      updated_at: String(row.updated_at || new Date().toISOString()),
+      images: imagesMap.get(pid) || [],
+      options: optionsMap.get(pid) || [],
+      variants: variantsMap.get(pid) || [],
+      avg_rating: rev && rev.count > 0 ? Number((rev.sum / rev.count).toFixed(1)) : 0,
+      review_count: rev?.count ?? 0,
+      sales_count: salesMap.get(pid) ?? 0,
+    };
+  });
 }
 
 export function matchesCollectionRules(product: Product, rules: CollectionRule[]): boolean {
@@ -179,21 +233,28 @@ export function matchesCollectionRules(product: Product, rules: CollectionRule[]
   });
 }
 
-export function getCollectionProducts(collectionSlug: string): { collection: any; products: Product[] } | null {
-  const col = db.prepare('SELECT * FROM collections WHERE slug = ?').get(collectionSlug) as any;
+export async function getCollectionProducts(
+  collectionSlug: string
+): Promise<{ collection: any; products: Product[] } | null> {
+  const supabase = getDb();
+  const col = await mustMaybe<any>(supabase.from('collections').select('*').eq('slug', collectionSlug).maybeSingle());
   if (!col) return null;
 
   let products: Product[] = [];
   if (col.type === 'automatic') {
-    const allActive = hydrateProducts();
+    const allActive = await hydrateProducts();
     const rules = safeJsonParse<CollectionRule[]>(col.rules, []);
     products = allActive.filter((p) => matchesCollectionRules(p, rules));
   } else {
-    const rows = db
-      .prepare('SELECT product_id FROM collection_products WHERE collection_id = ? ORDER BY position ASC')
-      .all(col.id) as Array<{ product_id: number }>;
-    const ids = rows.map((r) => r.product_id);
-    const hydrated = hydrateProducts(ids);
+    const rows = await must<Array<{ product_id: number }>>(
+      supabase
+        .from('collection_products')
+        .select('product_id')
+        .eq('collection_id', col.id)
+        .order('position', { ascending: true })
+    );
+    const ids = rows.map((r) => Number(r.product_id));
+    const hydrated = await hydrateProducts(ids);
     const orderMap = new Map(ids.map((id, idx) => [id, idx]));
     products = hydrated.sort((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0));
   }

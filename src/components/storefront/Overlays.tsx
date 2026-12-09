@@ -22,7 +22,11 @@ export function PredictiveSearchOverlay() {
       setLoading(true);
       try {
         const res = await apiFetch<any>(`/api/search?q=${encodeURIComponent(query.trim())}`);
-        setResults(res);
+        setResults({
+          products: Array.isArray(res?.products) ? res.products : [],
+          collections: Array.isArray(res?.collections) ? res.collections : [],
+          articles: Array.isArray(res?.articles) ? res.articles : [],
+        });
       } catch {
         // ignore
       } finally {

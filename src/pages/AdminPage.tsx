@@ -32,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { supabase } from '../lib/supabase';
 import { apiFetch, setAdminMemoryToken } from '../utils/api';
 import { formatMoney } from '../utils/format';
 import { getPaymentStatusMeta } from '../utils/paymentHelpers';
@@ -353,6 +354,9 @@ export function AdminPage() {
     } catch {
       // ignore logout error
     }
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => {});
+    }
     try {
       window.sessionStorage.removeItem('obkd_ai_session_messages');
       window.sessionStorage.removeItem('obkd_ai_session_history');
@@ -374,11 +378,18 @@ export function AdminPage() {
       const body = isClaimMode
         ? { name: authName.trim(), email: authEmail.trim(), password: authPassword }
         : { email: authEmail.trim(), password: authPassword };
-      const res = await apiFetch<{ token: string; staff: StaffUser }>(endpoint, {
+      const res = await apiFetch<{
+        token: string;
+        staff: StaffUser;
+        supabaseSession?: { access_token: string; refresh_token: string } | null;
+      }>(endpoint, {
         method: 'POST',
         authScope: 'admin',
         body: JSON.stringify(body),
       });
+      if (res.supabaseSession && supabase) {
+        await supabase.auth.setSession(res.supabaseSession).catch(() => {});
+      }
       setAdminMemoryToken(res.token);
       setStaff(res.staff);
       setAdminProfile({ name: res.staff.name || '', email: res.staff.email || '', new_password: '' });
@@ -1558,11 +1569,18 @@ export function AdminPage() {
                   e.preventDefault();
                   setSavingProfile(true);
                   try {
-                    const res = await apiFetch<{ token: string; staff: StaffUser }>('/api/admin/auth/profile', {
+                    const res = await apiFetch<{
+                      token: string;
+                      staff: StaffUser;
+                      supabaseSession?: { access_token: string; refresh_token: string } | null;
+                    }>('/api/admin/auth/profile', {
                       method: 'PUT',
                       authScope: 'admin',
                       body: JSON.stringify(adminProfile),
                     });
+                    if (res.supabaseSession && supabase) {
+                      await supabase.auth.setSession(res.supabaseSession).catch(() => {});
+                    }
                     setAdminMemoryToken(res.token);
                     setStaff(res.staff);
                     setAdminProfile({ name: res.staff.name, email: res.staff.email, new_password: '' });
@@ -2010,7 +2028,7 @@ export function AdminPage() {
                         title: '',
                         slug: '',
                         description: '',
-                        image: '/src/assets/images/collection_summer_edit_1796040732728.jpg',
+                        image: '',
                         type: 'automatic',
                         rules: [{ field: 'price', operator: 'lt', value: 10000 }],
                         product_ids: [],

@@ -1,7 +1,5 @@
 import type { HeroSlide, HeroSliderSettings, HomepageSection } from '../types/store';
 
-export const DEFAULT_HERO_IMAGE = '/src/assets/images/hero_atelier_campaign_1796040730277.jpg';
-
 export const DEFAULT_HERO_SLIDER: HeroSliderSettings = {
   autoplay: true,
   speedMs: 5500,
@@ -25,8 +23,8 @@ export function resolveHeroBannerSources(
 } {
   const desktopRaw = String(slide?.heroBannerDesktop || '').trim();
   const mobileRaw = String(slide?.heroBannerMobile || '').trim();
-  const displayDesktop = desktopRaw || mobileRaw || '';
-  const displayMobile = mobileRaw || desktopRaw || '';
+  const displayDesktop = desktopRaw;
+  const displayMobile = mobileRaw;
   return {
     desktopRaw,
     mobileRaw,
@@ -137,7 +135,7 @@ export function normalizeHeroConfig(section?: Partial<HomepageSection> | null): 
       ? String(content.heroBannerDesktop || '')
       : content.image !== undefined
       ? String(content.image || '')
-      : DEFAULT_HERO_IMAGE;
+      : '';
   const topMobile =
     content.heroBannerMobile !== undefined ? String(content.heroBannerMobile || '') : '';
 

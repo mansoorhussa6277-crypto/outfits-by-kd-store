@@ -174,6 +174,7 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
     setAppliedDiscountCode,
     shippingZones,
     customer,
+    guestSessionId,
     settings,
     currency,
     clearCart,
@@ -356,7 +357,7 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
     apiFetch('/api/cart/sync', {
       method: 'POST',
       body: JSON.stringify({
-        session_id: localStorage.getItem('zayr_guest_sid') || email,
+        session_id: guestSessionId || email,
         email,
         phone,
         items: cart,
@@ -420,7 +421,7 @@ export function CheckoutPage({ onOrderComplete }: { onOrderComplete: (order: any
           notes,
           use_store_credit: useStoreCredit,
           idempotency_key: idempotencyKeyRef.current,
-          session_id: localStorage.getItem('zayr_guest_sid') || '',
+          session_id: guestSessionId || '',
           website_hp: honeypot,
           items: cart.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity })),
         }),
