@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, MessageCircle, RotateCcw, Truck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiFetch } from '../utils/api';
-import { hexToRgba, normalizeHeroConfig, resolveHeroBannerSources } from '../utils/themeDefaults';
+import { normalizeHeroConfig, resolveHeroBannerSources } from '../utils/themeDefaults';
 import { getReturnDays } from '../utils/returnPolicy';
 import { Button, ProductCard, ProductCardSkeleton, ProductImage, RatingStars, Skeleton, Tabs } from '../components/ui/DesignSystem';
 import type { BlogPost, HeroSlide, HomepageSection, Product, Review } from '../types/store';
@@ -104,10 +104,6 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
       : 'justify-center lg:justify-start';
 
   const { displayDesktop, displayMobile, isBothEmpty } = resolveHeroBannerSources(current);
-  const rawOverlay = (current.overlayColor || '').trim().toLowerCase();
-  const isLegacyDarkOverlay = !rawOverlay || rawOverlay === '#000000' || rawOverlay === '#0a0a0a';
-  const effectiveOverlayColor = isLegacyDarkOverlay ? '#FFFFFF' : current.overlayColor;
-  const effectiveOverlayOpacity = isLegacyDarkOverlay ? Math.min(45, current.overlayOpacity || 35) : current.overlayOpacity;
   const rawText = (current.textColor || '').trim().toLowerCase();
   const effectiveTextColor = !rawText || rawText === '#ffffff' || rawText === '#f2efe9' ? '#1F2937' : current.textColor;
 
@@ -159,13 +155,6 @@ function HeroBannerSlider({ section, navigate }: { section: HomepageSection; nav
           />
         </picture>
       )}
-
-      {/* Soft Light Overlay Scrim for Readability */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{ backgroundColor: hexToRgba(effectiveOverlayColor, effectiveOverlayOpacity) }}
-      />
-      <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-white/92 via-white/45 to-white/10" />
 
       {/* Slide Content: small label, heading, short line, solid charcoal button */}
       <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 md:px-[24px] lg:px-12">
@@ -443,7 +432,6 @@ export function HomePage() {
                             className="h-full w-full"
                             imgClassName="collection-desktop-tablet-img transition-transform duration-700 ease-out group-hover:scale-105"
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/55 to-transparent" />
                           <div className="absolute inset-x-4 bottom-4 sm:inset-x-5 sm:bottom-5">
                             <p className="text-sm sm:text-base font-semibold uppercase tracking-[0.08em] text-[#1F2937] leading-snug">
                               {col.title}

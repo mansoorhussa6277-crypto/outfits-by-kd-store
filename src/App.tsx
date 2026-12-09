@@ -128,7 +128,6 @@ function StoreRouter() {
       {themeBgImage && (
         <div className="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
           <img src={themeBgImage} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover object-center" />
-          <div className="absolute inset-0 bg-white/92" />
         </div>
       )}
       <StoreHeader />

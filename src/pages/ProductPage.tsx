@@ -379,7 +379,7 @@ export function ProductPage({ slug }: { slug: string }) {
                   type="button"
                   onClick={() => setActiveImageIdx(idx)}
                   className={`aspect-[3/4] w-20 shrink-0 overflow-hidden rounded-lg border cursor-pointer bg-[#F7F7F8] transition-all ${
-                    activeImageIdx === idx ? 'border-[#1F2937] ring-1 ring-[#1F2937]' : 'border-[#E8E8E8] opacity-75 hover:opacity-100'
+                    activeImageIdx === idx ? 'border-[#1F2937] ring-1 ring-[#1F2937]' : 'border-[#E8E8E8]'
                   }`}
                 >
                   <ProductImage

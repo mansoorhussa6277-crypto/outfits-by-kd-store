@@ -1475,7 +1475,7 @@ export function AdminProductsManager({
                         <img
                           src={form.frontImage}
                           alt="Live Front Preview"
-                          className="h-full w-full object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.12)]"
+                          className="h-full w-full object-contain"
                         />
                       ) : (
                         <div className="flex flex-col items-center justify-center text-center p-4 text-[#9CA3AF]">
@@ -1491,7 +1491,7 @@ export function AdminProductsManager({
                         <img
                           src={form.backImage || form.frontImage}
                           alt="Live Back Preview"
-                          className="h-full w-full object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.12)]"
+                          className="h-full w-full object-contain"
                         />
                       ) : (
                         <div className="flex flex-col items-center justify-center text-center p-4 text-[#9CA3AF]">

@@ -93,7 +93,7 @@ function TailoredGarmentSvg({ token, alt }: { token: string; alt: string }) {
     <div className="relative h-full w-full flex items-center justify-center select-none" aria-label={alt}>
       <svg
         viewBox="0 0 360 480"
-        className="h-full w-full drop-shadow-[0_12px_18px_rgba(24,20,16,0.12)]"
+        className="h-full w-full"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
@@ -610,16 +610,6 @@ export function CollectionShowcase({
             <span className="keep-round h-2 w-2 bg-[#9CA3AF] shrink-0" />
           </div>
 
-          {/* Subtle Gallery Spotlight Behind Center Dress */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-12 left-1/2 -translate-x-1/2 w-[320px] sm:w-[380px] lg:w-[440px] h-[300px] sm:h-[340px] lg:h-[390px]"
-            style={{
-              background:
-                'radial-gradient(ellipse at center, rgba(229,231,235,0.45) 0%, rgba(243,244,246,0.2) 46%, rgba(250,250,248,0) 74%)',
-            }}
-          />
-
           {/* Left / Right Carousel Arrow Buttons */}
           <button
             type="button"
@@ -638,16 +628,6 @@ export function CollectionShowcase({
             <ChevronRight className="h-4 w-4" />
           </button>
 
-          {/* Soft Floor Shadow Gradient at Bottom */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 w-[78%] max-w-[780px] h-10"
-            style={{
-              background:
-                'radial-gradient(ellipse at center, rgba(31,41,55,0.12) 0%, rgba(31,41,55,0.04) 55%, rgba(250,250,248,0) 78%)',
-            }}
-          />
-
           {/* Single Horizontal Line of Hanging Dresses */}
           <div className="relative h-full w-full">
             {dresses.map((dress, idx) => {
@@ -661,16 +641,7 @@ export function CollectionShowcase({
               const isWithinViewport = absOffset <= visibleRadius;
 
               const scale = absOffset === 0 ? 1 : absOffset === 1 ? 0.8 : absOffset === 2 ? 0.64 : 0.5;
-              const opacity = !isWithinViewport
-                ? 0
-                : absOffset === 0
-                ? 1
-                : absOffset === 1
-                ? 0.86
-                : absOffset === 2
-                ? 0.56
-                : 0.34;
-              const blurPx = absOffset <= 1 ? 0 : absOffset === 2 ? 0.7 : 1.5;
+              const opacity = isWithinViewport ? 1 : 0;
               const zIndex = isCenter && buyAnimPhase !== 'idle' ? 45 : 30 - absOffset * 7;
 
               // Center dress buy animation transform (transform & opacity only)
@@ -700,12 +671,11 @@ export function CollectionShowcase({
                     opacity: centerBuyOpacity,
                     transform: `translate3d(calc(-50% + ${slotTranslateX}px), 0, 0) scale(${scale}) ${centerBuyTransform}`,
                     transformOrigin: 'top center',
-                    filter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
                     transition: isWrapped
                       ? 'none'
                       : buyAnimPhase !== 'idle' && isCenter
                       ? 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease'
-                      : 'transform 620ms cubic-bezier(0.22, 1, 0.36, 1), opacity 520ms ease, filter 520ms ease',
+                      : 'transform 620ms cubic-bezier(0.22, 1, 0.36, 1), opacity 520ms ease',
                     pointerEvents: isWithinViewport ? 'auto' : 'none',
                   }}
                   className="absolute"
@@ -756,9 +726,6 @@ export function CollectionShowcase({
                             className="showcase-face showcase-face-front absolute inset-0 flex items-center justify-center"
                             style={{
                               opacity: prefersReducedMotion && isCenter && isFlipped ? 0 : 1,
-                              filter: isCenter
-                                ? 'drop-shadow(0 18px 24px rgba(24, 20, 16, 0.14))'
-                                : undefined,
                             }}
                           >
                             {shouldRenderMedia && (
@@ -775,9 +742,6 @@ export function CollectionShowcase({
                             className="showcase-face showcase-face-back absolute inset-0 flex items-center justify-center"
                             style={{
                               opacity: prefersReducedMotion ? (isCenter && isFlipped ? 1 : 0) : 1,
-                              filter: isCenter
-                                ? 'drop-shadow(0 28px 34px rgba(24, 20, 16, 0.22))'
-                                : undefined,
                             }}
                           >
                             {absOffset <= 1 && (

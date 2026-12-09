@@ -23,7 +23,6 @@ import {
   createDefaultHeroSlide,
   DEFAULT_HERO_IMAGE,
   DEFAULT_HERO_SLIDER,
-  hexToRgba,
   normalizeHeroConfig,
   resolveHeroBannerSources,
 } from '../../utils/themeDefaults';
@@ -454,11 +453,7 @@ export function ThemeCustomizer({
             </div>
 
             {previewSlide && (() => {
-              const rawOverlay = String(previewSlide.overlayColor || '').toLowerCase();
               const rawText = String(previewSlide.textColor || '').toLowerCase();
-              const normalizedOverlay = ['#000000', '#0a0a0a', '#121212', '#18181b', '#000'].includes(rawOverlay)
-                ? '#FFFFFF'
-                : previewSlide.overlayColor || '#FFFFFF';
               const normalizedText = ['#ffffff', '#f2efe9', '#faf9f6', '#fff'].includes(rawText)
                 ? '#1F2937'
                 : previewSlide.textColor || '#1F2937';
@@ -492,14 +487,6 @@ export function ThemeCustomizer({
                       aria-hidden="true"
                     />
                   )}
-                  <div
-                    className="absolute inset-0"
-                    style={{ backgroundColor: hexToRgba(normalizedOverlay, previewSlide.overlayOpacity) }}
-                  />
-                  <div
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-white/90 via-white/35 to-white/5"
-                    aria-hidden="true"
-                  />
                   <div
                     className={`relative z-10 w-full px-6 flex flex-col gap-2 ${
                       previewSlide.textAlign === 'center'
