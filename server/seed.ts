@@ -1,5 +1,16 @@
 import { getDb, syncProductExplicitColumns } from './db.ts';
 import { isSupabaseServerConfigured } from './supabase.ts';
+import {
+  buildBlogCoverSvgUrl,
+  buildDesktopHeroSvgUrl,
+  buildMobileHeroSvgUrl,
+  getStarterCollectionCoverImages,
+  getStarterProductSpecs,
+  getStarterReviewsSpec,
+  SHOWCASE_CUTOUT_ASSETS,
+  STUDIO_PHOTO_ASSETS,
+} from './dummyCatalog.ts';
+import { hasShowcaseSideColumn, saveShowcaseSideMap } from './showcaseSideStore.ts';
 
 function safeJsonParse<T>(raw: unknown, fallback: T): T {
   if (raw === null || raw === undefined) return fallback;
@@ -133,8 +144,8 @@ async function ensureEnhancementSeeds(): Promise<void> {
           }
           const nextSlide = {
             ...sl,
-            heroBannerDesktop: desk.startsWith('/src/assets/') ? '' : desk,
-            heroBannerMobile: mob.startsWith('/src/assets/') ? '' : mob,
+            heroBannerDesktop: desk.startsWith('/src/assets/') && !desk.startsWith('/src/assets/images/') ? '' : desk,
+            heroBannerMobile: mob.startsWith('/src/assets/') && !mob.startsWith('/src/assets/images/') ? '' : mob,
           };
           delete nextSlide.desktopImage;
           delete nextSlide.mobileImage;
@@ -149,9 +160,10 @@ async function ensureEnhancementSeeds(): Promise<void> {
             : parsed.image !== undefined
             ? String(parsed.image || '')
             : '';
-        parsed.heroBannerDesktop = rawDesk.startsWith('/src/assets/') ? '' : rawDesk;
+        parsed.heroBannerDesktop = rawDesk.startsWith('/src/assets/') && !rawDesk.startsWith('/src/assets/images/') ? '' : rawDesk;
         parsed.heroBannerMobile =
-          parsed.heroBannerMobile !== undefined && !String(parsed.heroBannerMobile).startsWith('/src/assets/')
+          parsed.heroBannerMobile !== undefined &&
+          !(String(parsed.heroBannerMobile).startsWith('/src/assets/') && !String(parsed.heroBannerMobile).startsWith('/src/assets/images/'))
             ? String(parsed.heroBannerMobile || '')
             : '';
       }
@@ -161,6 +173,125 @@ async function ensureEnhancementSeeds(): Promise<void> {
         .eq('id', hero.id);
     }
     await markMigrationDone('hero_banner_separate_fields_v1');
+  }
+
+  if (!(await isMigrationDone('upgrade_starter_svg_to_photos_v1'))) {
+    const isCartoonOrEmpty = (val: unknown) => {
+      const s = String(val || '').trim();
+      return !s || s.startsWith('svg:') || s.startsWith('data:image/svg+xml');
+    };
+
+    const { data: heroSec } = await db
+      .from('homepage_sections')
+      .select('id, content')
+      .eq('type', 'hero')
+      .maybeSingle();
+    if (heroSec) {
+      const parsed = safeJsonParse<Record<string, any>>(heroSec.content, {});
+      let heroChanged = false;
+      if (Array.isArray(parsed.slides) && parsed.slides.length > 0) {
+        parsed.slides = parsed.slides.map((sl: any, idx: number) => {
+          if (idx !== 0) return sl;
+          const next = { ...sl };
+          if (isCartoonOrEmpty(next.heroBannerDesktop)) {
+            next.heroBannerDesktop = buildDesktopHeroSvgUrl();
+            heroChanged = true;
+          }
+          if (isCartoonOrEmpty(next.heroBannerMobile)) {
+            next.heroBannerMobile = buildMobileHeroSvgUrl();
+            heroChanged = true;
+          }
+          return next;
+        });
+        if (heroChanged) {
+          parsed.heroBannerDesktop = parsed.slides[0]?.heroBannerDesktop || buildDesktopHeroSvgUrl();
+          parsed.heroBannerMobile = parsed.slides[0]?.heroBannerMobile || buildMobileHeroSvgUrl();
+        }
+      } else {
+        if (isCartoonOrEmpty(parsed.heroBannerDesktop)) {
+          parsed.heroBannerDesktop = buildDesktopHeroSvgUrl();
+          heroChanged = true;
+        }
+        if (isCartoonOrEmpty(parsed.heroBannerMobile)) {
+          parsed.heroBannerMobile = buildMobileHeroSvgUrl();
+          heroChanged = true;
+        }
+      }
+      if (heroChanged) {
+        await db
+          .from('homepage_sections')
+          .update({ content: JSON.stringify(parsed), updated_at: new Date().toISOString() })
+          .eq('id', heroSec.id);
+      }
+    }
+
+    const coverMap = getStarterCollectionCoverImages();
+    const { data: cols } = await db.from('collections').select('id, slug, image');
+    for (const c of cols || []) {
+      const photoUrl = coverMap[String(c.slug)];
+      if (photoUrl && isCartoonOrEmpty(c.image)) {
+        await db.from('collections').update({ image: photoUrl }).eq('id', c.id);
+      }
+    }
+
+    const showcasePhotoByKey: Record<string, string> = {
+      'kd-charcoal-sherwani-01': STUDIO_PHOTO_ASSETS.charcoalTunic,
+      'kd-espresso-waistcoat-02': STUDIO_PHOTO_ASSETS.espressoWaistcoat,
+      'kd-ivory-linen-03': STUDIO_PHOTO_ASSETS.oliveLinen,
+      'kd-champagne-silk-04': STUDIO_PHOTO_ASSETS.champagneSilk,
+      'kd-olive-egyptian-05': STUDIO_PHOTO_ASSETS.oliveLinen,
+      'kd-sandstone-kaftan-06': STUDIO_PHOTO_ASSETS.espressoWaistcoat,
+      'kd-slate-indigo-07': STUDIO_PHOTO_ASSETS.charcoalTunic,
+    };
+    const { data: showRows } = await db.from('showcase_items').select('id, key, front_image, back_image');
+    for (const sr of showRows || []) {
+      const replacement = showcasePhotoByKey[String(sr.key)] || STUDIO_PHOTO_ASSETS.charcoalTunic;
+      const updatePatch: Record<string, any> = {};
+      if (isCartoonOrEmpty(sr.front_image)) updatePatch.front_image = replacement;
+      if (isCartoonOrEmpty(sr.back_image)) updatePatch.back_image = replacement;
+      if (Object.keys(updatePatch).length > 0) {
+        await db.from('showcase_items').update(updatePatch).eq('id', sr.id);
+      }
+    }
+
+    const specsBySlug = new Map(getStarterProductSpecs().map((s) => [s.slug, s]));
+    const { data: prodRows } = await db.from('products').select('id, slug, front_image, back_image');
+    for (const pr of prodRows || []) {
+      const sp = specsBySlug.get(String(pr.slug));
+      if (!sp) continue;
+      const patch: Record<string, any> = {};
+      if (isCartoonOrEmpty(pr.front_image)) patch.front_image = sp.front_image;
+      if (isCartoonOrEmpty(pr.back_image)) patch.back_image = sp.back_image;
+      if (Object.keys(patch).length > 0) {
+        await db.from('products').update(patch).eq('id', pr.id);
+      }
+      const { data: imgRows } = await db
+        .from('product_images')
+        .select('id, url, position')
+        .eq('product_id', pr.id)
+        .order('position', { ascending: true });
+      for (const im of imgRows || []) {
+        if (isCartoonOrEmpty(im.url)) {
+          await db
+            .from('product_images')
+            .update({ url: Number(im.position) > 0 ? sp.back_image : sp.front_image })
+            .eq('id', im.id);
+        }
+      }
+    }
+
+    const { data: blogRows } = await db.from('blog_posts').select('id, slug, cover_image');
+    for (const br of blogRows || []) {
+      if (isCartoonOrEmpty(br.cover_image)) {
+        const nextCover =
+          String(br.slug).includes('leather') || String(br.slug).includes('peshawari')
+            ? buildBlogCoverSvgUrl('leather')
+            : buildBlogCoverSvgUrl('cotton');
+        await db.from('blog_posts').update({ cover_image: nextCover }).eq('id', br.id);
+      }
+    }
+
+    await markMigrationDone('upgrade_starter_svg_to_photos_v1');
   }
 
   const { count: sectionsCount } = await db
@@ -179,8 +310,8 @@ async function ensureEnhancementSeeds(): Promise<void> {
           ctaUrl: '/collections/all',
           secondaryText: 'New Arrivals',
           secondaryUrl: '/collections/new-arrivals',
-          heroBannerDesktop: '',
-          heroBannerMobile: '',
+          heroBannerDesktop: buildDesktopHeroSvgUrl(),
+          heroBannerMobile: buildMobileHeroSvgUrl(),
           eyebrow: 'Autumn / Summer Atelier Edit',
         }),
         position: 1,
@@ -321,14 +452,28 @@ async function ensureCategoriesAndShowcaseSeed(): Promise<void> {
     );
   }
 
+  const starterCutoutsByKey: Record<string, { side: string; front: string; back: string }> = {
+    'kd-charcoal-sherwani-01': SHOWCASE_CUTOUT_ASSETS.charcoal,
+    'kd-espresso-waistcoat-02': SHOWCASE_CUTOUT_ASSETS.espresso,
+    'kd-olive-egyptian-05': SHOWCASE_CUTOUT_ASSETS.olive,
+    'kd-champagne-silk-04': SHOWCASE_CUTOUT_ASSETS.champagne,
+    'kd-ivory-linen-03': SHOWCASE_CUTOUT_ASSETS.ivory,
+    'kd-slate-indigo-07': SHOWCASE_CUTOUT_ASSETS.slate,
+    'kd-sandstone-kaftan-06': {
+      side: SHOWCASE_CUTOUT_ASSETS.champagne.side,
+      front: SHOWCASE_CUTOUT_ASSETS.champagne.front,
+      back: SHOWCASE_CUTOUT_ASSETS.ivory.back,
+    },
+  };
+
+  const hasSideCol = await hasShowcaseSideColumn();
   const { count: showcaseCount } = await db.from('showcase_items').select('*', { count: 'exact', head: true });
   if (!showcaseCount || showcaseCount === 0) {
     const defaults = [
       {
         key: 'kd-charcoal-sherwani-01',
         title: 'Nocturne Charcoal Tunic',
-        front: 'svg:garment:charcoal-front',
-        back: 'svg:garment:charcoal-back',
+        cutout: starterCutoutsByKey['kd-charcoal-sherwani-01'],
         price: 16500,
         sale: 13800,
         fabric: 'Handwoven Wool-Blend Tweed',
@@ -339,8 +484,7 @@ async function ensureCategoriesAndShowcaseSeed(): Promise<void> {
       {
         key: 'kd-espresso-waistcoat-02',
         title: 'Roast Espresso Layered Ensemble',
-        front: 'svg:garment:espresso-front',
-        back: 'svg:garment:espresso-back',
+        cutout: starterCutoutsByKey['kd-espresso-waistcoat-02'],
         price: 18900,
         sale: null,
         fabric: 'Pure Tropical Wool & Raw Cotton',
@@ -349,34 +493,9 @@ async function ensureCategoriesAndShowcaseSeed(): Promise<void> {
         center: 0,
       },
       {
-        key: 'kd-ivory-linen-03',
-        title: 'Alabaster Washed Linen Kurta',
-        front: 'svg:garment:ivory-front',
-        back: 'svg:garment:ivory-back',
-        price: 9800,
-        sale: 8200,
-        fabric: '100% Washed European Flax Linen',
-        sizes: ['XS', 'S', 'M', 'L', 'XL'],
-        desc: 'Breathable long-line linen silhouette washed with studio enzymes for effortless drape through warm afternoons.',
-        center: 0,
-      },
-      {
-        key: 'kd-champagne-silk-04',
-        title: 'Zardozi Champagne Raw Silk Kurta',
-        front: 'svg:garment:champagne-front',
-        back: 'svg:garment:champagne-back',
-        price: 21500,
-        sale: 18400,
-        fabric: 'Pure Mulberry Raw Silk',
-        sizes: ['XS', 'S', 'M', 'L'],
-        desc: 'Luminous champagne raw silk embroidered along the collar and placket in fine tonal resham, tailored with a sculpted back keyhole.',
-        center: 1,
-      },
-      {
         key: 'kd-olive-egyptian-05',
         title: 'Forest Olive Atelier Kurta',
-        front: 'svg:garment:olive-front',
-        back: 'svg:garment:olive-back',
+        cutout: starterCutoutsByKey['kd-olive-egyptian-05'],
         price: 11200,
         sale: null,
         fabric: 'Long-Staple Giza Egyptian Cotton',
@@ -385,22 +504,31 @@ async function ensureCategoriesAndShowcaseSeed(): Promise<void> {
         center: 0,
       },
       {
-        key: 'kd-sandstone-kaftan-06',
-        title: 'Dune Zari Organza Kaftan',
-        front: 'svg:garment:sandstone-front',
-        back: 'svg:garment:sandstone-back',
-        price: 17400,
-        sale: 14900,
-        fabric: 'Silk Organza with Tissue Lining',
+        key: 'kd-champagne-silk-04',
+        title: 'Zardozi Champagne Raw Silk Kurta',
+        cutout: starterCutoutsByKey['kd-champagne-silk-04'],
+        price: 21500,
+        sale: 18400,
+        fabric: 'Pure Mulberry Raw Silk',
         sizes: ['XS', 'S', 'M', 'L'],
-        desc: 'Weightless sandstone organza kaftan trimmed with antique gold zari along the neckline, cuffs, and airy ankle-sweeping hem.',
+        desc: 'Luminous champagne raw silk embroidered along the collar and placket in fine tonal resham, tailored with a sculpted back keyhole.',
+        center: 1,
+      },
+      {
+        key: 'kd-ivory-linen-03',
+        title: 'Alabaster Washed Linen Kurta',
+        cutout: starterCutoutsByKey['kd-ivory-linen-03'],
+        price: 9800,
+        sale: 8200,
+        fabric: '100% Washed European Flax Linen',
+        sizes: ['XS', 'S', 'M', 'L', 'XL'],
+        desc: 'Breathable long-line linen silhouette washed with studio enzymes for effortless drape through warm afternoons.',
         center: 0,
       },
       {
         key: 'kd-slate-indigo-07',
         title: 'Indigo Loom Raw Cotton Dress',
-        front: 'svg:garment:slate-front',
-        back: 'svg:garment:slate-back',
+        cutout: starterCutoutsByKey['kd-slate-indigo-07'],
         price: 12400,
         sale: null,
         fabric: 'Hand-Spun Khaddar Cotton',
@@ -408,26 +536,75 @@ async function ensureCategoriesAndShowcaseSeed(): Promise<void> {
         desc: 'Deep slate-indigo woven dress with pleated shoulder yoke, tonal topstitching, and relaxed drape designed for quiet evenings.',
         center: 0,
       },
+      {
+        key: 'kd-sandstone-kaftan-06',
+        title: 'Dune Zari Organza Kaftan',
+        cutout: starterCutoutsByKey['kd-sandstone-kaftan-06'],
+        price: 17400,
+        sale: 14900,
+        fabric: 'Silk Organza with Tissue Lining',
+        sizes: ['XS', 'S', 'M', 'L'],
+        desc: 'Weightless sandstone organza kaftan trimmed with antique zari along the neckline, cuffs, and airy ankle-sweeping hem.',
+        center: 0,
+      },
     ];
 
+    const sideUpdates: Record<string, string> = {};
     await db.from('showcase_items').upsert(
-      defaults.map((d, idx) => ({
-        key: d.key,
-        product_id: null,
-        title: d.title,
-        front_image: d.front,
-        back_image: d.back,
-        price: d.price,
-        sale_price: d.sale,
-        fabric: d.fabric,
-        sizes: JSON.stringify(d.sizes),
-        description: d.desc,
-        is_active: 1,
-        is_center: d.center,
-        sort_order: idx,
-      })),
+      defaults.map((d, idx) => {
+        sideUpdates[d.key] = d.cutout.side;
+        const row: Record<string, any> = {
+          key: d.key,
+          product_id: null,
+          title: d.title,
+          front_image: d.cutout.front,
+          back_image: d.cutout.back,
+          price: d.price,
+          sale_price: d.sale,
+          fabric: d.fabric,
+          sizes: JSON.stringify(d.sizes),
+          description: d.desc,
+          is_active: 1,
+          is_center: d.center,
+          sort_order: idx,
+        };
+        if (hasSideCol) row.side_image = d.cutout.side;
+        return row;
+      }),
       { onConflict: 'key', ignoreDuplicates: true }
     );
+    await saveShowcaseSideMap(sideUpdates);
+    await markMigrationDone('upgrade_showcase_transparent_cutouts_v1');
+  } else if (!(await isMigrationDone('upgrade_showcase_transparent_cutouts_v1'))) {
+    const { data: existingRows } = await db
+      .from('showcase_items')
+      .select('id, key, front_image, back_image');
+    const sideUpdates: Record<string, string> = {};
+    for (const r of existingRows || []) {
+      const k = String(r.key || '');
+      const cutout = starterCutoutsByKey[k];
+      if (!cutout) continue;
+      // Only upgrade starter rows still pointing to opaque .jpg / svg assets (never overwrite admin-uploaded custom photos)
+      const isStarterMedia =
+        !r.front_image ||
+        String(r.front_image).startsWith('/src/assets/images/garment_') ||
+        String(r.front_image).startsWith('svg:') ||
+        String(r.front_image).startsWith('data:image/svg');
+      if (isStarterMedia) {
+        const patch: Record<string, any> = {
+          front_image: cutout.front,
+          back_image: cutout.back,
+          updated_at: new Date().toISOString(),
+        };
+        if (hasSideCol) patch.side_image = cutout.side;
+        await db.from('showcase_items').update(patch).eq('id', r.id);
+        sideUpdates[k] = cutout.side;
+      }
+    }
+    if (Object.keys(sideUpdates).length > 0) {
+      await saveShowcaseSideMap(sideUpdates);
+    }
+    await markMigrationDone('upgrade_showcase_transparent_cutouts_v1');
   }
 }
 
@@ -438,6 +615,187 @@ async function syncAllProductsExplicitColumnsOnce(): Promise<void> {
     await syncProductExplicitColumns(r.id);
   }
   await markMigrationDone('products_explicit_columns_sync_v1');
+}
+
+async function ensureStarterProductsSeed(): Promise<void> {
+  if (await isMigrationDone('starter_products_seed_v1')) return;
+  const db = getDb();
+
+  const { count: prodCount } = await db
+    .from('products')
+    .select('*', { count: 'exact', head: true });
+
+  if (prodCount && prodCount > 0) {
+    await markMigrationDone('starter_products_seed_v1');
+    return;
+  }
+
+  const specs = getStarterProductSpecs();
+  const { data: cols } = await db.from('collections').select('id, slug, image');
+  const colBySlug = new Map<string, { id: number; image: string }>(
+    (cols || []).map((c: any) => [String(c.slug), { id: Number(c.id), image: String(c.image || '') }])
+  );
+
+  const coverMap = getStarterCollectionCoverImages();
+  for (const [slug, coverUrl] of Object.entries(coverMap)) {
+    const col = colBySlug.get(slug);
+    if (col && !col.image) {
+      await db.from('collections').update({ image: coverUrl }).eq('id', col.id);
+    }
+  }
+
+  const blogUpdates: Array<[string, string]> = [
+    ['gulberg-workshop-egyptian-cotton', buildBlogCoverSvgUrl('cotton')],
+    ['hand-burnished-peshawari-footwear', buildBlogCoverSvgUrl('leather')],
+  ];
+  for (const [slug, coverUrl] of blogUpdates) {
+    await db
+      .from('blog_posts')
+      .update({ cover_image: coverUrl })
+      .eq('slug', slug)
+      .or('cover_image.is.null,cover_image.eq.');
+  }
+
+  const slugToProductId = new Map<string, number>();
+  const saleEndsAt = new Date(Date.now() + 1000 * 60 * 60 * 72).toISOString();
+
+  for (const sp of specs) {
+    const { data: existing } = await db
+      .from('products')
+      .select('id')
+      .eq('slug', sp.slug)
+      .maybeSingle();
+
+    let productId = existing ? Number(existing.id) : 0;
+    if (!productId) {
+      const { data: inserted, error: insErr } = await db
+        .from('products')
+        .insert({
+          title: sp.title,
+          name: sp.title,
+          slug: sp.slug,
+          description: sp.description,
+          vendor: sp.vendor,
+          product_type: sp.product_type,
+          category: sp.product_type,
+          tags: JSON.stringify(sp.tags),
+          status: 'active',
+          seo_title: `${sp.title} | Outfits By KD`,
+          seo_description: sp.description,
+          is_featured: sp.is_featured,
+          is_new: sp.is_new,
+          sale_ends_at: sp.compare_at_price ? saleEndsAt : null,
+          fit_note: sp.fit_note,
+          care_instructions: sp.care_instructions,
+          image_fit: sp.image_fit,
+          fabric: sp.fabric,
+          colors: JSON.stringify(sp.colors),
+          front_image: sp.front_image,
+          back_image: sp.back_image,
+          show_in_showcase: sp.show_in_showcase,
+          sort_order: sp.sort_order,
+        })
+        .select('id')
+        .single();
+      if (insErr || !inserted) continue;
+      productId = Number(inserted.id);
+
+      const { data: imgs } = await db
+        .from('product_images')
+        .insert([
+          { product_id: productId, url: sp.front_image, alt_text: `${sp.title} — Front`, position: 0, focal_x: 50, focal_y: 0 },
+          { product_id: productId, url: sp.back_image, alt_text: `${sp.title} — Back`, position: 1, focal_x: 50, focal_y: 0 },
+        ])
+        .select('id');
+      const primaryImgId = imgs?.[0]?.id ?? null;
+
+      const { data: opt1Row } = await db
+        .from('product_options')
+        .insert({ product_id: productId, name: sp.option1_name, position: 0 })
+        .select('id')
+        .single();
+      if (opt1Row) {
+        await db.from('product_option_values').insert(
+          sp.option1_values.map((val) => ({ option_id: opt1Row.id, value: val }))
+        );
+      }
+
+      const { data: opt2Row } = await db
+        .from('product_options')
+        .insert({ product_id: productId, name: sp.option2_name, position: 1 })
+        .select('id')
+        .single();
+      if (opt2Row) {
+        await db.from('product_option_values').insert(
+          sp.option2_values.map((val) => ({ option_id: opt2Row.id, value: val }))
+        );
+      }
+
+      const variantsToInsert: any[] = [];
+      for (let i = 0; i < sp.option1_values.length; i++) {
+        const opt1 = sp.option1_values[i];
+        for (let j = 0; j < sp.option2_values.length; j++) {
+          const opt2 = sp.option2_values[j];
+          variantsToInsert.push({
+            product_id: productId,
+            sku: `${sp.skuPrefix}-${opt1.replace(/\s+/g, '')}-${opt2.slice(0, 3).toUpperCase()}`,
+            price: sp.price,
+            compare_at_price: sp.compare_at_price,
+            cost: Math.round(sp.price * 0.55),
+            stock_quantity: i === sp.option1_values.length - 1 && j === 1 ? 3 : 14,
+            weight: sp.weight,
+            option1: opt1,
+            option2: opt2,
+            image_id: primaryImgId,
+            allow_backorder: 0,
+            track_inventory: 1,
+          });
+        }
+      }
+      if (variantsToInsert.length > 0) {
+        await db.from('product_variants').insert(variantsToInsert);
+      }
+
+      for (const [idx, cSlug] of sp.collectionSlugs.entries()) {
+        const col = colBySlug.get(cSlug);
+        if (col) {
+          await db.from('collection_products').upsert(
+            { collection_id: col.id, product_id: productId, position: sp.sort_order + idx },
+            { onConflict: 'collection_id,product_id', ignoreDuplicates: true }
+          );
+        }
+      }
+
+      await syncProductExplicitColumns(productId);
+    }
+    slugToProductId.set(sp.slug, productId);
+  }
+
+  const { count: revCount } = await db.from('reviews').select('*', { count: 'exact', head: true });
+  if (!revCount || revCount === 0) {
+    const revRows = getStarterReviewsSpec()
+      .map((r) => {
+        const pid = slugToProductId.get(r.productSlug);
+        if (!pid) return null;
+        return {
+          product_id: pid,
+          customer_id: null,
+          author_name: r.author_name,
+          rating: r.rating,
+          title: r.title,
+          body: r.body,
+          photos: '[]',
+          status: 'approved',
+          verified_purchase: r.verified_purchase,
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null);
+    if (revRows.length > 0) {
+      await db.from('reviews').insert(revRows);
+    }
+  }
+
+  await markMigrationDone('starter_products_seed_v1');
 }
 
 export async function seedDatabaseIfEmpty(): Promise<void> {
@@ -454,6 +812,7 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
     await ensureEnhancementSeeds();
     await ensurePaymentFlowMigration();
     await ensureCategoriesAndShowcaseSeed();
+    await ensureStarterProductsSeed();
     await syncAllProductsExplicitColumnsOnce();
     return;
   }
@@ -746,7 +1105,7 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
           excerpt: 'Why yarn twist, breathable weave density, and pre-washing make all the difference in Pakistani summer tailoring.',
           content:
             'Every kurta at Outfits By KD begins with fabric selection long before a pattern is traced. In climates where daytime temperatures cross 40°C, synthetic blends trap heat while overly sheer weaves lose collar structure after a single wash.\n\nWe source two-ply 120s long-staple cotton that breathes naturally while holding a crisp mandarin neckline. Each bolt is enzyme-washed in small batches so shrinkage happens in our studio, never in your wardrobe.',
-          cover_image: '',
+          cover_image: buildBlogCoverSvgUrl('cotton'),
           author: 'Outfits By KD Editorial',
           seo_title: 'Egyptian Cotton Guide | Outfits By KD Journal',
           seo_description: 'How we select breathable cotton for warm-weather Pakistani kurtas.',
@@ -757,7 +1116,7 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
           excerpt: 'Pairing traditional vegetable-tanned leather craft with modern orthopedic cushioning for all-day comfort.',
           content:
             'Traditional Peshawari chappals are celebrated for their silhouette, yet stiff soles often require weeks to break in. Working alongside master cordwainers, we re-engineered the footbed with dual-density EVA cushioning beneath vegetable-tanned cowhide.\n\nFinished with solid cast brass buckles and wax-burnished edges, every pair develops a rich patina tailored to the wearer.',
-          cover_image: '',
+          cover_image: buildBlogCoverSvgUrl('leather'),
           author: 'Tariq Mahmood',
           seo_title: 'Artisanal Peshawari Leather Craft | Outfits By KD',
           seo_description: 'How our cordwainers craft cushioned full-grain leather sandals.',
@@ -815,4 +1174,5 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
   await ensureEnhancementSeeds();
   await ensurePaymentFlowMigration();
   await ensureCategoriesAndShowcaseSeed();
+  await ensureStarterProductsSeed();
 }

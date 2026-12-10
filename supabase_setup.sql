@@ -115,6 +115,7 @@ CREATE TABLE IF NOT EXISTS public.showcase_items (
   title TEXT NOT NULL,
   front_image TEXT NOT NULL DEFAULT '',
   back_image TEXT NOT NULL DEFAULT '',
+  side_image TEXT NOT NULL DEFAULT '',
   price INTEGER NOT NULL DEFAULT 0,
   sale_price INTEGER,
   fabric TEXT NOT NULL DEFAULT '',

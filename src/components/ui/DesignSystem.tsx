@@ -275,39 +275,26 @@ export function ProductImage({
   const failed = Boolean(src && failedSrc === src);
 
   if (src && src.startsWith('svg:')) {
-    const kind = src.replace('svg:', '');
+    const kind = src.replace('svg:', '').toLowerCase();
+    const fallbackPhoto = kind.includes('waistcoat')
+      ? '/src/assets/images/garment_espresso_waistcoat_1796932377177.jpg'
+      : kind.includes('tote') || kind.includes('chappal') || kind.includes('shawl')
+      ? '/src/assets/images/artisanal_leather_shawl_craft_1796932377362.jpg'
+      : kind.includes('silk') || kind.includes('champagne')
+      ? '/src/assets/images/garment_champagne_silk_1796932375685.jpg'
+      : '/src/assets/images/garment_charcoal_tunic_1796932376341.jpg';
     return (
-      <div className={`relative flex flex-col items-center justify-center bg-[#F7F7F8] text-[#1F2937] overflow-hidden ${className}`}>
-        <svg viewBox="0 0 240 180" className="w-3/4 h-3/4 text-[#374151]" fill="none" stroke="currentColor" strokeWidth="1.5">
-          {kind === 'wool-waistcoat' ? (
-            <>
-              <path d="M80 28 L104 22 L120 46 L136 22 L160 28 L174 62 L162 146 L120 156 L78 146 L66 62 Z" fill="#FFFFFF" />
-              <path d="M120 46 L120 156" />
-              <circle cx="120" cy="72" r="2" fill="currentColor" />
-              <circle cx="120" cy="94" r="2" fill="currentColor" />
-              <circle cx="120" cy="116" r="2" fill="currentColor" />
-              <path d="M84 102 H108 V124 H84 Z" />
-              <path d="M132 102 H156 V124 H132 Z" />
-            </>
-          ) : kind === 'studio-tote' ? (
-            <>
-              <path d="M96 58 C96 28 144 28 144 58" stroke="#1F2937" strokeWidth="2.5" />
-              <path d="M72 58 H168 L176 150 H64 Z" fill="#FFFFFF" />
-              <path d="M64 82 H176" strokeDasharray="3 3" stroke="#6B7280" />
-              <rect x="104" y="98" width="32" height="22" stroke="#1F2937" />
-            </>
-          ) : (
-            <>
-              <path d="M92 28 L120 38 L148 28 L184 52 L170 86 L154 78 L154 152 L86 152 L86 78 L70 86 L56 52 Z" fill="#FFFFFF" />
-              <path d="M104 26 Q120 34 136 26 L136 36 Q120 44 104 36 Z" fill="#F3F4F6" />
-              <path d="M120 38 V96" />
-              <circle cx="120" cy="54" r="1.8" fill="currentColor" />
-              <circle cx="120" cy="72" r="1.8" fill="currentColor" />
-              <circle cx="120" cy="90" r="1.8" fill="currentColor" />
-            </>
-          )}
-        </svg>
-        <span className="mt-1 text-[10px] uppercase tracking-[0.14em] text-[#6B7280] font-mono">Atelier Pattern Edition</span>
+      <div className={`relative overflow-hidden bg-[#F7F7F8] ${className}`}>
+        <img
+          src={fallbackPhoto}
+          alt={alt}
+          width={width}
+          height={height}
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className={`h-full w-full ${fit === 'contain' ? 'object-contain p-2' : 'object-cover'} ${imgClassName}`}
+        />
       </div>
     );
   }

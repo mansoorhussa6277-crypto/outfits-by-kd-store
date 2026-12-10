@@ -247,18 +247,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Verify cart prices & stock against server when opening bag or navigating
   useEffect(() => {
     if (cart.length === 0) return;
+    const dbItems = cart.filter((c) => c.variant_id > 0);
+    if (dbItems.length === 0) return;
     apiFetch<{ items: CartItem[] }>('/api/cart/verify', {
       method: 'POST',
-      body: JSON.stringify({ items: cart.map((c) => ({ variant_id: c.variant_id, quantity: c.quantity })) }),
+      body: JSON.stringify({ items: dbItems.map((c) => ({ variant_id: c.variant_id, quantity: c.quantity })) }),
     })
       .then((res) => {
         if (Array.isArray(res.items)) {
+          const customItems = cart.filter((c) => c.variant_id <= 0);
+          const merged = [...res.items, ...customItems];
           const changed =
-            res.items.length !== cart.length ||
-            res.items.some((item, idx) => item.price !== cart[idx]?.price || item.quantity !== cart[idx]?.quantity);
+            merged.length !== cart.length ||
+            merged.some((item, idx) => item.price !== cart[idx]?.price || item.quantity !== cart[idx]?.quantity);
           if (changed) {
-            setCart(res.items);
-            syncCartToServer({ items: res.items });
+            setCart(merged);
+            syncCartToServer({ items: merged });
           }
         }
       })
@@ -331,7 +335,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       const variantTitle = [variant.option1, variant.option2, variant.option3].filter(Boolean).join(' / ');
-      const image = product.images[0]?.url || 'svg:mandarin-shirt';
+      const image = product.images[0]?.url || '/src/assets/images/garment_charcoal_tunic_1796932376341.jpg';
 
       const newItem: CartItem = {
         product_id: product.id,

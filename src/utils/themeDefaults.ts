@@ -271,3 +271,44 @@ export async function compressFileToWebP(
   ctx.drawImage(img, 0, 0, width, height);
   return canvasToCompressedWebP(canvas, maxBytes);
 }
+
+/**
+ * Inspects an uploaded image file on an offscreen HTML5 Canvas to detect whether
+ * it contains genuine alpha-channel transparency (transparent cutout PNG/WebP).
+ */
+export async function inspectImageTransparency(file: File): Promise<boolean> {
+  if (file.type === 'image/jpeg' || file.type === 'image/jpg') return false;
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read file for transparency check.'));
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Invalid image file.'));
+    el.src = dataUrl;
+  });
+
+  const maxDim = 256;
+  const scale = Math.min(1, maxDim / Math.max(1, img.width, img.height));
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  const pixels = ctx.getImageData(0, 0, w, h).data;
+  for (let i = 3; i < pixels.length; i += 4) {
+    if (pixels[i] < 245) {
+      return true;
+    }
+  }
+  return false;
+}
+

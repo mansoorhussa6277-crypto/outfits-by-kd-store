@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
 import { formatMoney } from '../../utils/format';
-import { compressFileToWebP } from '../../utils/themeDefaults';
+import { compressFileToWebP, inspectImageTransparency } from '../../utils/themeDefaults';
 import type { AdminShowcaseItem, Product, ShowcaseDress } from '../../types/store';
 import { CollectionShowcase } from '../storefront/CollectionShowcase';
 import {
@@ -62,9 +62,11 @@ export function AdminShowcaseManager({
 
   // Edit / Create custom showcase look modal
   const [editingLook, setEditingLook] = useState<AdminShowcaseItem | null>(null);
-  const [lookUploading, setLookUploading] = useState<'front' | 'back' | null>(null);
+  const [lookUploading, setLookUploading] = useState<'side' | 'front' | 'back' | null>(null);
+  const [sideTransparencyWarn, setSideTransparencyWarn] = useState(false);
   const [frontTransparencyWarn, setFrontTransparencyWarn] = useState(false);
   const [backTransparencyWarn, setBackTransparencyWarn] = useState(false);
+  const sideInputRef = useRef<HTMLInputElement>(null);
   const frontInputRef = useRef<HTMLInputElement>(null);
   const backInputRef = useRef<HTMLInputElement>(null);
 
@@ -84,6 +86,7 @@ export function AdminShowcaseManager({
       activeItems.map((it) => ({
         id: it.key || `show-${it.id}`,
         name: it.title,
+        sideImage: it.side_image || it.front_image,
         frontImage: it.front_image,
         backImage: it.back_image || it.front_image,
         price: Number(it.price || 0),
@@ -211,35 +214,43 @@ export function AdminShowcaseManager({
     }
   };
 
-  const handleUploadLookImage = async (file: File, side: 'front' | 'back') => {
+  const handleUploadLookImage = async (file: File, viewSlot: 'side' | 'front' | 'back') => {
     if (!file.type.startsWith('image/')) {
       showToast('Please select a valid image file (PNG, WebP, or JPG).', 'error');
       return;
     }
-    setLookUploading(side);
+    setLookUploading(viewSlot);
     try {
-      const compressed = await compressFileToWebP(file, {
-        maxWidth: 1100,
-        maxHeight: 1500,
-        maxBytes: 100 * 1024,
-      });
+      const [canvasHasAlpha, compressed] = await Promise.all([
+        inspectImageTransparency(file).catch(() => false),
+        compressFileToWebP(file, {
+          maxWidth: 1100,
+          maxHeight: 1500,
+          maxBytes: 120 * 1024,
+        }),
+      ]);
       const res = await apiFetch<{ url: string; hasTransparency?: boolean }>('/api/admin/upload', {
         method: 'POST',
         authScope: 'admin',
         body: JSON.stringify({ dataUrl: compressed.dataUrl, category: 'product' }),
       });
-      const warn = res.hasTransparency === false;
-      if (side === 'front') setFrontTransparencyWarn(warn);
+      const hasAlpha = canvasHasAlpha || Boolean(res.hasTransparency);
+      const warn = !hasAlpha;
+      if (viewSlot === 'side') setSideTransparencyWarn(warn);
+      else if (viewSlot === 'front') setFrontTransparencyWarn(warn);
       else setBackTransparencyWarn(warn);
+
+      const fieldName = viewSlot === 'side' ? 'side_image' : viewSlot === 'front' ? 'front_image' : 'back_image';
       setEditingLook((prev) =>
         prev
           ? {
               ...prev,
-              [side === 'front' ? 'front_image' : 'back_image']: res.url,
+              [fieldName]: res.url,
             }
           : prev
       );
-      showToast(`${side === 'front' ? 'Front' : 'Back'} image compressed to WebP & uploaded`, 'success');
+      const label = viewSlot === 'side' ? 'Side' : viewSlot === 'front' ? 'Front' : 'Back';
+      showToast(`${label} image uploaded`, 'success');
     } catch (err: any) {
       showToast(err?.message || 'Upload failed', 'error');
     } finally {
@@ -332,6 +343,7 @@ export function AdminShowcaseManager({
               variant="outline"
               size="sm"
               onClick={() => {
+                setSideTransparencyWarn(false);
                 setFrontTransparencyWarn(false);
                 setBackTransparencyWarn(false);
                 setEditingLook({
@@ -339,6 +351,7 @@ export function AdminShowcaseManager({
                   key: `custom-${Date.now()}`,
                   product_id: null,
                   title: '',
+                  side_image: '',
                   front_image: '',
                   back_image: '',
                   price: 0,
@@ -543,6 +556,7 @@ export function AdminShowcaseManager({
                         size="sm"
                         variant="outline"
                         onClick={() => {
+                          setSideTransparencyWarn(false);
                           setFrontTransparencyWarn(false);
                           setBackTransparencyWarn(false);
                           setEditingLook({ ...item });
@@ -689,8 +703,8 @@ export function AdminShowcaseManager({
         open={Boolean(editingLook)}
         onClose={() => setEditingLook(null)}
         title={editingLook?.id ? `Edit Showcase Look — ${editingLook.title}` : 'Add Custom Showcase Look'}
-        subtitle="Both Front and Back images are required for the 3D showcase flip."
-        maxWidth="max-w-2xl"
+        subtitle="Upload transparent PNG/WebP cutouts (with wooden hanger + top hook) for Side, Front, and Back views."
+        maxWidth="max-w-3xl"
       >
         {editingLook && (
           <form onSubmit={handleSaveLookModal} className="space-y-5">
@@ -702,7 +716,51 @@ export function AdminShowcaseManager({
               placeholder="e.g. Zardozi Champagne Raw Silk Kurta"
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {/* SIDE VIEW (RESTING ON ROPE) */}
+              <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#1F2937]">SIDE Image</span>
+                  {editingLook.side_image && <AdminBadge tone="success">Ready</AdminBadge>}
+                </div>
+                <div className="h-44 w-full rounded-lg border border-[#E8E8E8] bg-white flex items-center justify-center overflow-hidden p-2">
+                  {editingLook.side_image ? (
+                    <img src={editingLook.side_image} alt="Side" className="h-full w-full object-contain" />
+                  ) : (
+                    <span className="text-xs text-[#6B7280] text-center px-2">Upload transparent PNG/WebP</span>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#6B7280]">Upload transparent PNG/WebP</p>
+                {sideTransparencyWarn && (
+                  <p className="rounded-lg border border-[#E8E8E8] bg-white px-2.5 py-2 text-[11px] text-[#4B5563]">
+                    This image has no transparent background; transparent PNG/WebP recommended.
+                  </p>
+                )}
+                <input
+                  ref={sideInputRef}
+                  type="file"
+                  accept="image/png,image/webp,image/jpeg"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) handleUploadLookImage(f, 'side');
+                  }}
+                />
+                <AdminButton
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="w-full"
+                  disabled={lookUploading !== null}
+                  onClick={() => sideInputRef.current?.click()}
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{lookUploading === 'side' ? 'Uploading...' : 'Upload Side Photo'}</span>
+                </AdminButton>
+              </div>
+
+              {/* FRONT VIEW */}
               <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#1F2937]">FRONT Image *</span>
@@ -712,12 +770,13 @@ export function AdminShowcaseManager({
                   {editingLook.front_image ? (
                     <img src={editingLook.front_image} alt="Front" className="h-full w-full object-contain" />
                   ) : (
-                    <span className="text-xs text-[#6B7280]">Upload PNG/WebP</span>
+                    <span className="text-xs text-[#6B7280] text-center px-2">Upload transparent PNG/WebP</span>
                   )}
                 </div>
+                <p className="text-[11px] text-[#6B7280]">Upload transparent PNG/WebP</p>
                 {frontTransparencyWarn && (
                   <p className="rounded-lg border border-[#E8E8E8] bg-white px-2.5 py-2 text-[11px] text-[#4B5563]">
-                    This image has a background; it will look better as a transparent PNG
+                    This image has no transparent background; transparent PNG/WebP recommended.
                   </p>
                 )}
                 <input
@@ -744,6 +803,7 @@ export function AdminShowcaseManager({
                 </AdminButton>
               </div>
 
+              {/* BACK VIEW */}
               <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#1F2937]">BACK Image *</span>
@@ -753,12 +813,13 @@ export function AdminShowcaseManager({
                   {editingLook.back_image ? (
                     <img src={editingLook.back_image} alt="Back" className="h-full w-full object-contain" />
                   ) : (
-                    <span className="text-xs text-[#6B7280]">Upload PNG/WebP</span>
+                    <span className="text-xs text-[#6B7280] text-center px-2">Upload transparent PNG/WebP</span>
                   )}
                 </div>
+                <p className="text-[11px] text-[#6B7280]">Upload transparent PNG/WebP</p>
                 {backTransparencyWarn && (
                   <p className="rounded-lg border border-[#E8E8E8] bg-white px-2.5 py-2 text-[11px] text-[#4B5563]">
-                    This image has a background; it will look better as a transparent PNG
+                    This image has no transparent background; transparent PNG/WebP recommended.
                   </p>
                 )}
                 <input

@@ -160,20 +160,32 @@
   animation: showcaseBagBounce 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.showcase-3d-stage {
-  perspective: 1400px;
+.showcase-slot {
+  will-change: transform;
 }
 
-.showcase-3d-card {
+.showcase-outer-3d {
+  perspective: 1000px;
+}
+
+.showcase-inner-3d {
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
-  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.showcase-details-inner-3d {
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 550ms cubic-bezier(0.42, 0, 0.58, 1);
 }
 
 .showcase-face {
+  position: absolute;
+  inset: 0;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  transition: filter 700ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
 }
 
 .showcase-face-front {
@@ -182,6 +194,19 @@
 
 .showcase-face-back {
   transform: rotateY(180deg);
+}
+
+.showcase-rack-stage {
+  touch-action: pan-y;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .showcase-rack-stage {
+    cursor: grab;
+  }
+  .showcase-rack-stage.is-dragging {
+    cursor: grabbing;
+  }
 }
 
 @media (min-width: 768px) {
@@ -206,13 +231,12 @@
     scroll-behavior: auto;
   }
   .hero-slow-zoom,
-  .showcase-sway,
   .showcase-bag-bounce {
     animation: none !important;
   }
-  .showcase-3d-card {
+  .showcase-inner-3d,
+  .showcase-details-inner-3d {
     transform-style: flat !important;
-    transition: opacity 220ms ease !important;
   }
   .showcase-face-back {
     transform: none !important;

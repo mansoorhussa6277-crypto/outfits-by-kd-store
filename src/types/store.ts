@@ -411,6 +411,7 @@ export interface AdminShowcaseItem {
   title: string;
   front_image: string;
   back_image: string;
+  side_image?: string;
   price: number;
   sale_price: number | null;
   fabric: string;
@@ -427,6 +428,7 @@ export interface ShowcaseDress {
   name: string;
   frontImage: string;
   backImage: string;
+  sideImage?: string;
   price: number;
   salePrice?: number | null;
   compareAtPrice?: number | null;

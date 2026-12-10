@@ -4,6 +4,12 @@ import crypto from 'crypto';
 import sharp from 'sharp';
 import { getDb, must, mustMaybe, mustExec, syncProductExplicitColumns } from './db.ts';
 import {
+  hasShowcaseSideColumn,
+  loadShowcaseSideMap,
+  resolveShowcaseSideImage,
+  saveShowcaseSideMap,
+} from './showcaseSideStore.ts';
+import {
   asyncHandler,
   deleteStorageObject,
   getSupabaseAdmin,
@@ -1638,7 +1644,7 @@ adminRouter.post(
           .single()
       );
       await mustExec(
-        db.from('product_images').insert({ product_id: ins.id, url: 'svg:mandarin-shirt', alt_text: title, position: 0 })
+        db.from('product_images').insert({ product_id: ins.id, url: '/src/assets/images/garment_charcoal_tunic_1796932376341.jpg', alt_text: title, position: 0 })
       );
       await mustExec(
         db.from('product_variants').insert({ product_id: ins.id, sku: `IMP-${ins.id}`, price, stock_quantity: stock })
@@ -3085,7 +3091,7 @@ adminRouter.delete(
 );
 
 // --- 6.15 Collection Showcase Manager (max 15 active items, order + default center) ---
-function serializeShowcaseRow(r: any) {
+function serializeShowcaseRow(r: any, sideMap: Record<string, string>) {
   return {
     id: r.id,
     key: r.key,
@@ -3093,6 +3099,7 @@ function serializeShowcaseRow(r: any) {
     title: r.title,
     front_image: r.front_image,
     back_image: r.back_image || r.front_image,
+    side_image: resolveShowcaseSideImage(r, sideMap),
     price: Number(r.price || 0),
     sale_price: r.sale_price !== null && r.sale_price !== undefined ? Number(r.sale_price) : null,
     fabric: r.fabric || '',
@@ -3117,9 +3124,9 @@ async function fetchActiveShowcaseRows(): Promise<any[]> {
 adminRouter.get(
   '/showcase',
   asyncHandler(async (_req, res) => {
-    const rows = await fetchActiveShowcaseRows();
+    const [rows, sideMap] = await Promise.all([fetchActiveShowcaseRows(), loadShowcaseSideMap()]);
     res.json({
-      items: rows.map(serializeShowcaseRow),
+      items: rows.map((r) => serializeShowcaseRow(r, sideMap)),
       maxActive: 15,
     });
   })
@@ -3136,8 +3143,10 @@ adminRouter.put(
       return res.status(400).json({ error: 'Maximum 15 active dresses are allowed in Collection Showcase.' });
     }
 
+    const hasSideCol = await hasShowcaseSideColumn();
     let centerAssigned = false;
     const nowIso = new Date().toISOString();
+    const sideUpdates: Record<string, string> = {};
 
     for (let idx = 0; idx < items.length; idx++) {
       const it = items[idx];
@@ -3152,25 +3161,31 @@ adminRouter.put(
           ? Math.round(Number(it.sale_price))
           : null;
       const salePrice = rawSale !== null && rawSale > 0 && rawSale < price ? rawSale : null;
+      const sideImg = String(it.side_image || it.front_image || '').trim();
 
       if (it.id) {
+        const keyForMap = String(it.key || `show-${it.id}`);
+        sideUpdates[keyForMap] = sideImg;
+        const patch: Record<string, any> = {
+          title: String(it.title || 'Atelier Piece'),
+          front_image: String(it.front_image || ''),
+          back_image: String(it.back_image || it.front_image || ''),
+          price,
+          sale_price: salePrice,
+          fabric: String(it.fabric || ''),
+          sizes: sizesJson,
+          description: String(it.description || ''),
+          is_active: active,
+          is_center: isCenter,
+          sort_order: idx,
+          updated_at: nowIso,
+        };
+        if (hasSideCol) patch.side_image = sideImg;
+
         await mustExec(
           db
             .from('showcase_items')
-            .update({
-              title: String(it.title || 'Atelier Piece'),
-              front_image: String(it.front_image || ''),
-              back_image: String(it.back_image || it.front_image || ''),
-              price,
-              sale_price: salePrice,
-              fabric: String(it.fabric || ''),
-              sizes: sizesJson,
-              description: String(it.description || ''),
-              is_active: active,
-              is_center: isCenter,
-              sort_order: idx,
-              updated_at: nowIso,
-            })
+            .update(patch)
             .eq('id', Number(it.id))
         );
         if (it.product_id) {
@@ -3183,25 +3198,28 @@ adminRouter.put(
         }
       } else {
         const key = String(it.key || `show-${Date.now()}-${idx}`);
-        await mustExec(
-          db.from('showcase_items').insert({
-            key,
-            product_id: it.product_id ? Number(it.product_id) : null,
-            title: String(it.title || 'Atelier Piece'),
-            front_image: String(it.front_image || ''),
-            back_image: String(it.back_image || it.front_image || ''),
-            price,
-            sale_price: salePrice,
-            fabric: String(it.fabric || ''),
-            sizes: sizesJson,
-            description: String(it.description || ''),
-            is_active: active,
-            is_center: isCenter,
-            sort_order: idx,
-          })
-        );
+        sideUpdates[key] = sideImg;
+        const insertPayload: Record<string, any> = {
+          key,
+          product_id: it.product_id ? Number(it.product_id) : null,
+          title: String(it.title || 'Atelier Piece'),
+          front_image: String(it.front_image || ''),
+          back_image: String(it.back_image || it.front_image || ''),
+          price,
+          sale_price: salePrice,
+          fabric: String(it.fabric || ''),
+          sizes: sizesJson,
+          description: String(it.description || ''),
+          is_active: active,
+          is_center: isCenter,
+          sort_order: idx,
+        };
+        if (hasSideCol) insertPayload.side_image = sideImg;
+        await mustExec(db.from('showcase_items').insert(insertPayload));
       }
     }
+
+    await saveShowcaseSideMap(sideUpdates);
 
     if (!centerAssigned) {
       const firstActive = await mustMaybe<{ id: number }>(
@@ -3219,9 +3237,9 @@ adminRouter.put(
       }
     }
 
-    const updated = await fetchActiveShowcaseRows();
+    const [updated, nextSideMap] = await Promise.all([fetchActiveShowcaseRows(), loadShowcaseSideMap()]);
     await recordAudit(req.staff, 'UPDATE_SHOWCASE', 'showcase', null, `${activeCount} active items`);
-    res.json({ ok: true, items: updated.map(serializeShowcaseRow), maxActive: 15 });
+    res.json({ ok: true, items: updated.map((r) => serializeShowcaseRow(r, nextSideMap)), maxActive: 15 });
   })
 );
 
@@ -3236,11 +3254,14 @@ adminRouter.post(
         db.from('products').update({ show_in_showcase: 1, updated_at: new Date().toISOString() }).eq('id', pid)
       );
       await syncProductToShowcase(pid, true);
-      const updated = await must<any[]>(
-        db.from('showcase_items').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true })
-      );
+      const [updated, sideMap] = await Promise.all([
+        must<any[]>(
+          db.from('showcase_items').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true })
+        ),
+        loadShowcaseSideMap(),
+      ]);
       await recordAudit(req.staff, 'ADD_PRODUCT_TO_SHOWCASE', 'showcase', pid);
-      res.json({ ok: true, items: updated.map(serializeShowcaseRow) });
+      res.json({ ok: true, items: updated.map((r) => serializeShowcaseRow(r, sideMap)) });
     } catch (err: any) {
       return res.status(400).json({ error: err?.message || 'Unable to add product to showcase.' });
     }

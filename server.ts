@@ -24,6 +24,21 @@ import {
 } from './server/supabase.ts';
 import { migrateFromLocalToSupabaseIfNeeded } from './server/firstRunMigration.ts';
 import { seedDatabaseIfEmpty } from './server/seed.ts';
+import { loadShowcaseSideMap, resolveShowcaseSideImage } from './server/showcaseSideStore.ts';
+import {
+  getPreviewBlogPost,
+  getPreviewBlogPosts,
+  getPreviewBootstrapPayload,
+  getPreviewCollectionPayload,
+  getPreviewHomePayload,
+  getPreviewProductPayload,
+  getPreviewSearchPayload,
+  getPreviewShowcasePayload,
+  getPreviewStaticPage,
+  syncPreviewSession,
+  validatePreviewDiscount,
+  verifyPreviewCartItems,
+} from './server/dummyCatalog.ts';
 import {
   attachCustomer,
   AuthedRequest,
@@ -462,8 +477,11 @@ app.get(
   '/api/bootstrap',
   attachCustomer,
   asyncHandler(async (req: AuthedRequest, res) => {
-    const supabase = getDb();
     const guestSid = getOrCreateGuestSessionId(req, res);
+    if (!isSupabaseServerConfigured()) {
+      return res.json(getPreviewBootstrapPayload(guestSid));
+    }
+    const supabase = getDb();
 
     const [
       settings,
@@ -561,6 +579,9 @@ app.get(
 app.get(
   '/api/home',
   asyncHandler(async (_req, res) => {
+    if (!isSupabaseServerConfigured()) {
+      return res.json(getPreviewHomePayload());
+    }
     const supabase = getDb();
     const [allProducts, rawReviews, blogPosts] = await Promise.all([
       hydrateProducts(),
@@ -609,15 +630,21 @@ app.get(
 app.get(
   '/api/showcase',
   asyncHandler(async (_req, res) => {
+    if (!isSupabaseServerConfigured()) {
+      return res.json(getPreviewShowcasePayload());
+    }
     const supabase = getDb();
-    const rawRows = await must<any[]>(
-      supabase
-        .from('showcase_items')
-        .select('*, products(status, deleted_at)')
-        .eq('is_active', 1)
-        .order('sort_order', { ascending: true })
-        .order('id', { ascending: true })
-    );
+    const [rawRows, sideMap] = await Promise.all([
+      must<any[]>(
+        supabase
+          .from('showcase_items')
+          .select('*, products(status, deleted_at)')
+          .eq('is_active', 1)
+          .order('sort_order', { ascending: true })
+          .order('id', { ascending: true })
+      ),
+      loadShowcaseSideMap(),
+    ]);
 
     const activeRows = rawRows
       .filter((r) => {
@@ -631,6 +658,7 @@ app.get(
       name: r.title,
       frontImage: r.front_image,
       backImage: r.back_image || r.front_image,
+      sideImage: resolveShowcaseSideImage(r, sideMap),
       price: Number(r.price || 0),
       salePrice:
         r.sale_price !== null && r.sale_price !== undefined && Number(r.sale_price) < Number(r.price)
@@ -655,6 +683,11 @@ app.get(
 app.get(
   '/api/collections/:slug',
   asyncHandler(async (req, res) => {
+    if (!isSupabaseServerConfigured()) {
+      const preview = getPreviewCollectionPayload(req.params.slug, req.query as Record<string, any>);
+      if (!preview) return res.status(404).json({ error: 'Collection not found.' });
+      return res.json(preview);
+    }
     const data = await getCollectionProducts(req.params.slug);
     if (!data) return res.status(404).json({ error: 'Collection not found.' });
 
@@ -760,6 +793,11 @@ app.get(
 app.get(
   '/api/products/:slug',
   asyncHandler(async (req, res) => {
+    if (!isSupabaseServerConfigured()) {
+      const preview = getPreviewProductPayload(req.params.slug);
+      if (!preview) return res.status(404).json({ error: 'Product not found.' });
+      return res.json(preview);
+    }
     const supabase = getDb();
 
     const redir = await mustMaybe<{ to_path: string }>(
@@ -831,6 +869,9 @@ app.get(
 app.get(
   '/api/search',
   asyncHandler(async (req, res) => {
+    if (!isSupabaseServerConfigured()) {
+      return res.json(getPreviewSearchPayload(String(req.query.q || '')));
+    }
     const supabase = getDb();
     const q = String(req.query.q || '').trim().toLowerCase();
 
@@ -881,8 +922,11 @@ app.get(
 app.post(
   '/api/cart/verify',
   asyncHandler(async (req, res) => {
-    const supabase = getDb();
     const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!isSupabaseServerConfigured()) {
+      return res.json({ items: verifyPreviewCartItems(items) });
+    }
+    const supabase = getDb();
     const variantIds = Array.from(
       new Set(items.map((it: any) => Number(it.variant_id)).filter((n: number) => Number.isInteger(n) && n > 0))
     );
@@ -941,7 +985,7 @@ app.post(
         compare_at_price: v.compare_at_price,
         quantity: clampedQty,
         weight: v.weight || 0.5,
-        image: firstImgMap.get(Number(v.product_id)) || 'svg:mandarin-shirt',
+        image: firstImgMap.get(Number(v.product_id)) || '/src/assets/images/garment_charcoal_tunic_1796932376341.jpg',
         stock_quantity: v.stock_quantity,
       });
     }
@@ -953,11 +997,15 @@ app.post(
   '/api/cart/sync',
   attachCustomer,
   asyncHandler(async (req: AuthedRequest, res) => {
-    const supabase = getDb();
     const body = req.body || {};
     const cookieSid = sanitizeSessionId(req.cookies?.[GUEST_SID_COOKIE]);
     const passedSid = sanitizeSessionId(body.session_id);
     const guestSid = cookieSid || passedSid || getOrCreateGuestSessionId(req, res);
+    if (!isSupabaseServerConfigured()) {
+      syncPreviewSession(guestSid, body);
+      return res.json({ ok: true, guestSessionId: guestSid });
+    }
+    const supabase = getDb();
 
     const hasItems = Array.isArray(body.items);
     const hasWishlist = Array.isArray(body.wishlist_ids);
@@ -1070,12 +1118,16 @@ app.post(
 app.post(
   '/api/discounts/validate',
   asyncHandler(async (req, res) => {
-    const supabase = getDb();
     const { code, items, city } = req.body as {
       code: string;
       items: Array<{ variant_id: number; quantity: number }>;
       city?: string;
     };
+    if (!isSupabaseServerConfigured()) {
+      const result = validatePreviewDiscount(code, items, city);
+      return res.status(result.status).json(result.body);
+    }
+    const supabase = getDb();
     const cleanCode = String(code || '').trim().toUpperCase();
     if (!cleanCode) return res.status(400).json({ error: 'Enter a discount or gift card code.' });
 
@@ -2598,6 +2650,9 @@ app.post(
   asyncHandler(async (req, res) => {
     const { variant_id, product_id, contact } = req.body || {};
     if (!variant_id || !contact) return res.status(400).json({ error: 'Email or WhatsApp number is required.' });
+    if (!isSupabaseServerConfigured()) {
+      return res.json({ ok: true, message: 'You will be notified as soon as this size is restocked.' });
+    }
     await mustExec(
       getDb().from('back_in_stock_requests').insert({
         variant_id: Number(variant_id),
@@ -2615,6 +2670,9 @@ app.post(
   asyncHandler(async (req, res) => {
     const parsed = z.object({ email: z.string().email() }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Please enter a valid email address.' });
+    if (!isSupabaseServerConfigured()) {
+      return res.json({ ok: true, message: 'Welcome to Outfits By KD. Use WELCOME10 for 10% off.' });
+    }
     const email = parsed.data.email.toLowerCase();
     const supabase = getDb();
     const exists = await mustMaybe<{ id: number }>(
@@ -2641,6 +2699,9 @@ app.post(
       })
       .safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Please complete all required fields.' });
+    if (!isSupabaseServerConfigured()) {
+      return res.json({ ok: true });
+    }
     await mustExec(
       getDb().from('contact_messages').insert({
         name: parsed.data.name,
@@ -2657,6 +2718,9 @@ app.post(
 app.get(
   '/api/blog',
   asyncHandler(async (_req, res) => {
+    if (!isSupabaseServerConfigured()) {
+      return res.json({ posts: getPreviewBlogPosts() });
+    }
     const posts = await must<any[]>(
       getDb().from('blog_posts').select('*').order('published_at', { ascending: false })
     );
@@ -2667,6 +2731,11 @@ app.get(
 app.get(
   '/api/blog/:slug',
   asyncHandler(async (req, res) => {
+    if (!isSupabaseServerConfigured()) {
+      const preview = getPreviewBlogPost(req.params.slug);
+      if (!preview) return res.status(404).json({ error: 'Article not found.' });
+      return res.json(preview);
+    }
     const supabase = getDb();
     const [post, related] = await Promise.all([
       mustMaybe<any>(supabase.from('blog_posts').select('*').eq('slug', req.params.slug).maybeSingle()),
@@ -2687,6 +2756,11 @@ app.get(
 app.get(
   '/api/pages/:slug',
   asyncHandler(async (req, res) => {
+    if (!isSupabaseServerConfigured()) {
+      const page = getPreviewStaticPage(req.params.slug);
+      if (!page) return res.status(404).json({ error: 'Page not found.' });
+      return res.json({ page });
+    }
     const page = await mustMaybe<any>(
       getDb().from('pages').select('*').eq('slug', req.params.slug).maybeSingle()
     );
@@ -3155,6 +3229,20 @@ async function startServer() {
         }
         return next();
       });
+    }
+
+    const generatedAssetsDir = path.resolve(process.cwd(), 'src/assets/images');
+    if (fs.existsSync(generatedAssetsDir)) {
+      app.use(
+        '/src/assets/images',
+        express.static(generatedAssetsDir, {
+          etag: true,
+          lastModified: true,
+          setHeaders: (res) => {
+            res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+          },
+        })
+      );
     }
 
     app.get('/healthz', (_req, res) => {
