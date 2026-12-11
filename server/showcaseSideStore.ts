@@ -2,7 +2,6 @@ import { getDb } from './db.ts';
 import { isSupabaseServerConfigured, STORAGE_BUCKET } from './supabase.ts';
 
 const SIDE_MAP_OBJECT = 'showcase-meta/side-images.json';
-
 let columnCheckResult: boolean | null = null;
 let cachedSideMap: Record<string, string> | null = null;
 

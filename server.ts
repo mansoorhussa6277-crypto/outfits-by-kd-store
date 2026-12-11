@@ -648,6 +648,7 @@ app.get(
 
     const activeRows = rawRows
       .filter((r) => {
+        if (String(r.key || '').startsWith('kd-shoe-')) return false;
         if (!r.product_id) return true;
         return r.products && r.products.status === 'active' && !r.products.deleted_at;
       })

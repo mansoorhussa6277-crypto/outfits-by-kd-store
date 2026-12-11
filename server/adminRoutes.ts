@@ -1018,8 +1018,8 @@ async function purgeExpiredTrash(): Promise<void> {
 
 async function syncProductToShowcase(productId: number, showInShowcase: boolean): Promise<void> {
   const db = getDb();
-  const existingShow = await mustMaybe<{ id: number; is_active: number }>(
-    db.from('showcase_items').select('id, is_active').eq('product_id', productId).maybeSingle()
+  const existingShow = await mustMaybe<{ id: number; key: string; is_active: number }>(
+    db.from('showcase_items').select('id, key, is_active').eq('product_id', productId).maybeSingle()
   );
 
   if (!showInShowcase) {
@@ -1043,7 +1043,9 @@ async function syncProductToShowcase(productId: number, showInShowcase: boolean)
     .eq('is_active', 1);
 
   if ((!existingShow || existingShow.is_active === 0) && (activeCount || 0) >= 15) {
-    throw new Error('Maximum 15 dresses allowed in Collection Showcase. Turn off an active showcase item first.');
+    throw new Error(
+      'Maximum 15 active dresses allowed in Collection Showcase. Turn off an active showcase dress first.'
+    );
   }
 
   const firstVar = prod.variants[0];
@@ -1063,46 +1065,44 @@ async function syncProductToShowcase(productId: number, showInShowcase: boolean)
       : Array.from(new Set(prod.variants.map((v) => String(v.option1 || '').trim()).filter(Boolean)));
   const finalSizes = sizes.length > 0 ? sizes : ['S', 'M', 'L'];
 
+  const hasSideCol = await hasShowcaseSideColumn();
   if (existingShow) {
-    await mustExec(
-      db
-        .from('showcase_items')
-        .update({
-          title: prod.title,
-          front_image: frontImg,
-          back_image: backImg,
-          price,
-          sale_price: salePrice,
-          fabric: prod.fabric || prod.product_type,
-          sizes: JSON.stringify(finalSizes),
-          description: prod.description || '',
-          is_active: 1,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', existingShow.id)
-    );
+    const patch: Record<string, any> = {
+      title: prod.title,
+      front_image: frontImg,
+      back_image: backImg,
+      price,
+      sale_price: salePrice,
+      fabric: prod.fabric || prod.product_type,
+      sizes: JSON.stringify(finalSizes),
+      description: prod.description || '',
+      is_active: 1,
+      updated_at: new Date().toISOString(),
+    };
+    if (hasSideCol) patch.side_image = frontImg;
+    await mustExec(db.from('showcase_items').update(patch).eq('id', existingShow.id));
   } else {
     const latestSort = await mustMaybe<{ sort_order: number }>(
       db.from('showcase_items').select('sort_order').order('sort_order', { ascending: false }).limit(1).maybeSingle()
     );
     const maxSort = Number(latestSort?.sort_order || 0);
-    await mustExec(
-      db.from('showcase_items').insert({
-        key: `prod-${prod.id}-${prod.slug.slice(0, 24)}`,
-        product_id: prod.id,
-        title: prod.title,
-        front_image: frontImg,
-        back_image: backImg,
-        price,
-        sale_price: salePrice,
-        fabric: prod.fabric || prod.product_type,
-        sizes: JSON.stringify(finalSizes),
-        description: prod.description || '',
-        is_active: 1,
-        is_center: 0,
-        sort_order: maxSort + 1,
-      })
-    );
+    const insertRow: Record<string, any> = {
+      key: `prod-${prod.id}-${prod.slug.slice(0, 24)}`,
+      product_id: prod.id,
+      title: prod.title,
+      front_image: frontImg,
+      back_image: backImg,
+      price,
+      sale_price: salePrice,
+      fabric: prod.fabric || prod.product_type,
+      sizes: JSON.stringify(finalSizes),
+      description: prod.description || '',
+      is_active: 1,
+      is_center: 0,
+      sort_order: maxSort + 1,
+    };
+    if (hasSideCol) insertRow.side_image = frontImg;
+    await mustExec(db.from('showcase_items').insert(insertRow));
   }
 }
 
@@ -3090,7 +3090,7 @@ adminRouter.delete(
   })
 );
 
-// --- 6.15 Collection Showcase Manager (max 15 active items, order + default center) ---
+// --- 6.15 Collection Showcase Manager (max 15 active dresses, order + default center) ---
 function serializeShowcaseRow(r: any, sideMap: Record<string, string>) {
   return {
     id: r.id,
@@ -3118,7 +3118,9 @@ async function fetchActiveShowcaseRows(): Promise<any[]> {
     must<Array<{ id: number }>>(db.from('products').select('id').not('deleted_at', 'is', null)),
   ]);
   const deletedSet = new Set(deletedProds.map((p) => p.id));
-  return rows.filter((s) => !s.product_id || !deletedSet.has(s.product_id));
+  return rows.filter(
+    (s) => (!s.product_id || !deletedSet.has(s.product_id)) && !String(s.key || '').startsWith('kd-shoe-')
+  );
 }
 
 adminRouter.get(
@@ -3138,9 +3140,12 @@ adminRouter.put(
     const db = getDb();
     const items = Array.isArray(req.body?.items) ? req.body.items : null;
     if (!items) return res.status(400).json({ error: 'Showcase items array is required.' });
+
     const activeCount = items.filter((it: any) => Boolean(it.is_active)).length;
     if (activeCount > 15) {
-      return res.status(400).json({ error: 'Maximum 15 active dresses are allowed in Collection Showcase.' });
+      return res
+        .status(400)
+        .json({ error: 'Maximum 15 active dresses are allowed in Collection Showcase.' });
     }
 
     const hasSideCol = await hasShowcaseSideColumn();
@@ -3161,15 +3166,17 @@ adminRouter.put(
           ? Math.round(Number(it.sale_price))
           : null;
       const salePrice = rawSale !== null && rawSale > 0 && rawSale < price ? rawSale : null;
-      const sideImg = String(it.side_image || it.front_image || '').trim();
+      const frontImg = String(it.front_image || it.side_image || '').trim();
+      const sideImg = String(it.side_image || frontImg || '').trim();
+      const backImg = String(it.back_image || frontImg || '').trim();
 
       if (it.id) {
         const keyForMap = String(it.key || `show-${it.id}`);
         sideUpdates[keyForMap] = sideImg;
         const patch: Record<string, any> = {
           title: String(it.title || 'Atelier Piece'),
-          front_image: String(it.front_image || ''),
-          back_image: String(it.back_image || it.front_image || ''),
+          front_image: frontImg,
+          back_image: backImg,
           price,
           sale_price: salePrice,
           fabric: String(it.fabric || ''),
@@ -3203,8 +3210,8 @@ adminRouter.put(
           key,
           product_id: it.product_id ? Number(it.product_id) : null,
           title: String(it.title || 'Atelier Piece'),
-          front_image: String(it.front_image || ''),
-          back_image: String(it.back_image || it.front_image || ''),
+          front_image: frontImg,
+          back_image: backImg,
           price,
           sale_price: salePrice,
           fabric: String(it.fabric || ''),
@@ -3221,25 +3228,21 @@ adminRouter.put(
 
     await saveShowcaseSideMap(sideUpdates);
 
+    const refreshedRows = await fetchActiveShowcaseRows();
     if (!centerAssigned) {
-      const firstActive = await mustMaybe<{ id: number }>(
-        db
-          .from('showcase_items')
-          .select('id')
-          .eq('is_active', 1)
-          .order('sort_order', { ascending: true })
-          .order('id', { ascending: true })
-          .limit(1)
-          .maybeSingle()
-      );
+      const firstActive = refreshedRows.find((r) => r.is_active === 1);
       if (firstActive) {
         await mustExec(db.from('showcase_items').update({ is_center: 1 }).eq('id', firstActive.id));
       }
     }
 
     const [updated, nextSideMap] = await Promise.all([fetchActiveShowcaseRows(), loadShowcaseSideMap()]);
-    await recordAudit(req.staff, 'UPDATE_SHOWCASE', 'showcase', null, `${activeCount} active items`);
-    res.json({ ok: true, items: updated.map((r) => serializeShowcaseRow(r, nextSideMap)), maxActive: 15 });
+    await recordAudit(req.staff, 'UPDATE_SHOWCASE', 'showcase', null, `${activeCount} active dresses`);
+    res.json({
+      ok: true,
+      items: updated.map((r) => serializeShowcaseRow(r, nextSideMap)),
+      maxActive: 15,
+    });
   })
 );
 
@@ -3254,12 +3257,7 @@ adminRouter.post(
         db.from('products').update({ show_in_showcase: 1, updated_at: new Date().toISOString() }).eq('id', pid)
       );
       await syncProductToShowcase(pid, true);
-      const [updated, sideMap] = await Promise.all([
-        must<any[]>(
-          db.from('showcase_items').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true })
-        ),
-        loadShowcaseSideMap(),
-      ]);
+      const [updated, sideMap] = await Promise.all([fetchActiveShowcaseRows(), loadShowcaseSideMap()]);
       await recordAudit(req.staff, 'ADD_PRODUCT_TO_SHOWCASE', 'showcase', pid);
       res.json({ ok: true, items: updated.map((r) => serializeShowcaseRow(r, sideMap)) });
     } catch (err: any) {

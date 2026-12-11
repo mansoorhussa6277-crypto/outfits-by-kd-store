@@ -1152,7 +1152,7 @@ export function getPreviewShowcasePayload() {
   const centerIdx = PREVIEW_SHOWCASE_DRESSES.findIndex((d) => d.isDefaultCenter);
   return {
     dresses: PREVIEW_SHOWCASE_DRESSES,
-    defaultCenterIndex: centerIdx >= 0 ? centerIdx : 3,
+    defaultCenterIndex: centerIdx >= 0 ? centerIdx : Math.min(3, Math.max(0, PREVIEW_SHOWCASE_DRESSES.length - 1)),
   };
 }
 

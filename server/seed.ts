@@ -10,7 +10,10 @@ import {
   SHOWCASE_CUTOUT_ASSETS,
   STUDIO_PHOTO_ASSETS,
 } from './dummyCatalog.ts';
-import { hasShowcaseSideColumn, saveShowcaseSideMap } from './showcaseSideStore.ts';
+import {
+  hasShowcaseSideColumn,
+  saveShowcaseSideMap,
+} from './showcaseSideStore.ts';
 
 function safeJsonParse<T>(raw: unknown, fallback: T): T {
   if (raw === null || raw === undefined) return fallback;
@@ -605,6 +608,11 @@ async function ensureCategoriesAndShowcaseSeed(): Promise<void> {
       await saveShowcaseSideMap(sideUpdates);
     }
     await markMigrationDone('upgrade_showcase_transparent_cutouts_v1');
+  }
+
+  if (!(await isMigrationDone('remove_showcase_shoes_v1'))) {
+    await db.from('showcase_items').delete().like('key', 'kd-shoe-%');
+    await markMigrationDone('remove_showcase_shoes_v1');
   }
 }
 

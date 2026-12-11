@@ -39,7 +39,7 @@ interface AdminShowcaseManagerProps {
   showToast: (msg: string, tone?: 'neutral' | 'success' | 'error') => void;
 }
 
-const STANDARD_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
+const STANDARD_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const MAX_ACTIVE_SHOWCASE = 15;
 
 export function AdminShowcaseManager({
@@ -85,6 +85,7 @@ export function AdminShowcaseManager({
     () =>
       activeItems.map((it) => ({
         id: it.key || `show-${it.id}`,
+        productId: it.product_id ?? null,
         name: it.title,
         sideImage: it.side_image || it.front_image,
         frontImage: it.front_image,
@@ -97,6 +98,7 @@ export function AdminShowcaseManager({
         fabric: it.fabric || 'Atelier Fabric',
         sizes: it.sizes?.length ? it.sizes : ['S', 'M', 'L'],
         description: it.description || '',
+        isDefaultCenter: Boolean(it.is_center),
       })),
     [activeItems]
   );
@@ -135,7 +137,6 @@ export function AdminShowcaseManager({
         is_center: nextActive ? it.is_center : 0,
       };
     });
-    // Ensure at least one active item has is_center if any active item exists
     const stillHasCenter = copy.some((it) => it.is_active === 1 && it.is_center === 1);
     if (!stillHasCenter) {
       const firstActIdx = copy.findIndex((it) => it.is_active === 1);
@@ -266,7 +267,7 @@ export function AdminShowcaseManager({
       return;
     }
     if (!editingLook.front_image || !editingLook.back_image) {
-      showToast('Both Front and Back images are required for the 3D flip.', 'error');
+      showToast('Both Front and Back images are required for the 3D turn.', 'error');
       return;
     }
     if (!Number.isFinite(Number(editingLook.price)) || Number(editingLook.price) <= 0) {
@@ -274,16 +275,18 @@ export function AdminShowcaseManager({
       return;
     }
 
-    const existsIdx = items.findIndex((it) => it.id === editingLook.id && editingLook.id > 0);
+    const cleanLook: AdminShowcaseItem = { ...editingLook };
+
+    const existsIdx = items.findIndex((it) => it.id === cleanLook.id && cleanLook.id > 0);
     let nextList: AdminShowcaseItem[];
     if (existsIdx >= 0) {
-      nextList = items.map((it, idx) => (idx === existsIdx ? editingLook : it));
+      nextList = items.map((it, idx) => (idx === existsIdx ? cleanLook : it));
     } else {
-      if (editingLook.is_active && activeCount >= MAX_ACTIVE_SHOWCASE) {
+      if (cleanLook.is_active && activeCount >= MAX_ACTIVE_SHOWCASE) {
         showToast(`Maximum ${MAX_ACTIVE_SHOWCASE} active dresses allowed.`, 'error');
         return;
       }
-      nextList = [...items, { ...editingLook, sort_order: items.length }];
+      nextList = [...items, { ...cleanLook, sort_order: items.length }];
     }
     setEditingLook(null);
     await handleSaveShowcase(nextList);
@@ -418,7 +421,7 @@ export function AdminShowcaseManager({
         </AdminCard>
       </div>
 
-      {/* Main List of Showcase Dresses (Drag & Drop on Desktop, Up/Down on Mobile) */}
+      {/* Main List of Showcase Dresses */}
       <AdminCard className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E8E8] px-5 py-3.5 bg-[#F7F7F8]">
           <div>
@@ -468,7 +471,6 @@ export function AdminShowcaseManager({
                       <GripVertical className="h-4 w-4" />
                     </div>
 
-                    {/* Position & Front/Back Thumbnails */}
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#E8E8E8] bg-[#F7F7F8] text-xs font-medium text-[#4B5563] tabular-nums">
                       {idx + 1}
                     </span>
@@ -509,7 +511,7 @@ export function AdminShowcaseManager({
                     </div>
                   </div>
 
-                  {/* Controls: Up/Down, Set Center, Active Toggle, Edit, Delete */}
+                  {/* Controls */}
                   <div className="flex flex-wrap items-center justify-between md:justify-end gap-2.5 pt-2 md:pt-0 border-t md:border-t-0 border-[#E8E8E8]">
                     <div className="flex items-center gap-1">
                       <button
@@ -582,13 +584,13 @@ export function AdminShowcaseManager({
         )}
       </AdminCard>
 
-      {/* LIVE STOREFRONT MINI-PREVIEW (Desktop / Mobile Toggle) */}
+      {/* LIVE STOREFRONT MINI-PREVIEW */}
       <AdminCard className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8E8E8] px-5 py-4 bg-[#F7F7F8]">
           <div>
             <h3 className="text-sm font-semibold text-[#1F2937]">Live Storefront Showcase Preview</h3>
             <p className="text-xs text-[#6B7280]">
-              Preview your exact hanging rail lineup on Desktop or Mobile. Tap any dress to test center sliding and 3D flip.
+              Preview your exact hanging rail lineup on Desktop or Mobile. Tap any dress to test center sliding and 3D turn.
             </p>
           </div>
           <div className="inline-flex rounded-lg border border-[#E8E8E8] bg-white p-1">
@@ -717,7 +719,7 @@ export function AdminShowcaseManager({
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {/* SIDE VIEW (RESTING ON ROPE) */}
+              {/* SIDE VIEW */}
               <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F7F8] p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#1F2937]">SIDE Image</span>

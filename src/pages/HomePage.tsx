@@ -386,7 +386,36 @@ export function HomePage() {
             return (
               <React.Fragment key={section.id}>
                 <HeroBannerSlider section={section} navigate={navigate} />
-                <Suspense fallback={<div className="h-[520px] w-full bg-[#FAFAF8] border-y border-[#E8E8E8]" aria-hidden="true" />}>
+                <div className="w-full border-b border-[#E8E8E8] bg-[#F7F7F8]">
+                  <div className="mx-auto max-w-[1440px] px-2.5 sm:px-[24px] py-2.5 sm:py-3.5 flex flex-nowrap items-center justify-between sm:justify-center gap-1.5 sm:gap-8 md:gap-14">
+                    <div className="flex items-center gap-1 sm:gap-2.5 shrink-0 whitespace-nowrap">
+                      <Truck className="h-3.5 w-3.5 sm:h-[18px] sm:w-[18px] shrink-0 text-[#1F2937]" strokeWidth={1.6} />
+                      <span className="text-[10px] sm:text-xs font-semibold normal-case sm:uppercase tracking-tight sm:tracking-[0.12em] text-[#1F2937]">
+                        Delivery All Pakistan
+                      </span>
+                    </div>
+                    <span className="h-3.5 w-px shrink-0 bg-[#E0E0E2]" aria-hidden="true" />
+                    <div className="flex items-center gap-1 sm:gap-2.5 shrink-0 whitespace-nowrap">
+                      <RotateCcw className="h-3.5 w-3.5 sm:h-[18px] sm:w-[18px] shrink-0 text-[#1F2937]" strokeWidth={1.6} />
+                      <span className="text-[10px] sm:text-xs font-semibold normal-case sm:uppercase tracking-tight sm:tracking-[0.12em] text-[#1F2937]">
+                        {returnDays} Day Exchange
+                      </span>
+                    </div>
+                    <span className="h-3.5 w-px shrink-0 bg-[#E0E0E2]" aria-hidden="true" />
+                    <a
+                      href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent('Assalam-o-Alaikum, I want to confirm my order at Outfits By KD.')}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-1 sm:gap-2.5 shrink-0 whitespace-nowrap group"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 sm:h-[18px] sm:w-[18px] shrink-0 text-[#15803D]" strokeWidth={1.6} />
+                      <span className="text-[10px] sm:text-xs font-semibold normal-case sm:uppercase tracking-tight sm:tracking-[0.12em] text-[#1F2937] group-hover:text-[#4B5563] transition-colors">
+                        Confirm on WhatsApp
+                      </span>
+                    </a>
+                  </div>
+                </div>
+                <Suspense fallback={<div className="h-[520px] w-full bg-white border-y border-[#E8E8E8]" aria-hidden="true" />}>
                   <CollectionShowcase embedded />
                 </Suspense>
               </React.Fragment>
@@ -441,40 +470,6 @@ export function HomePage() {
                       ))}
                   </div>
                 </section>
-
-                {/* Trust Strip Below Collections */}
-                <div className="mt-[40px] md:mt-[56px] border-y border-[#E8E8E8] bg-[#F7F7F8]">
-                  <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] py-8 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E8E8E8]">
-                    <div className="flex items-center justify-center gap-3 py-3 md:py-0 md:px-6 text-center md:text-left">
-                      <Truck className="h-5 w-5 shrink-0 text-[#1F2937]" strokeWidth={1.5} />
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1F2937]">All Pakistan Delivery</p>
-                        <p className="text-xs text-[#6B7280] mt-0.5">Nationwide dispatch to your doorstep</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-center gap-3 py-3 md:py-0 md:px-6 text-center md:text-left">
-                      <RotateCcw className="h-5 w-5 shrink-0 text-[#1F2937]" strokeWidth={1.5} />
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1F2937]">{returnDays}-Day Exchange</p>
-                        <p className="text-xs text-[#6B7280] mt-0.5">Easy exchange within {returnDays} days of delivery</p>
-                      </div>
-                    </div>
-                    <a
-                      href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent('Assalam-o-Alaikum, I need order assistance at Outfits By KD.')}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center justify-center gap-3 py-3 md:py-0 md:px-6 text-center md:text-left group"
-                    >
-                      <MessageCircle className="h-5 w-5 shrink-0 text-[#15803D]" strokeWidth={1.5} />
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1F2937] group-hover:text-[#4B5563] transition-colors">
-                          Order Support on WhatsApp
-                        </p>
-                        <p className="text-xs text-[#6B7280] mt-0.5">Direct sizing &amp; order assistance</p>
-                      </div>
-                    </a>
-                  </div>
-                </div>
               </RevealSection>
             );
 

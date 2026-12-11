@@ -1,19 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  MessageCircle,
-  RotateCw,
-  ShoppingBag,
-  X,
-} from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, MessageCircle, Package, RotateCcw, RotateCw, ShoppingBag, Truck, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { formatMoney } from '../../utils/format';
 import type { Product, ProductVariant, ShowcaseDress } from '../../types/store';
-
-type BuyAnimPhase = 'idle' | 'playing' | 'packed';
-type DetailsView = 'front' | 'back' | 'side';
 
 interface CollectionShowcaseProps {
   dresses?: ShowcaseDress[];
@@ -22,12 +11,11 @@ interface CollectionShowcaseProps {
   previewMode?: boolean;
 }
 
-const EMPTY_WOODEN_HANGER_URL = '/src/assets/images/cutout_hanger_empty.png';
-const HOVER_SCALE = 1.13;
-const ROPE_Y_EDGE = 16;
-const ROPE_SAG = 34; // 25–40px quadratic sag in center
-const HOOK_TOP_RATIO = 14 / 800; // exact y-ratio of hook tip in 600x800 PNG cutouts
-const DROP_SHADOW_STYLE = 'drop-shadow(6px 8px 6px rgba(0,0,0,0.18))';
+type ViewportTier = 'mobile' | 'tablet' | 'desktop';
+type DetailsView = 'side' | 'front' | 'back';
+type BuyAnimPhase = 'idle' | 'playing' | 'packed';
+
+const EMPTY_HANGER_URL = '/src/assets/images/cutout_hanger_empty.png';
 
 const FALLBACK_FRONT_BY_TOKEN: Record<string, string> = {
   charcoal: '/src/assets/images/cutout_charcoal_front.png',
@@ -39,7 +27,37 @@ const FALLBACK_FRONT_BY_TOKEN: Record<string, string> = {
   slate: '/src/assets/images/cutout_slate_front.png',
 };
 
-function resolveCutoutUrl(src: string | undefined, fallbackSrc?: string): string {
+const DRESS_DROP_SHADOW = 'drop-shadow(6px 8px 6px rgba(0,0,0,0.18))';
+const DETAILS_VIEWER_SHADOW = 'drop-shadow(6px 8px 6px rgba(0,0,0,0.16))';
+
+const BAG_DIMS = {
+  mobile: { boxWidth: 116, boxHeight: 82, sideWidth: 15, mouthHeight: 14 },
+  tablet: { boxWidth: 148, boxHeight: 102, sideWidth: 20, mouthHeight: 18 },
+  desktop: { boxWidth: 148, boxHeight: 102, sideWidth: 20, mouthHeight: 18 },
+} as const;
+
+const CARD_WIDTH: Record<ViewportTier, number> = { mobile: 152, tablet: 176, desktop: 196 };
+const STEP_X: Record<ViewportTier, number> = { mobile: 120, tablet: 136, desktop: 150 };
+const PARTING_PX: Record<ViewportTier, number> = { mobile: 15, tablet: 16, desktop: 17 };
+
+const ROPE_Y_EDGE = 16;
+const ROPE_SAG_PX = 34;
+const HOOK_TOP_RATIO = 14 / 800;
+const HOVER_SCALE = 1.13;
+const TURN_DURATION_MS = 580;
+
+function getViewportTier(width: number): ViewportTier {
+  if (width < 768) return 'mobile';
+  if (width < 1024) return 'tablet';
+  return 'desktop';
+}
+
+function easeInOutCubic(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+}
+
+function resolveAssetUrl(src: string | undefined, fallbackSrc?: string): string {
   const s = String(src || '').trim();
   if (!s) return fallbackSrc || FALLBACK_FRONT_BY_TOKEN.charcoal;
   if (s.startsWith('svg:garment:')) {
@@ -47,11 +65,6 @@ function resolveCutoutUrl(src: string | undefined, fallbackSrc?: string): string
     return FALLBACK_FRONT_BY_TOKEN[key] || FALLBACK_FRONT_BY_TOKEN.charcoal;
   }
   return s;
-}
-
-function easeInOutCubic(t: number): number {
-  const c = Math.max(0, Math.min(1, t));
-  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
 }
 
 function hashDressKey(key: string): number {
@@ -70,62 +83,92 @@ interface TurnState {
   duration: number;
 }
 
+interface BuySnapshot {
+  runId: number;
+  dress: ShowcaseDress;
+  size: string;
+  waUrl: string;
+  tier: ViewportTier;
+  startRect: { left: number; top: number; width: number; height: number };
+  reducedMotion: boolean;
+}
+
 export function CollectionShowcase({
   dresses: dressesProp,
   defaultCenterIndex,
   embedded = false,
   previewMode = false,
 }: CollectionShowcaseProps) {
-  const { settings, currency, navigate, addToCart, cartCount } = useStore();
-  const [liveDresses, setLiveDresses] = useState<ShowcaseDress[]>(() => dressesProp ?? []);
-  const [showcaseLoading, setShowcaseLoading] = useState<boolean>(() => dressesProp === undefined);
-  const dresses = dressesProp ?? liveDresses;
+  const { settings, currency, addToCart, cartCount } = useStore();
+
+  const [liveDresses, setLiveDresses] = useState<ShowcaseDress[]>(() => dressesProp || []);
+  const [loading, setLoading] = useState<boolean>(() => dressesProp === undefined);
+  const [loadError, setLoadError] = useState(false);
+
+  const dresses = useMemo<ShowcaseDress[]>(() => {
+    const rawList = dressesProp !== undefined ? dressesProp : liveDresses;
+    return rawList.map((d) => {
+      const front = resolveAssetUrl(d.frontImage);
+      const back = resolveAssetUrl(d.backImage, front);
+      const side = resolveAssetUrl(d.sideImage, front);
+      const salePrice =
+        d.salePrice !== undefined && d.salePrice !== null && Number(d.salePrice) < Number(d.price)
+          ? Number(d.salePrice)
+          : null;
+      return {
+        ...d,
+        frontImage: front,
+        backImage: back,
+        sideImage: side,
+        salePrice,
+        sizes: Array.isArray(d.sizes) && d.sizes.length > 0 ? d.sizes : ['S', 'M', 'L'],
+      };
+    });
+  }, [dressesProp, liveDresses]);
+
   const total = dresses.length;
+  const computedInitialIdx = useMemo(() => {
+    if (defaultCenterIndex !== undefined && total > 0) {
+      return Math.max(0, Math.min(defaultCenterIndex, total - 1));
+    }
+    const flagged = dresses.findIndex((d) => d.isDefaultCenter || (d as any).isCenter);
+    if (flagged >= 0) return flagged;
+    return Math.min(Math.floor(total / 2), Math.max(0, total - 1));
+  }, [defaultCenterIndex, dresses, total]);
 
-  const initialIdx =
-    defaultCenterIndex !== undefined
-      ? Math.max(0, Math.min(defaultCenterIndex, Math.max(0, total - 1)))
-      : Math.min(3, Math.max(0, total - 1));
-
-  const [selectedIndex, setSelectedIndex] = useState<number>(initialIdx);
-  const [touchActiveId, setTouchActiveId] = useState<string | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState<number>(computedInitialIdx);
+  const [touchActiveKey, setTouchActiveKey] = useState<string | null>(null);
   const [hasInteracted, setHasInteracted] = useState(false);
 
+  // Details & Buy-to-bag state
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsView, setDetailsView] = useState<DetailsView>('front');
-  const [selectedSize, setSelectedSize] = useState<string>('');
+  const [viewerFailed, setViewerFailed] = useState(false);
+  const [selectedSize, setSelectedSize] = useState('');
   const [sizePrompt, setSizePrompt] = useState(false);
   const [buyAnimPhase, setBuyAnimPhase] = useState<BuyAnimPhase>('idle');
-  const [buyRunId, setBuyRunId] = useState(0);
   const [bagConfirmText, setBagConfirmText] = useState('');
   const [pendingWaUrl, setPendingWaUrl] = useState('');
-  const [animDressUrl, setAnimDressUrl] = useState('');
   const [buyingDressId, setBuyingDressId] = useState<string | null>(null);
-  const [dressOnHanger, setDressOnHanger] = useState(true);
+  const [buyingSlotKey, setBuyingSlotKey] = useState<string | null>(null);
+  const [removedFromHanger, setRemovedFromHanger] = useState(false);
+  const [buySnapshot, setBuySnapshot] = useState<BuySnapshot | null>(null);
 
   const [stageWidth, setStageWidth] = useState<number>(() =>
     typeof window === 'undefined' ? 1280 : window.innerWidth
   );
-  const [viewportTier, setViewportTier] = useState<'mobile' | 'tablet' | 'desktop'>(() => {
-    if (typeof window === 'undefined') return 'desktop';
-    if (window.innerWidth < 768) return 'mobile';
-    if (window.innerWidth < 1024) return 'tablet';
-    return 'desktop';
-  });
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-  const [supportsHover, setSupportsHover] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  });
+  const [viewportTier, setViewportTier] = useState<ViewportTier>(() =>
+    typeof window === 'undefined' ? 'desktop' : getViewportTier(window.innerWidth)
+  );
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() =>
+    typeof window === 'undefined' ? false : window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+  const [supportsHover, setSupportsHover] = useState<boolean>(() =>
+    typeof window === 'undefined' ? false : window.matchMedia('(hover: hover) and (pointer: fine)').matches
+  );
 
   useEffect(() => {
-    const updateTier = () => {
-      const w = window.innerWidth;
-      setViewportTier(w < 768 ? 'mobile' : w < 1024 ? 'tablet' : 'desktop');
-    };
+    const updateTier = () => setViewportTier(getViewportTier(window.innerWidth));
     const mqReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const mqHover = window.matchMedia('(hover: hover) and (pointer: fine)');
     const onReduced = () => setPrefersReducedMotion(mqReduced.matches);
@@ -141,18 +184,51 @@ export function CollectionShowcase({
     };
   }, []);
 
-  // Preload AND decode side, front, back cutouts + empty wooden hanger on mount
+  // Load dresses from API when uncontrolled
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const urls = new Set<string>([EMPTY_WOODEN_HANGER_URL]);
-    for (const dress of dresses) {
-      urls.add(resolveCutoutUrl(dress.sideImage, dress.frontImage));
-      urls.add(resolveCutoutUrl(dress.frontImage));
-      urls.add(resolveCutoutUrl(dress.backImage, dress.frontImage));
+    if (dressesProp !== undefined) {
+      setLoading(false);
+      setLoadError(false);
+      return;
     }
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(false);
+    fetch('/api/showcase')
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to load showcase');
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        const list = Array.isArray(data?.dresses) ? data.dresses : [];
+        setLiveDresses(list);
+        if (typeof data?.defaultCenterIndex === 'number' && list.length > 0) {
+          setSelectedIndex(Math.max(0, Math.min(data.defaultCenterIndex, list.length - 1)));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dressesProp]);
+
+  // Preload & decode dress images + empty hanger
+  useEffect(() => {
+    if (typeof window === 'undefined' || dresses.length === 0) return;
+    const urls = new Set<string>([EMPTY_HANGER_URL]);
+    dresses.forEach((d) => {
+      if (d.sideImage) urls.add(d.sideImage);
+      if (d.frontImage) urls.add(d.frontImage);
+      if (d.backImage) urls.add(d.backImage);
+    });
     const imgs: HTMLImageElement[] = [];
     urls.forEach((src) => {
-      if (!src) return;
       const img = new Image();
       img.referrerPolicy = 'no-referrer';
       img.decoding = 'async';
@@ -167,7 +243,7 @@ export function CollectionShowcase({
     };
   }, [dresses]);
 
-  // Silent product catalog prefetch so Buy Now resolves DB Product + Variant for live cartCount
+  // Silent product catalog prefetch so Buy Now links to DB variants
   const catalogCacheRef = useRef<Product[] | null>(null);
   useEffect(() => {
     if (previewMode) return;
@@ -185,117 +261,52 @@ export function CollectionShowcase({
     };
   }, [previewMode]);
 
-  // Tight luxury rack spacing: garments sit close at rest without touching, and part cleanly on hover/tap (min >= 25px clearance)
-  const cardWidth = viewportTier === 'mobile' ? 152 : viewportTier === 'tablet' ? 176 : 196;
-  const cardHeight = Math.round(cardWidth * (4 / 3));
-  const stepX = viewportTier === 'mobile' ? 120 : viewportTier === 'tablet' ? 136 : 150;
+  const cardWidth = CARD_WIDTH[viewportTier];
+  const cardHeight = Math.round((cardWidth * 4) / 3);
+  const stepX = STEP_X[viewportTier];
   const hookOffsetY = Math.round(cardHeight * HOOK_TOP_RATIO);
+  const stageHeight = cardHeight + 115;
 
-  const rowContentWidth = total * stepX;
-  const sidePadding = viewportTier === 'mobile' ? 16 : 28;
-  const isScrollable = rowContentWidth > Math.max(300, stageWidth - sidePadding * 2);
+  const isScrollable = total >= 2;
+  const repeatCount = useMemo(() => {
+    if (total < 2) return 1;
+    const minLoopWidth = Math.max(stageWidth + cardWidth * 2, total * stepX);
+    return Math.max(1, Math.ceil(minLoopWidth / Math.max(1, total * stepX)));
+  }, [total, stageWidth, cardWidth, stepX]);
 
-  const minScroll = useMemo(() => {
-    if (total === 0) return 0;
-    if (!isScrollable) {
-      return -Math.max(0, (stageWidth - rowContentWidth) / 2);
+  const wheelSlots = useMemo(() => {
+    if (total === 0) return [];
+    const slots: Array<{ slotKey: string; dress: ShowcaseDress; dressIdx: number; slotIdx: number }> = [];
+    for (let c = 0; c < repeatCount; c++) {
+      for (let d = 0; d < total; d++) {
+        const dress = dresses[d];
+        const slotIdx = c * total + d;
+        slots.push({ slotKey: `${dress.id}__s${slotIdx}`, dress, dressIdx: d, slotIdx });
+      }
     }
-    return -sidePadding;
-  }, [total, isScrollable, stageWidth, rowContentWidth, sidePadding]);
+    return slots;
+  }, [dresses, total, repeatCount]);
 
-  const maxScroll = useMemo(() => {
-    if (total === 0) return 0;
-    if (!isScrollable) {
-      return -Math.max(0, (stageWidth - rowContentWidth) / 2);
-    }
-    return Math.max(minScroll, rowContentWidth - stageWidth + sidePadding);
-  }, [total, isScrollable, stageWidth, rowContentWidth, minScroll, sidePadding]);
-
-  const boxWidth = viewportTier === 'mobile' ? 116 : 148;
-  const boxHeight = viewportTier === 'mobile' ? 82 : 102;
-  const boxSideWidth = viewportTier === 'mobile' ? 15 : 20;
-  const boxMouthHeight = viewportTier === 'mobile' ? 14 : 18;
-
+  // Refs for direct 180-FPS DOM transforms (no React state per pointer move / frame)
   const showcaseRootRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-
-  // Measure actual full width of the showcase stage for curved rope & overflow
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    const measure = () => {
-      const w = el.clientWidth;
-      if (w > 0) setStageWidth(w);
-    };
-    measure();
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(measure);
-      ro.observe(el);
-      return () => ro.disconnect();
-    }
-    window.addEventListener('resize', measure, { passive: true });
-    return () => window.removeEventListener('resize', measure);
-  }, []);
-
-  // Per-dress DOM refs (strict 3D hierarchy without opacity/filter/overflow on rotating ancestors)
   const slotRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const outerRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const innerRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const sideFaceRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const frontFaceRefs = useRef<Record<string, HTMLDivElement | null>>({});
-
-  // Buy animation refs
-  const buyTimersRef = useRef<number[]>([]);
-  const activeAnimationsRef = useRef<Animation[]>([]);
   const bagAnchorRef = useRef<HTMLDivElement | null>(null);
-  const bagShadowRef = useRef<HTMLDivElement | null>(null);
-  const dressShadowRef = useRef<HTMLDivElement | null>(null);
-  const boxBackRef = useRef<HTMLDivElement | null>(null);
-  const boxFrontRef = useRef<HTMLDivElement | null>(null);
-  const handleRef = useRef<SVGSVGElement | null>(null);
-  const animDressRef = useRef<HTMLDivElement | null>(null);
-  const foldHalfYRef = useRef<HTMLDivElement | null>(null);
-  const foldQuarterXRef = useRef<HTMLDivElement | null>(null);
-  const animClipPocketRef = useRef<HTMLDivElement | null>(null);
-  const backFlapRef = useRef<HTMLDivElement | null>(null);
-  const frontFlapRef = useRef<HTMLDivElement | null>(null);
-  const tapeRef = useRef<HTMLDivElement | null>(null);
-  const packedBadgeRef = useRef<HTMLDivElement | null>(null);
 
-  // Details 3D drag-to-rotate refs
-  const detailsRotatorRef = useRef<HTMLDivElement | null>(null);
-  const detailsDragRef = useRef<{
-    active: boolean;
-    dragging: boolean;
-    pointerId: number | null;
-    startX: number;
-    startAngle: number;
-    currentAngle: number;
-  }>({
-    active: false,
-    dragging: false,
-    pointerId: null,
-    startX: 0,
-    startAngle: 0,
-    currentAngle: 0,
-  });
-
-  const buySnapshotRef = useRef<{
-    dress: ShowcaseDress;
-    size: string;
-    waUrl: string;
-    tier: 'mobile' | 'tablet' | 'desktop';
-    startRect: { left: number; top: number; width: number; height: number };
-    boxWidth: number;
-    boxHeight: number;
-    mouthHeight: number;
-    reducedMotion: boolean;
-  } | null>(null);
-
-  // Physics state for 180-FPS horizontal scroll + smooth turntable p ∈ [0, 1]
   const turnStatesRef = useRef<Record<string, TurnState>>({});
-  const activeHoveredIdRef = useRef<string | null>(null);
-  const scrollPhysRef = useRef<{
+  const activeHoveredSlotRef = useRef<string | null>(null);
+  const touchActiveKeyRef = useRef<string | null>(null);
+  touchActiveKeyRef.current = touchActiveKey;
+  const centerIdxRef = useRef<number>(computedInitialIdx);
+  const detailsOpenRef = useRef<boolean>(false);
+  detailsOpenRef.current = detailsOpen;
+  const didDragRef = useRef(false);
+
+  const physRef = useRef<{
     x: number;
     targetX: number;
     vel: number;
@@ -315,7 +326,7 @@ export function CollectionShowcase({
     samples: [],
   });
 
-  const dragPointerRef = useRef<{
+  const dragRef = useRef<{
     active: boolean;
     dragging: boolean;
     pointerId: number | null;
@@ -332,108 +343,67 @@ export function CollectionShowcase({
     startScrollX: 0,
     captured: false,
   });
-  const didDragRef = useRef(false);
 
-  const layoutRef = useRef({
-    dresses,
+  const renderStateRef = useRef({
+    wheelSlots,
     total,
     stageWidth,
     cardWidth,
-    cardHeight,
     stepX,
     hookOffsetY,
-    minScroll,
-    maxScroll,
-    isScrollable,
+    viewportTier,
     prefersReducedMotion,
     supportsHover,
-    touchActiveId,
+    touchActiveKey,
     buyAnimPhase,
     buyingDressId,
+    buyingSlotKey,
+    isScrollable,
   });
-  layoutRef.current = {
-    dresses,
+  renderStateRef.current = {
+    wheelSlots,
     total,
     stageWidth,
     cardWidth,
-    cardHeight,
     stepX,
     hookOffsetY,
-    minScroll,
-    maxScroll,
-    isScrollable,
+    viewportTier,
     prefersReducedMotion,
     supportsHover,
-    touchActiveId,
+    touchActiveKey,
     buyAnimPhase,
     buyingDressId,
+    buyingSlotKey,
+    isScrollable,
   };
 
-  // Initialize horizontal scroll cleanly whenever list / viewport settles
-  useEffect(() => {
-    const sp = scrollPhysRef.current;
-    if (!sp.initialized && total > 0 && stageWidth > 0) {
-      if (!isScrollable) {
-        sp.x = minScroll;
-        sp.targetX = minScroll;
-      } else {
-        const focusCenter = initialIdx * stepX + stepX / 2;
-        const centeredX = Math.max(minScroll, Math.min(maxScroll, focusCenter - stageWidth / 2));
-        sp.x = centeredX;
-        sp.targetX = centeredX;
-      }
-      sp.initialized = true;
-    } else if (sp.mode === 'idle') {
-      sp.x = Math.max(minScroll, Math.min(maxScroll, sp.x));
-      sp.targetX = Math.max(minScroll, Math.min(maxScroll, sp.targetX));
-    }
-  }, [total, stageWidth, isScrollable, minScroll, maxScroll, initialIdx, stepX]);
-
-  const getTurnState = useCallback((id: string): TurnState => {
-    if (!turnStatesRef.current[id]) {
-      turnStatesRef.current[id] = { p: 0, startP: 0, targetP: 0, startTime: 0, duration: 560 };
-    }
-    return turnStatesRef.current[id];
-  }, []);
-
-  // Apply direct DOM transforms for EVERY item: rope y(x), slope rotateZ, scale, neighbor nudge, and p-driven rotateY
-  const applyShowcaseFrame = useCallback((now: number): boolean => {
+  const renderFrame = useCallback((now: number): boolean => {
     const {
-      dresses: list,
-      total: count,
+      wheelSlots: slots,
       stageWidth: W,
       cardWidth: cw,
       stepX: sx,
       hookOffsetY: hOffY,
+      viewportTier: tier,
       prefersReducedMotion: reduced,
       supportsHover: canHover,
-      touchActiveId: tId,
-      buyingDressId: buyId,
+      touchActiveKey: tKey,
       buyAnimPhase: phase,
-    } = layoutRef.current;
+      buyingDressId: buyId,
+      buyingSlotKey: buySlotKey,
+      isScrollable: scrollable,
+    } = renderStateRef.current;
 
+    const count = slots.length;
     if (count === 0 || W <= 0) return false;
 
-    const sp = scrollPhysRef.current;
-    const activeTurnId = canHover ? activeHoveredIdRef.current : tId;
-    const activeIdx = activeTurnId ? list.findIndex((d) => d.id === activeTurnId) : -1;
-    const activeBoost =
-      activeIdx >= 0 ? easeInOutCubic(turnStatesRef.current[activeTurnId!]?.p ?? 0) : 0;
-
-    let anyAnimating = false;
-
+    let anyTurning = false;
     for (let i = 0; i < count; i++) {
-      const dress = list[i];
-      const st = turnStatesRef.current[dress.id] || {
-        p: 0,
-        startP: 0,
-        targetP: 0,
-        startTime: 0,
-        duration: 560,
-      };
-      turnStatesRef.current[dress.id] = st;
-
-      // Advance single-progress turntable p ∈ [0, 1] smoothly
+      const key = slots[i].slotKey;
+      if (!turnStatesRef.current[key]) {
+        turnStatesRef.current[key] = { p: 0, startP: 0, targetP: 0, startTime: 0, duration: TURN_DURATION_MS };
+      }
+      const st = turnStatesRef.current[key];
       if (st.p !== st.targetP) {
         if (reduced || st.duration <= 1) {
           st.p = st.targetP;
@@ -444,64 +414,93 @@ export function CollectionShowcase({
           if (t >= 1) {
             st.p = st.targetP;
           } else {
-            anyAnimating = true;
+            anyTurning = true;
           }
         }
       }
+    }
 
-      // Smooth symmetrical rail parting aside when an item turns frontward & scales up so neighbors never compress or overlap
+    const activeTurnKey = canHover ? activeHoveredSlotRef.current : tKey;
+    const activeTurnBoost = activeTurnKey ? easeInOutCubic(turnStatesRef.current[activeTurnKey]?.p ?? 0) : 0;
+
+    const partPx = PARTING_PX[tier];
+    const scrollX = physRef.current.x;
+    const circumference = count * sx;
+
+    let activeWrappedRel = 0;
+    const wrappedRels = new Array<number>(count);
+    let nearestDist = Infinity;
+    let nearestDressIdx = 0;
+
+    for (let i = 0; i < count; i++) {
+      const slot = slots[i];
+      let rel = 0;
+      if (scrollable) {
+        const rawRel = slot.slotIdx * sx + sx / 2 - scrollX - W / 2;
+        rel = ((((rawRel % circumference) + circumference + circumference / 2) % circumference) - circumference / 2);
+      }
+      wrappedRels[i] = rel;
+      if (slot.slotKey === activeTurnKey) {
+        activeWrappedRel = rel;
+      }
+      const absDist = Math.abs(rel);
+      if (absDist < nearestDist) {
+        nearestDist = absDist;
+        nearestDressIdx = slot.dressIdx;
+      }
+    }
+
+    for (let i = 0; i < count; i++) {
+      const slot = slots[i];
+      const key = slot.slotKey;
+      const st = turnStatesRef.current[key];
+      const e = easeInOutCubic(st?.p ?? 0);
+      const wrappedRel = wrappedRels[i];
+
       let nudgeX = 0;
-      if (activeIdx >= 0 && i !== activeIdx && activeBoost > 0.001) {
-        const partPx = cw <= 156 ? 15 : cw <= 180 ? 16 : 17;
-        const sign = i < activeIdx ? -1 : 1;
-        nudgeX = sign * partPx * activeBoost;
+      if (activeTurnKey && key !== activeTurnKey && activeTurnBoost > 0.001) {
+        const diff = wrappedRel - activeWrappedRel;
+        if (Math.abs(diff) < W) {
+          nudgeX = (diff < 0 ? -1 : 1) * partPx * activeTurnBoost;
+        }
       }
 
-      const centerX = i * sx + sx / 2 - sp.x + nudgeX;
+      const centerX = W / 2 + wrappedRel + nudgeX;
       const u = Math.max(0, Math.min(1, centerX / W));
-      // Quadratic curve height & exact slope along rope
-      const ropeY = ROPE_Y_EDGE + 4 * ROPE_SAG * u * (1 - u);
-      const slopeRad = Math.atan(((4 * ROPE_SAG) / W) * (1 - 2 * u));
+      const ropeY = ROPE_Y_EDGE + 4 * ROPE_SAG_PX * u * (1 - u);
+      const slopeRad = Math.atan(((4 * ROPE_SAG_PX) / W) * (1 - 2 * u));
       const slopeDeg = slopeRad * (180 / Math.PI);
 
-      const scaleFactor = 1 + (HOVER_SCALE - 1) * easeInOutCubic(st.p);
-      // When tilted on rope, keep subtle slope at rest, level gently as it comes forward
-      const tiltDeg = slopeDeg * (1 - 0.65 * easeInOutCubic(st.p));
+      const scaleFactor = 1 + (HOVER_SCALE - 1) * e;
+      const tiltDeg = slopeDeg * (1 - 0.65 * e);
 
-      const slotEl = slotRefs.current[dress.id];
+      const slotEl = slotRefs.current[key];
       if (slotEl) {
         const tx = centerX - cw / 2;
         const ty = ropeY - hOffY;
         slotEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${scaleFactor.toFixed(4)}) rotate(${tiltDeg.toFixed(2)}deg)`;
 
-        const isTop =
-          (phase !== 'idle' && dress.id === buyId) ||
-          dress.id === activeTurnId ||
-          st.p > 0.05;
-        slotEl.style.zIndex = dress.id === buyId && phase !== 'idle' ? '55' : isTop ? '40' : '10';
+        const isBuyingSlot = phase !== 'idle' && (buySlotKey ? key === buySlotKey : slot.dress.id === buyId);
+        const isTop = isBuyingSlot || key === activeTurnKey || (st?.p ?? 0) > 0.05;
+        slotEl.style.zIndex = isBuyingSlot ? '55' : isTop ? '40' : '10';
       }
 
-      // Apply single-progress turntable rotateY to INNER rotating element (only SIDE & FRONT faces)
-      const innerEl = innerRefs.current[dress.id];
-      const sideFaceEl = sideFaceRefs.current[dress.id];
-      const frontFaceEl = frontFaceRefs.current[dress.id];
+      const innerEl = innerRefs.current[key];
+      const sideFaceEl = sideFaceRefs.current[key];
+      const frontFaceEl = frontFaceRefs.current[key];
       if (innerEl && sideFaceEl && frontFaceEl) {
+        const p = st?.p ?? 0;
         if (reduced) {
           innerEl.style.transform = 'rotateY(0deg)';
-          if (st.p < 0.5) {
-            sideFaceEl.style.visibility = 'visible';
-            frontFaceEl.style.visibility = 'hidden';
-          } else {
-            sideFaceEl.style.visibility = 'hidden';
-            frontFaceEl.style.visibility = 'visible';
-          }
-        } else if (st.p < 0.5) {
-          const deg = st.p * 180;
+          sideFaceEl.style.visibility = p < 0.5 ? 'visible' : 'hidden';
+          frontFaceEl.style.visibility = p < 0.5 ? 'hidden' : 'visible';
+        } else if (p < 0.5) {
+          const deg = p * 180;
           innerEl.style.transform = `rotateY(${deg.toFixed(3)}deg)`;
           sideFaceEl.style.visibility = 'visible';
           frontFaceEl.style.visibility = 'hidden';
         } else {
-          const deg = -(1 - st.p) * 180;
+          const deg = -(1 - p) * 180;
           innerEl.style.transform = `rotateY(${deg.toFixed(3)}deg)`;
           sideFaceEl.style.visibility = 'hidden';
           frontFaceEl.style.visibility = 'visible';
@@ -509,52 +508,46 @@ export function CollectionShowcase({
       }
     }
 
-    return anyAnimating;
+    if (nearestDressIdx !== centerIdxRef.current) {
+      centerIdxRef.current = nearestDressIdx;
+      if (!activeHoveredSlotRef.current && !detailsOpenRef.current) {
+        setSelectedIndex(nearestDressIdx);
+      }
+    }
+
+    return anyTurning;
   }, []);
 
-  const ensureRafRunning = useCallback(() => {
-    const sp = scrollPhysRef.current;
+  const wakeRaf = useCallback(() => {
+    const sp = physRef.current;
     if (sp.rafId !== null) return;
     sp.lastTime = performance.now();
 
     const tick = (now: number) => {
-      const p = scrollPhysRef.current;
-      const { minScroll: minS, maxScroll: maxS, prefersReducedMotion: reduced } = layoutRef.current;
+      const p = physRef.current;
+      const { stepX: sx, stageWidth: W, prefersReducedMotion: reduced } = renderStateRef.current;
       const dt = Math.min(0.05, Math.max(0.001, (now - p.lastTime) / 1000));
       p.lastTime = now;
 
       if (p.mode === 'drag') {
-        const clampedTarget =
-          p.targetX < minS
-            ? minS + (p.targetX - minS) * 0.25
-            : p.targetX > maxS
-            ? maxS + (p.targetX - maxS) * 0.25
-            : p.targetX;
-        const follow = reduced ? 1 : 1 - Math.exp(-36 * dt);
-        p.x += (clampedTarget - p.x) * follow;
+        const follow = reduced ? 1 : 1 - Math.exp(-52 * dt);
+        p.x += (p.targetX - p.x) * follow;
       } else if (p.mode === 'inertia') {
         p.x += p.vel * dt;
-        // Stronger damping if outside bounds
-        if (p.x < minS || p.x > maxS) {
-          p.vel *= Math.exp(-16 * dt);
-        } else {
-          p.vel *= Math.exp(-5.2 * dt);
-        }
-        if (Math.abs(p.vel) < 28 || p.x < minS - 45 || p.x > maxS + 45) {
-          p.targetX = Math.max(minS, Math.min(maxS, p.x));
+        p.vel *= Math.exp(-2.35 * dt);
+        if (Math.abs(p.vel) < 38) {
+          const nearestStep = Math.round((p.x + W / 2 - sx / 2) / sx);
+          p.targetX = nearestStep * sx + sx / 2 - W / 2;
           p.mode = 'target';
         }
       } else if (p.mode === 'target') {
-        p.targetX = Math.max(minS, Math.min(maxS, p.targetX));
         if (reduced) {
           p.x = p.targetX;
           p.vel = 0;
           p.mode = 'idle';
         } else {
           const diff = p.targetX - p.x;
-          const stiffness = 140;
-          const damping = 24;
-          const accel = diff * stiffness - p.vel * damping;
+          const accel = diff * 165 - p.vel * 25;
           p.vel += accel * dt;
           p.x += p.vel * dt;
           if (Math.abs(p.targetX - p.x) < 0.35 && Math.abs(p.vel) < 4) {
@@ -565,8 +558,8 @@ export function CollectionShowcase({
         }
       }
 
-      const turnsStillMoving = applyShowcaseFrame(now);
-      if (p.mode !== 'idle' || turnsStillMoving) {
+      const keepTurning = renderFrame(now);
+      if (p.mode !== 'idle' || keepTurning) {
         p.rafId = window.requestAnimationFrame(tick);
       } else {
         p.rafId = null;
@@ -574,126 +567,90 @@ export function CollectionShowcase({
     };
 
     sp.rafId = window.requestAnimationFrame(tick);
-  }, [applyShowcaseFrame]);
+  }, [renderFrame]);
+
+  useEffect(() => {
+    return () => {
+      if (physRef.current.rafId !== null) {
+        window.cancelAnimationFrame(physRef.current.rafId);
+        physRef.current.rafId = null;
+      }
+    };
+  }, []);
 
   const setItemTurnTarget = useCallback(
-    (dressId: string, nextTargetP: number) => {
-      const st = getTurnState(dressId);
+    (slotKey: string, nextTargetP: number) => {
+      if (!turnStatesRef.current[slotKey]) {
+        turnStatesRef.current[slotKey] = { p: 0, startP: 0, targetP: 0, startTime: 0, duration: TURN_DURATION_MS };
+      }
+      const st = turnStatesRef.current[slotKey];
       if (st.targetP === nextTargetP) return;
       const dist = Math.abs(nextTargetP - st.p);
       st.startP = st.p;
       st.targetP = nextTargetP;
       st.startTime = performance.now();
-      st.duration = layoutRef.current.prefersReducedMotion
-        ? 1
-        : Math.max(120, Math.round(dist * 580));
-      ensureRafRunning();
+      st.duration = prefersReducedMotion ? 1 : Math.max(120, Math.round(dist * TURN_DURATION_MS));
+      wakeRaf();
     },
-    [getTurnState, ensureRafRunning]
+    [prefersReducedMotion, wakeRaf]
   );
 
-  // Load showcase feed from API when uncontrolled
+  // Measure full stage width via ResizeObserver
   useEffect(() => {
-    if (dressesProp !== undefined) {
-      setShowcaseLoading(false);
-      return;
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth;
+      if (w > 0) setStageWidth(w);
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
     }
-    let cancelled = false;
-    setShowcaseLoading(true);
-    fetch('/api/showcase')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled) return;
-        if (data && Array.isArray(data.dresses)) {
-          setLiveDresses(data.dresses);
-          if (typeof data.defaultCenterIndex === 'number' && data.dresses.length > 0) {
-            const idx = Math.max(0, Math.min(data.defaultCenterIndex, data.dresses.length - 1));
-            setSelectedIndex(idx);
-          }
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setShowcaseLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [dressesProp]);
+    window.addEventListener('resize', measure, { passive: true });
+    return () => window.removeEventListener('resize', measure);
+  }, [loading, total]);
 
-  // Apply static frame layout whenever items or viewport geometry changes
+  // Center initial dress cleanly
+  const initialCenteredRef = useRef(false);
   useEffect(() => {
-    applyShowcaseFrame(performance.now());
-  }, [dresses, stageWidth, cardWidth, stepX, hookOffsetY, minScroll, maxScroll, buyAnimPhase, dressOnHanger, applyShowcaseFrame]);
+    if (total === 0 || stageWidth <= 0) return;
+    if (!initialCenteredRef.current) {
+      initialCenteredRef.current = true;
+      const sp = physRef.current;
+      const focusCenter = computedInitialIdx * stepX + stepX / 2;
+      const initX = focusCenter - stageWidth / 2;
+      sp.x = initX;
+      sp.targetX = initX;
+      sp.initialized = true;
+    }
+    renderFrame(performance.now());
+  }, [total, stageWidth, stepX, computedInitialIdx, renderFrame, removedFromHanger, buyAnimPhase, repeatCount]);
 
-  const clearBuyTimers = useCallback(() => {
-    buyTimersRef.current.forEach((id) => window.clearTimeout(id));
-    buyTimersRef.current = [];
-  }, []);
-
-  const cancelActiveAnimations = useCallback(() => {
-    activeAnimationsRef.current.forEach((anim) => {
-      try {
-        anim.cancel();
-      } catch {
-        // ignore
+  const slideByStep = useCallback(
+    (steps: number) => {
+      if (!isScrollable || buyAnimPhase !== 'idle' || total === 0) return;
+      activeHoveredSlotRef.current = null;
+      if (touchActiveKeyRef.current) {
+        setItemTurnTarget(touchActiveKeyRef.current, 0);
+        setTouchActiveKey(null);
       }
-    });
-    activeAnimationsRef.current = [];
-  }, []);
-
-  const resetPackingAnimation = useCallback(() => {
-    clearBuyTimers();
-    cancelActiveAnimations();
-    buySnapshotRef.current = null;
-    setBuyingDressId(null);
-    setDressOnHanger(true);
-    setBuyAnimPhase('idle');
-    setBagConfirmText('');
-    setPendingWaUrl('');
-    setAnimDressUrl('');
-  }, [clearBuyTimers, cancelActiveAnimations]);
-
-  useEffect(() => {
-    return () => {
-      clearBuyTimers();
-      cancelActiveAnimations();
-      if (scrollPhysRef.current.rafId !== null) {
-        window.cancelAnimationFrame(scrollPhysRef.current.rafId);
-        scrollPhysRef.current.rafId = null;
-      }
-    };
-  }, [clearBuyTimers, cancelActiveAnimations]);
-
-  const activeDress = useMemo(() => {
-    return dresses[selectedIndex] || dresses[0];
-  }, [dresses, selectedIndex]);
-
-  const slideByPx = useCallback(
-    (deltaPx: number) => {
-      if (!isScrollable || buyAnimPhase !== 'idle') return;
-      setHasInteracted(true);
-      const sp = scrollPhysRef.current;
-      sp.targetX = Math.max(minScroll, Math.min(maxScroll, sp.targetX + deltaPx));
+      const sp = physRef.current;
+      const W = renderStateRef.current.stageWidth;
+      const baseTarget = sp.mode === 'target' ? sp.targetX : sp.x;
+      const currentStepIdx = Math.round((baseTarget + W / 2 - stepX / 2) / stepX);
+      const nextStepIdx = currentStepIdx + steps;
+      sp.targetX = nextStepIdx * stepX + stepX / 2 - W / 2;
       sp.mode = 'target';
-      ensureRafRunning();
+      const nextDressIdx = ((nextStepIdx % total) + total) % total;
+      centerIdxRef.current = nextDressIdx;
+      setSelectedIndex(nextDressIdx);
+      wakeRaf();
     },
-    [isScrollable, buyAnimPhase, minScroll, maxScroll, ensureRafRunning]
+    [isScrollable, buyAnimPhase, total, stepX, setItemTurnTarget, wakeRaf]
   );
-
-  // Sync Details panel 3D viewer angle whenever view mode or open dress changes
-  useEffect(() => {
-    if (!detailsOpen) return;
-    const angle = detailsView === 'back' ? 180 : 0;
-    detailsDragRef.current.currentAngle = angle;
-    const el = detailsRotatorRef.current;
-    if (el) {
-      el.style.transition = prefersReducedMotion
-        ? 'none'
-        : 'transform 550ms cubic-bezier(0.42, 0, 0.58, 1)';
-      el.style.transform = `rotateY(${angle}deg)`;
-    }
-  }, [detailsOpen, detailsView, activeDress?.id, prefersReducedMotion]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -706,7 +663,6 @@ export function CollectionShowcase({
         if (buyAnimPhase === 'idle') setDetailsOpen(false);
         return;
       }
-
       const isRelevant =
         !embedded ||
         detailsOpen ||
@@ -715,70 +671,227 @@ export function CollectionShowcase({
 
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        slideByPx(stepX);
+        setHasInteracted(true);
+        slideByStep(1);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        slideByPx(-stepX);
+        setHasInteracted(true);
+        slideByStep(-1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [detailsOpen, embedded, buyAnimPhase, slideByPx, stepX]);
+  }, [detailsOpen, embedded, buyAnimPhase, slideByStep]);
 
-  // Outer wrapper hover handlers (desktop/mouse only — never attached to rotating element)
-  const handleOuterPointerEnter = (dress: ShowcaseDress, e: React.PointerEvent) => {
+  // Pointer drag + horizontal wheel handlers (infinite circular wheel)
+  const handleWheel = (e: React.WheelEvent) => {
+    if (!isScrollable || buyAnimPhase !== 'idle') return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 2) {
+      setHasInteracted(true);
+      activeHoveredSlotRef.current = null;
+      const sp = physRef.current;
+      sp.x += e.deltaX;
+      sp.targetX = sp.x;
+      sp.mode = 'idle';
+      wakeRaf();
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (buyAnimPhase !== 'idle' || !isScrollable) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-no-drag="true"]')) return;
+
+    dragRef.current = {
+      active: true,
+      dragging: false,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startScrollX: physRef.current.x,
+      captured: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    const drag = dragRef.current;
+    if (!drag.active || drag.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - drag.startClientX;
+    const dy = e.clientY - drag.startClientY;
+
+    if (!drag.dragging) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+        drag.active = false;
+        return;
+      }
+      if (Math.abs(dx) < 6) return;
+
+      drag.dragging = true;
+      didDragRef.current = true;
+      setHasInteracted(true);
+      activeHoveredSlotRef.current = null;
+      if (touchActiveKeyRef.current) {
+        setItemTurnTarget(touchActiveKeyRef.current, 0);
+        setTouchActiveKey(null);
+      }
+      stageRef.current?.classList.add('is-dragging');
+      if (!drag.captured) {
+        try {
+          stageRef.current?.setPointerCapture(e.pointerId);
+          drag.captured = true;
+        } catch {
+          // ignore
+        }
+      }
+      physRef.current.mode = 'drag';
+      physRef.current.vel = 0;
+      physRef.current.samples = [{ t: performance.now(), x: physRef.current.x }];
+    }
+
+    const nextX = drag.startScrollX - dx;
+    const now = performance.now();
+    const sp = physRef.current;
+    sp.targetX = nextX;
+    sp.samples.push({ t: now, x: nextX });
+    while (sp.samples.length > 2 && now - sp.samples[0].t > 100) {
+      sp.samples.shift();
+    }
+    wakeRaf();
+  };
+
+  const finishDrag = (e: React.PointerEvent, cancelled = false) => {
+    const drag = dragRef.current;
+    if (!drag.active || drag.pointerId !== e.pointerId) return;
+    drag.active = false;
+
+    if (drag.captured) {
+      try {
+        stageRef.current?.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      drag.captured = false;
+    }
+    stageRef.current?.classList.remove('is-dragging');
+
+    if (!drag.dragging) return;
+    drag.dragging = false;
+
+    const sp = physRef.current;
+    const now = performance.now();
+    const recent = sp.samples.filter((s) => now - s.t <= 100);
+    let vel = 0;
+    if (!cancelled && recent.length >= 2) {
+      const first = recent[0];
+      const last = recent[recent.length - 1];
+      const dtSec = (last.t - first.t) / 1000;
+      if (dtSec > 0.004) {
+        vel = Math.max(-6500, Math.min(6500, (last.x - first.x) / dtSec));
+      }
+    }
+    sp.samples = [];
+    sp.vel = vel;
+
+    if (prefersReducedMotion) {
+      const nearestStep = Math.round((sp.x + stageWidth / 2 - stepX / 2) / stepX);
+      const target = nearestStep * stepX + stepX / 2 - stageWidth / 2;
+      sp.x = target;
+      sp.targetX = target;
+      sp.vel = 0;
+      sp.mode = 'idle';
+      renderFrame(now);
+    } else if (!cancelled && Math.abs(vel) >= 55) {
+      sp.mode = 'inertia';
+      wakeRaf();
+    } else {
+      const nearestStep = Math.round((sp.x + stageWidth / 2 - stepX / 2) / stepX);
+      sp.targetX = nearestStep * stepX + stepX / 2 - stageWidth / 2;
+      sp.mode = 'target';
+      wakeRaf();
+    }
+
+    window.setTimeout(() => {
+      didDragRef.current = false;
+    }, 60);
+  };
+
+  const handleOuterEnter = (slotKey: string, dressIdx: number, e: React.PointerEvent) => {
     if (!supportsHover || e.pointerType !== 'mouse' || buyAnimPhase !== 'idle') return;
-    if (dragPointerRef.current.dragging || scrollPhysRef.current.mode === 'inertia') return;
+    if (dragRef.current.dragging || physRef.current.mode === 'inertia') return;
 
     setHasInteracted(true);
-    const prevId = activeHoveredIdRef.current;
-    if (prevId && prevId !== dress.id) {
-      setItemTurnTarget(prevId, 0);
+    const prevKey = activeHoveredSlotRef.current;
+    if (prevKey && prevKey !== slotKey) {
+      setItemTurnTarget(prevKey, 0);
     }
-    activeHoveredIdRef.current = dress.id;
-    setItemTurnTarget(dress.id, 1);
+    activeHoveredSlotRef.current = slotKey;
+    setSelectedIndex(dressIdx);
+    setItemTurnTarget(slotKey, 1);
   };
 
-  const handleOuterPointerLeave = (dress: ShowcaseDress, e: React.PointerEvent) => {
+  const handleOuterLeave = (slotKey: string, e: React.PointerEvent) => {
     if (!supportsHover || e.pointerType !== 'mouse') return;
-    if (activeHoveredIdRef.current === dress.id) {
-      activeHoveredIdRef.current = null;
+    if (activeHoveredSlotRef.current === slotKey) {
+      activeHoveredSlotRef.current = null;
     }
-    setItemTurnTarget(dress.id, 0);
+    setItemTurnTarget(slotKey, 0);
   };
 
-  // Click / Tap handling:
-  // - Desktop: single click immediately opens Details panel (never triggers hover rotation twice)
-  // - Touch (!supportsHover): 1st tap scales up & turns smoothly to Front (p -> 1); 2nd tap on same active piece opens Details; tapping another item switches smoothly
-  const handleItemClick = (dress: ShowcaseDress, idx: number) => {
+  const handleItemClick = (slotKey: string, dressIdx: number) => {
     if (buyAnimPhase !== 'idle') return;
     if (didDragRef.current) {
       didDragRef.current = false;
       return;
     }
-
     setHasInteracted(true);
 
-    if (!supportsHover) {
-      if (touchActiveId !== dress.id) {
-        if (touchActiveId) {
-          setItemTurnTarget(touchActiveId, 0);
-        }
-        setTouchActiveId(dress.id);
-        setSelectedIndex(idx);
-        setItemTurnTarget(dress.id, 1);
-        return;
-      }
+    if (!supportsHover && touchActiveKey !== slotKey) {
+      if (touchActiveKey) setItemTurnTarget(touchActiveKey, 0);
+      setTouchActiveKey(slotKey);
+      setSelectedIndex(dressIdx);
+      setItemTurnTarget(slotKey, 1);
+      return;
     }
 
-    setSelectedIndex(idx);
+    setSelectedIndex(dressIdx);
     setSelectedSize('');
     setSizePrompt(false);
     setDetailsView('front');
+    setViewerFailed(false);
     setDetailsOpen(true);
   };
 
-  const whatsappNumber = (settings?.whatsapp_number || '923709317114').replace(/[^0-9]/g, '') || '923709317114';
+  const activeDress = useMemo(() => dresses[selectedIndex] || dresses[0] || null, [dresses, selectedIndex]);
+
+  // Details panel drag rotation
+  const detailsRotatorRef = useRef<HTMLDivElement | null>(null);
+  const detailsDragRef = useRef({
+    active: false,
+    dragging: false,
+    pointerId: null as number | null,
+    startX: 0,
+    startAngle: 0,
+    currentAngle: 0,
+  });
+
+  useEffect(() => {
+    if (!detailsOpen) return;
+    const angle = detailsView === 'back' ? 180 : detailsView === 'side' ? -18 : 0;
+    detailsDragRef.current.currentAngle = angle;
+    const el = detailsRotatorRef.current;
+    if (el) {
+      el.style.transition = prefersReducedMotion
+        ? 'none'
+        : 'transform 550ms cubic-bezier(0.42, 0, 0.58, 1)';
+      el.style.transform = `rotateY(${angle}deg)`;
+    }
+  }, [detailsOpen, detailsView, activeDress?.id, prefersReducedMotion]);
+
+  // WhatsApp & Cart helpers
+  const whatsappNumber =
+    (settings?.whatsapp_number || '923709317114').replace(/[^0-9]/g, '') || '923709317114';
 
   const buildWhatsappUrl = (dress: ShowcaseDress, sizeLabel: string) => {
     const activePrice = dress.salePrice ?? dress.price;
@@ -799,21 +912,21 @@ export function CollectionShowcase({
   const commitDressToCart = useCallback(
     async (dress: ShowcaseDress, sizeLabel: string) => {
       try {
-        let products = catalogCacheRef.current;
-        if (!products && !previewMode) {
+        let storeProducts = catalogCacheRef.current;
+        if (!storeProducts && !previewMode) {
           const res = await fetch('/api/collections/all?limit=48');
           if (res.ok) {
             const data = await res.json();
             if (Array.isArray(data?.products)) {
-              products = data.products;
-              catalogCacheRef.current = products;
+              storeProducts = data.products;
+              catalogCacheRef.current = storeProducts;
             }
           }
         }
 
         const matchedProduct =
-          products?.find((p) => dress.productId && Number(p.id) === Number(dress.productId)) ||
-          products?.find((p) => p.title.toLowerCase() === dress.name.toLowerCase()) ||
+          storeProducts?.find((p) => dress.productId && Number(p.id) === Number(dress.productId)) ||
+          storeProducts?.find((p) => p.title.toLowerCase() === dress.name.toLowerCase()) ||
           null;
 
         if (matchedProduct && matchedProduct.variants.length > 0) {
@@ -827,7 +940,7 @@ export function CollectionShowcase({
           return;
         }
 
-        const syntheticId = -hashDressKey(dress.id);
+        const syntheticId = -hashDressKey(`${dress.id}-${sizeLabel}`);
         const activePrice = dress.salePrice ?? dress.price;
         const syntheticProduct: Product = {
           id: syntheticId,
@@ -836,41 +949,25 @@ export function CollectionShowcase({
           description: dress.description,
           vendor: 'Outfits By KD',
           product_type: 'Showcase',
-          tags: [],
+          tags: ['showcase'],
           status: 'active',
           is_featured: 1,
           is_new: 0,
-          fabric: dress.fabric,
-          back_image: resolveCutoutUrl(dress.backImage, dress.frontImage),
+          fabric: dress.fabric || '',
+          back_image: dress.backImage,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
-          images: [
-            {
-              id: syntheticId,
-              product_id: syntheticId,
-              url: resolveCutoutUrl(dress.frontImage),
-              alt_text: dress.name,
-              position: 0,
-            },
-          ],
-          options: [
-            {
-              id: syntheticId,
-              product_id: syntheticId,
-              name: 'Size',
-              position: 0,
-              values: dress.sizes,
-            },
-          ],
+          images: [{ id: syntheticId, product_id: syntheticId, url: dress.frontImage, alt_text: dress.name, position: 0 }],
+          options: [{ id: syntheticId, product_id: syntheticId, name: 'Size', position: 0, values: dress.sizes }],
           variants: [],
         };
         const syntheticVariant: ProductVariant = {
           id: syntheticId,
           product_id: syntheticId,
-          sku: `KD-${Math.abs(syntheticId)}-${sizeLabel}`,
+          sku: `KD-${Math.abs(syntheticId)}`,
           price: activePrice,
           compare_at_price: dress.salePrice != null && dress.salePrice < dress.price ? dress.price : null,
-          stock_quantity: 10,
+          stock_quantity: 12,
           weight: 0.6,
           option1: sizeLabel,
           allow_backorder: 1,
@@ -884,85 +981,53 @@ export function CollectionShowcase({
     [addToCart, previewMode]
   );
 
-  const handleBuyNow = () => {
-    if (!activeDress || buyAnimPhase !== 'idle') return;
-    if (!selectedSize) {
-      setSizePrompt(true);
-      return;
-    }
+  // Buy-to-bag animation refs
+  const bagShadowRef = useRef<HTMLDivElement | null>(null);
+  const itemShadowRef = useRef<HTMLDivElement | null>(null);
+  const boxBackRef = useRef<HTMLDivElement | null>(null);
+  const boxFrontRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<SVGSVGElement | null>(null);
+  const clipPocketRef = useRef<HTMLDivElement | null>(null);
+  const animItemRef = useRef<HTMLDivElement | null>(null);
+  const foldHalfYRef = useRef<HTMLDivElement | null>(null);
+  const foldQuarterXRef = useRef<HTMLDivElement | null>(null);
+  const backFlapRef = useRef<HTMLDivElement | null>(null);
+  const frontFlapRef = useRef<HTMLDivElement | null>(null);
+  const tapeRef = useRef<HTMLDivElement | null>(null);
+  const packedBadgeRef = useRef<HTMLDivElement | null>(null);
+  const buyTimersRef = useRef<number[]>([]);
+  const buyAnimsRef = useRef<Animation[]>([]);
 
-    clearBuyTimers();
-    cancelActiveAnimations();
-
-    // Snap the bought dress frontward & ensure it is visible inside stage viewport
-    const idx = dresses.findIndex((d) => d.id === activeDress.id);
-    if (idx >= 0 && isScrollable) {
-      const sp = scrollPhysRef.current;
-      const desiredCenter = idx * stepX + stepX / 2;
-      const clampedX = Math.max(minScroll, Math.min(maxScroll, desiredCenter - stageWidth / 2));
-      sp.x = clampedX;
-      sp.targetX = clampedX;
-      sp.vel = 0;
-      sp.mode = 'idle';
-    }
-
-    const st = getTurnState(activeDress.id);
-    st.p = 1;
-    st.startP = 1;
-    st.targetP = 1;
-    applyShowcaseFrame(performance.now());
-
-    const outerEl = outerRefs.current[activeDress.id];
-    const cardRect = outerEl?.getBoundingClientRect();
-    const startRect = cardRect
-      ? { left: cardRect.left, top: cardRect.top, width: cardRect.width, height: cardRect.height }
-      : {
-          left: window.innerWidth / 2 - cardWidth / 2,
-          top: 160,
-          width: cardWidth,
-          height: cardHeight,
-        };
-
-    setSizePrompt(false);
-    setHasInteracted(true);
-    setBuyingDressId(activeDress.id);
-    setDressOnHanger(true);
-
-    const waUrl = buildWhatsappUrl(activeDress, selectedSize);
-    setPendingWaUrl(waUrl);
-    setBagConfirmText(`${activeDress.name} (Size ${selectedSize}) packed`);
-    setAnimDressUrl(resolveCutoutUrl(activeDress.frontImage));
-
-    buySnapshotRef.current = {
-      dress: activeDress,
-      size: selectedSize,
-      waUrl,
-      tier: viewportTier,
-      startRect,
-      boxWidth,
-      boxHeight,
-      mouthHeight: boxMouthHeight,
-      reducedMotion: prefersReducedMotion,
-    };
-
-    setBuyAnimPhase('playing');
-    setBuyRunId((n) => n + 1);
-  };
+  const resetBuyState = useCallback(() => {
+    buyTimersRef.current.forEach((id) => window.clearTimeout(id));
+    buyTimersRef.current = [];
+    buyAnimsRef.current.forEach((a) => {
+      try {
+        a.cancel();
+      } catch {
+        // ignore
+      }
+    });
+    buyAnimsRef.current = [];
+  }, []);
 
   useEffect(() => {
-    if (buyRunId === 0 || !buySnapshotRef.current) return;
-    const snap = buySnapshotRef.current;
+    if (!buySnapshot || buySnapshot.runId === 0) {
+      resetBuyState();
+      return;
+    }
+    resetBuyState();
 
     const bagAnchor = bagAnchorRef.current;
     const bagShadow = bagShadowRef.current;
-    const dressShadow = dressShadowRef.current;
+    const itemShadow = itemShadowRef.current;
     const boxBack = boxBackRef.current;
     const boxFront = boxFrontRef.current;
     const handleEl = handleRef.current;
-    const dressEl = animDressRef.current;
+    const clipPocket = clipPocketRef.current;
+    const itemEl = animItemRef.current;
     const foldHalfY = foldHalfYRef.current;
     const foldQuarterX = foldQuarterXRef.current;
-    const clipPocket = animClipPocketRef.current;
     const backFlap = backFlapRef.current;
     const frontFlap = frontFlapRef.current;
     const tape = tapeRef.current;
@@ -971,14 +1036,14 @@ export function CollectionShowcase({
     if (
       !bagAnchor ||
       !bagShadow ||
-      !dressShadow ||
+      !itemShadow ||
       !boxBack ||
       !boxFront ||
       !handleEl ||
-      !dressEl ||
+      !clipPocket ||
+      !itemEl ||
       !foldHalfY ||
       !foldQuarterX ||
-      !clipPocket ||
       !backFlap ||
       !frontFlap ||
       !tape ||
@@ -987,91 +1052,95 @@ export function CollectionShowcase({
       return;
     }
 
-    const trackAnim = (anim: Animation) => {
-      activeAnimationsRef.current.push(anim);
-      return anim;
+    const bagDims = BAG_DIMS[buySnapshot.tier];
+    const track = (a: Animation) => {
+      buyAnimsRef.current.push(a);
+      return a;
     };
 
     const rafId = window.requestAnimationFrame(() => {
       const bagRect = bagAnchor.getBoundingClientRect();
       const bagLeft = bagRect.left;
       const bagTop = bagRect.top;
-      const bagCenterX = bagLeft + snap.boxWidth / 2;
+      const bagCenterX = bagLeft + bagDims.boxWidth / 2;
 
-      const startLeft = snap.startRect.left;
-      const startTop = snap.startRect.top;
-      const startW = snap.startRect.width;
-      const startH = snap.startRect.height;
+      const startLeft = buySnapshot.startRect.left;
+      const startTop = buySnapshot.startRect.top;
+      const startW = buySnapshot.startRect.width;
+      const startH = buySnapshot.startRect.height;
       const startCenterX = startLeft + startW / 2;
       const startCenterY = startTop + startH / 2;
 
       boxBack.style.left = `${bagLeft}px`;
-      boxBack.style.top = `${bagTop - snap.mouthHeight}px`;
+      boxBack.style.top = `${bagTop - bagDims.mouthHeight}px`;
       boxFront.style.left = `${bagLeft}px`;
       boxFront.style.top = `${bagTop}px`;
 
       clipPocket.style.left = '0px';
       clipPocket.style.top = '0px';
       clipPocket.style.width = '100vw';
-      clipPocket.style.height = `${Math.round(bagTop + snap.boxHeight - 2)}px`;
+      clipPocket.style.height = `${Math.round(bagTop + bagDims.boxHeight - 2)}px`;
       clipPocket.style.overflow = 'hidden';
 
       bagShadow.style.left = `${bagLeft - 8}px`;
-      bagShadow.style.top = `${bagTop + snap.boxHeight - 9}px`;
-      bagShadow.style.width = `${snap.boxWidth + 26}px`;
+      bagShadow.style.top = `${bagTop + bagDims.boxHeight - 9}px`;
+      bagShadow.style.width = `${bagDims.boxWidth + 26}px`;
       bagShadow.style.height = '18px';
 
-      const dressShadowW = Math.round(snap.boxWidth * 0.85);
-      const dressShadowBaseX = startCenterX - dressShadowW / 2;
-      const dressShadowBaseY = startTop + startH - 8;
-      dressShadow.style.left = `${dressShadowBaseX}px`;
-      dressShadow.style.top = `${dressShadowBaseY}px`;
-      dressShadow.style.width = `${dressShadowW}px`;
-      dressShadow.style.height = '14px';
+      const shadowW = Math.round(bagDims.boxWidth * 0.85);
+      const shadowBaseX = startCenterX - shadowW / 2;
+      const shadowBaseY = startTop + startH - 8;
+      itemShadow.style.left = `${shadowBaseX}px`;
+      itemShadow.style.top = `${shadowBaseY}px`;
+      itemShadow.style.width = `${shadowW}px`;
+      itemShadow.style.height = '14px';
 
-      dressEl.style.left = `${startLeft}px`;
-      dressEl.style.top = `${startTop}px`;
-      dressEl.style.width = `${startW}px`;
-      dressEl.style.height = `${startH}px`;
-      dressEl.style.visibility = 'visible';
-      dressEl.style.opacity = '0';
-      dressEl.style.transform = 'translate3d(0px, 0px, 0) scale(1, 1)';
+      itemEl.style.left = `${startLeft}px`;
+      itemEl.style.top = `${startTop}px`;
+      itemEl.style.width = `${startW}px`;
+      itemEl.style.height = `${startH}px`;
+      itemEl.style.visibility = 'visible';
+      itemEl.style.opacity = '0';
+      itemEl.style.transform = 'translate3d(0px, 0px, 0) scale(1, 1)';
 
       foldHalfY.style.transform = 'scaleY(1)';
       foldQuarterX.style.transform = 'scaleX(1)';
 
       packedBadge.style.left = `${Math.max(8, bagCenterX - 58)}px`;
-      packedBadge.style.top = `${Math.max(8, bagTop - snap.mouthHeight - 44)}px`;
+      packedBadge.style.top = `${Math.max(8, bagTop - bagDims.mouthHeight - 44)}px`;
       packedBadge.style.opacity = '0';
       packedBadge.style.transform = 'translate3d(0, 8px, 0) scale(0.85)';
 
-      if (snap.reducedMotion) {
-        setDressOnHanger(false);
+      const completeCleanup = () => {
+        setBuySnapshot(null);
+        setBuyingDressId(null);
+        setBuyingSlotKey(null);
+        setRemovedFromHanger(false);
+        setBuyAnimPhase('idle');
+        setBagConfirmText('');
+        setPendingWaUrl('');
+      };
+
+      if (buySnapshot.reducedMotion) {
+        setRemovedFromHanger(true);
         boxBack.style.opacity = '1';
         boxBack.style.transform = 'translate3d(0, 0px, 0)';
         boxFront.style.opacity = '1';
         boxFront.style.transform = 'translate3d(0, 0px, 0)';
         bagShadow.style.opacity = '0.85';
-        dressShadow.style.opacity = '0';
+        itemShadow.style.opacity = '0';
         backFlap.style.transform = 'scaleY(1)';
         frontFlap.style.transform = 'scaleY(1)';
         tape.style.opacity = '1';
-
-        dressEl.style.opacity = '1';
-        trackAnim(
-          dressEl.animate([{ opacity: 1 }, { opacity: 0 }], {
-            duration: 320,
-            easing: 'ease-out',
-            fill: 'forwards',
-          })
-        );
+        itemEl.style.opacity = '1';
+        track(itemEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: 'ease-out', fill: 'forwards' }));
 
         const tHide = window.setTimeout(() => {
-          dressEl.style.visibility = 'hidden';
-          dressEl.style.opacity = '0';
+          itemEl.style.visibility = 'hidden';
+          itemEl.style.opacity = '0';
           setBuyAnimPhase('packed');
-          commitDressToCart(snap.dress, snap.size);
-          trackAnim(
+          commitDressToCart(buySnapshot.dress, buySnapshot.size);
+          track(
             packedBadge.animate(
               [
                 { opacity: 0, transform: 'translate3d(0, 6px, 0) scale(0.95)' },
@@ -1082,27 +1151,19 @@ export function CollectionShowcase({
           );
         }, 340);
 
-        const tWa = window.setTimeout(() => {
-          openWhatsappTab(snap.waUrl);
-        }, 950);
-
-        const tReset = window.setTimeout(() => {
-          resetPackingAnimation();
-        }, 3600);
-
+        const tWa = window.setTimeout(() => openWhatsappTab(buySnapshot.waUrl), 950);
+        const tReset = window.setTimeout(completeCleanup, 3600);
         buyTimersRef.current = [tHide, tWa, tReset];
         return;
       }
 
-      const flightScale = snap.tier === 'mobile' ? 0.44 : 0.48;
+      const flightScale = buySnapshot.tier === 'mobile' ? 0.44 : 0.48;
       const foldedHalfH = (startH * 0.5 * flightScale) / 2;
-
       const targetBagX = bagCenterX - startCenterX;
-      const hoverCenterY = bagTop - snap.mouthHeight - foldedHalfH - 20;
+      const hoverCenterY = bagTop - bagDims.mouthHeight - foldedHalfH - 20;
       const hoverTranslateY = hoverCenterY - startCenterY;
-      const dropCenterY = bagTop + snap.boxHeight * 0.56;
+      const dropCenterY = bagTop + bagDims.boxHeight * 0.56;
       const dropTranslateY = dropCenterY - startCenterY;
-
       const arcPeakY = Math.min(-42, hoverTranslateY * 0.35 - 42);
       const arcPeakX = targetBagX * 0.46;
 
@@ -1111,65 +1172,42 @@ export function CollectionShowcase({
       boxFront.style.opacity = '1';
       boxFront.style.transform = 'translate3d(0px, 0px, 0)';
       bagShadow.style.opacity = '0.8';
-      dressShadow.style.opacity = '0';
+      itemShadow.style.opacity = '0';
       backFlap.style.transform = 'scaleY(0)';
       frontFlap.style.transform = 'scaleY(0)';
       tape.style.opacity = '0';
       handleEl.style.transform = 'rotate(0deg)';
 
-      // 1. Lift garment off wooden hanger at 120ms (empty wooden hanger stays hanging on rope!)
       const tLeaveHanger = window.setTimeout(() => {
-        setDressOnHanger(false);
-        dressEl.style.opacity = '1';
+        setRemovedFromHanger(true);
+        itemEl.style.opacity = '1';
       }, 120);
 
-      // 2. Travel along smooth curve toward bag while shrinking (0.12s to 1.42s)
-      trackAnim(
-        dressEl.animate(
+      track(
+        itemEl.animate(
           [
             { offset: 0, transform: 'translate3d(0px, 0px, 0) scale(1, 1)', easing: 'ease-in-out' },
             { offset: 0.14, transform: 'translate3d(0px, -18px, 0) scale(0.95, 0.95)', easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-            {
-              offset: 0.48,
-              transform: `translate3d(${Math.round(arcPeakX)}px, ${Math.round(arcPeakY)}px, 0) scale(0.76, 0.76)`,
-              easing: 'ease-in-out',
-            },
-            {
-              offset: 0.84,
-              transform: `translate3d(${Math.round(targetBagX * 0.92)}px, ${Math.round(hoverTranslateY * 0.88)}px, 0) scale(0.56, 0.56)`,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-            },
-            {
-              offset: 1,
-              transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(hoverTranslateY)}px, 0) scale(${flightScale}, ${flightScale})`,
-            },
+            { offset: 0.48, transform: `translate3d(${Math.round(arcPeakX)}px, ${Math.round(arcPeakY)}px, 0) scale(0.76, 0.76)`, easing: 'ease-in-out' },
+            { offset: 0.84, transform: `translate3d(${Math.round(targetBagX * 0.92)}px, ${Math.round(hoverTranslateY * 0.88)}px, 0) scale(0.56, 0.56)`, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+            { offset: 1, transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(hoverTranslateY)}px, 0) scale(${flightScale}, ${flightScale})` },
           ],
           { delay: 120, duration: 1300, fill: 'forwards' }
         )
       );
 
-      trackAnim(
-        dressShadow.animate(
+      track(
+        itemShadow.animate(
           [
             { offset: 0, opacity: 0.2, transform: 'translate3d(0px, 0px, 0) scale(0.9)', easing: 'ease-out' },
-            {
-              offset: 0.5,
-              opacity: 0.1,
-              transform: `translate3d(${Math.round(arcPeakX)}px, ${Math.round((bagTop + snap.boxHeight - dressShadowBaseY) * 0.45)}px, 0) scale(0.55)`,
-              easing: 'ease-in-out',
-            },
-            {
-              offset: 1,
-              opacity: 0.18,
-              transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(bagTop + snap.boxHeight - dressShadowBaseY)}px, 0) scale(0.68)`,
-            },
+            { offset: 0.5, opacity: 0.1, transform: `translate3d(${Math.round(arcPeakX)}px, ${Math.round((bagTop + bagDims.boxHeight - shadowBaseY) * 0.45)}px, 0) scale(0.55)`, easing: 'ease-in-out' },
+            { offset: 1, opacity: 0.18, transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(bagTop + bagDims.boxHeight - shadowBaseY)}px, 0) scale(0.68)` },
           ],
           { delay: 120, duration: 1300, fill: 'forwards' }
         )
       );
 
-      // 3. Fold in half (1.42s-1.88s), then in half again (1.88s-2.34s) into a small folded cloth
-      trackAnim(
+      track(
         foldHalfY.animate(
           [
             { offset: 0, transform: 'scaleY(1)', easing: 'ease-in' },
@@ -1180,7 +1218,7 @@ export function CollectionShowcase({
         )
       );
 
-      trackAnim(
+      track(
         foldQuarterX.animate(
           [
             { offset: 0, transform: 'scaleX(1)', easing: 'ease-in' },
@@ -1191,63 +1229,32 @@ export function CollectionShowcase({
         )
       );
 
-      trackAnim(
-        dressEl.animate(
+      track(
+        itemEl.animate(
           [
-            {
-              offset: 0,
-              transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(hoverTranslateY)}px, 0) scale(${flightScale}, ${flightScale})`,
-              easing: 'ease-in-out',
-            },
-            {
-              offset: 0.5,
-              transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(hoverTranslateY - 6)}px, 0) scale(${flightScale}, ${flightScale})`,
-              easing: 'ease-in-out',
-            },
-            {
-              offset: 1,
-              transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(hoverTranslateY)}px, 0) scale(${(flightScale * 0.94).toFixed(3)}, ${(flightScale * 0.94).toFixed(3)})`,
-            },
+            { offset: 0, transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(hoverTranslateY)}px, 0) scale(${flightScale}, ${flightScale})`, easing: 'ease-in-out' },
+            { offset: 0.5, transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(hoverTranslateY - 6)}px, 0) scale(${flightScale}, ${flightScale})`, easing: 'ease-in-out' },
+            { offset: 1, transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(hoverTranslateY)}px, 0) scale(${(flightScale * 0.94).toFixed(3)}, ${(flightScale * 0.94).toFixed(3)})` },
           ],
           { delay: 1420, duration: 940, fill: 'forwards' }
         )
       );
 
-      // 4. Drop into open bag behind solid opaque boxFront (z-index 3 covers z-index 2 cleanly)
       const dropScale = Number((flightScale * 0.86).toFixed(3));
-      trackAnim(
-        dressEl.animate(
+      track(
+        itemEl.animate(
           [
-            {
-              offset: 0,
-              opacity: 1,
-              transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(hoverTranslateY)}px, 0) scale(${(flightScale * 0.94).toFixed(3)}, ${(flightScale * 0.94).toFixed(3)})`,
-              easing: 'cubic-bezier(0.32, 0, 0.67, 0)',
-            },
-            {
-              offset: 0.55,
-              opacity: 1,
-              transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(dropTranslateY + 4)}px, 0) scale(${dropScale}, ${(dropScale * 0.9).toFixed(3)})`,
-              easing: 'ease-out',
-            },
-            {
-              offset: 0.8,
-              opacity: 0.92,
-              transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(dropTranslateY - 5)}px, 0) scale(${dropScale}, ${dropScale})`,
-              easing: 'ease-in',
-            },
-            {
-              offset: 1,
-              opacity: 0,
-              transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(dropTranslateY)}px, 0) scale(${dropScale}, ${dropScale})`,
-            },
+            { offset: 0, opacity: 1, transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(hoverTranslateY)}px, 0) scale(${(flightScale * 0.94).toFixed(3)}, ${(flightScale * 0.94).toFixed(3)})`, easing: 'cubic-bezier(0.32, 0, 0.67, 0)' },
+            { offset: 0.55, opacity: 1, transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(dropTranslateY + 4)}px, 0) scale(${dropScale}, ${(dropScale * 0.9).toFixed(3)})`, easing: 'ease-out' },
+            { offset: 0.8, opacity: 0.92, transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(dropTranslateY - 5)}px, 0) scale(${dropScale}, ${dropScale})`, easing: 'ease-in' },
+            { offset: 1, opacity: 0, transform: `translate3d(${Math.round(targetBagX)}px, ${Math.round(dropTranslateY)}px, 0) scale(${dropScale}, ${dropScale})` },
           ],
           { delay: 2360, duration: 800, fill: 'forwards' }
         )
       );
 
-      trackAnim(
-        dressShadow.animate(
+      track(
+        itemShadow.animate(
           [
             { offset: 0, opacity: 0.18, easing: 'ease-in' },
             { offset: 0.5, opacity: 0.28, easing: 'ease-out' },
@@ -1262,9 +1269,9 @@ export function CollectionShowcase({
         { offset: 0.35, transform: 'translate3d(0, 2px, 0) scale(1.02, 0.97)', easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
         { offset: 1, transform: 'translate3d(0, 0px, 0) scale(1, 1)' },
       ];
-      trackAnim(boxBack.animate(impactKeyframes, { delay: 2780, duration: 340, fill: 'forwards' }));
-      trackAnim(boxFront.animate(impactKeyframes, { delay: 2780, duration: 340, fill: 'forwards' }));
-      trackAnim(
+      track(boxBack.animate(impactKeyframes, { delay: 2780, duration: 340, fill: 'forwards' }));
+      track(boxFront.animate(impactKeyframes, { delay: 2780, duration: 340, fill: 'forwards' }));
+      track(
         handleEl.animate(
           [
             { offset: 0, transform: 'rotate(0deg)', easing: 'ease-out' },
@@ -1277,29 +1284,13 @@ export function CollectionShowcase({
       );
 
       const tHideDress = window.setTimeout(() => {
-        dressEl.style.opacity = '0';
-        dressEl.style.visibility = 'hidden';
+        itemEl.style.opacity = '0';
+        itemEl.style.visibility = 'hidden';
       }, 3160);
 
-      // 5. Bag flaps close + small bounce + live cartCount update
-      trackAnim(
-        backFlap.animate(
-          [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }],
-          { delay: 3160, duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
-        )
-      );
-      trackAnim(
-        frontFlap.animate(
-          [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }],
-          { delay: 3160, duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
-        )
-      );
-      trackAnim(
-        tape.animate(
-          [{ opacity: 0 }, { opacity: 1 }],
-          { delay: 3460, duration: 220, easing: 'ease-out', fill: 'forwards' }
-        )
-      );
+      track(backFlap.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { delay: 3160, duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }));
+      track(frontFlap.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { delay: 3160, duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }));
+      track(tape.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 3460, duration: 220, easing: 'ease-out', fill: 'forwards' }));
 
       const bounceKeyframes: Keyframe[] = [
         { offset: 0, transform: 'translate3d(0, 0px, 0) scale(1, 1)', easing: 'ease-out' },
@@ -1307,9 +1298,9 @@ export function CollectionShowcase({
         { offset: 0.72, transform: 'translate3d(0, 2px, 0) scale(1.02, 0.98)', easing: 'ease-out' },
         { offset: 1, transform: 'translate3d(0, 0px, 0) scale(1, 1)' },
       ];
-      trackAnim(boxBack.animate(bounceKeyframes, { delay: 3620, duration: 420, fill: 'forwards' }));
-      trackAnim(boxFront.animate(bounceKeyframes, { delay: 3620, duration: 420, fill: 'forwards' }));
-      trackAnim(
+      track(boxBack.animate(bounceKeyframes, { delay: 3620, duration: 420, fill: 'forwards' }));
+      track(boxFront.animate(bounceKeyframes, { delay: 3620, duration: 420, fill: 'forwards' }));
+      track(
         bagShadow.animate(
           [
             { offset: 0, opacity: 0.8, transform: 'scale(1)', easing: 'ease-out' },
@@ -1322,8 +1313,8 @@ export function CollectionShowcase({
 
       const tPacked = window.setTimeout(() => {
         setBuyAnimPhase('packed');
-        commitDressToCart(snap.dress, snap.size);
-        trackAnim(
+        commitDressToCart(buySnapshot.dress, buySnapshot.size);
+        track(
           packedBadge.animate(
             [
               { offset: 0, opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.75)', easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
@@ -1335,415 +1326,338 @@ export function CollectionShowcase({
         );
       }, 3980);
 
-      const tWhatsapp = window.setTimeout(() => {
-        openWhatsappTab(snap.waUrl);
-      }, 4450);
-
-      const tReset = window.setTimeout(() => {
-        resetPackingAnimation();
-      }, 7600);
-
-      buyTimersRef.current = [tLeaveHanger, tHideDress, tPacked, tWhatsapp, tReset];
+      const tWa = window.setTimeout(() => openWhatsappTab(buySnapshot.waUrl), 4450);
+      const tReset = window.setTimeout(completeCleanup, 7600);
+      buyTimersRef.current = [tLeaveHanger, tHideDress, tPacked, tWa, tReset];
     });
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      resetBuyState();
     };
-  }, [buyRunId, commitDressToCart, resetPackingAnimation]);
+  }, [buySnapshot, commitDressToCart, resetBuyState]);
 
-  const handleDirectWhatsApp = () => {
-    if (!activeDress) return;
-    const sizeLabel = selectedSize || activeDress.sizes[0] || 'Standard';
-    openWhatsappTab(buildWhatsappUrl(activeDress, sizeLabel));
+  const handleBuyNow = () => {
+    if (!activeDress || buyAnimPhase !== 'idle') return;
+    if (!selectedSize) {
+      setSizePrompt(true);
+      return;
+    }
+
+    const sp = physRef.current;
+    const circumference = wheelSlots.length * stepX;
+    let bestSlot = wheelSlots.find((s) => s.dress.id === activeDress.id) || wheelSlots[0];
+    if (bestSlot && isScrollable && circumference > 0) {
+      let bestAbs = Infinity;
+      let bestRel = 0;
+      for (const s of wheelSlots) {
+        if (s.dress.id !== activeDress.id) continue;
+        const rawRel = s.slotIdx * stepX + stepX / 2 - sp.x - stageWidth / 2;
+        const rel = ((((rawRel % circumference) + circumference + circumference / 2) % circumference) - circumference / 2);
+        if (Math.abs(rel) < bestAbs) {
+          bestAbs = Math.abs(rel);
+          bestRel = rel;
+          bestSlot = s;
+        }
+      }
+      sp.x = sp.x + bestRel;
+      sp.targetX = sp.x;
+      sp.vel = 0;
+      sp.mode = 'idle';
+    }
+
+    const slotKey = bestSlot ? bestSlot.slotKey : activeDress.id;
+    if (!turnStatesRef.current[slotKey]) {
+      turnStatesRef.current[slotKey] = { p: 1, startP: 1, targetP: 1, startTime: performance.now(), duration: 1 };
+    } else {
+      turnStatesRef.current[slotKey].p = 1;
+      turnStatesRef.current[slotKey].startP = 1;
+      turnStatesRef.current[slotKey].targetP = 1;
+    }
+    renderFrame(performance.now());
+
+    const outerEl = outerRefs.current[slotKey];
+    const cardRect = outerEl?.getBoundingClientRect();
+    const startRect = cardRect
+      ? { left: cardRect.left, top: cardRect.top, width: cardRect.width, height: cardRect.height }
+      : { left: window.innerWidth / 2 - cardWidth / 2, top: 160, width: cardWidth, height: cardHeight };
+
+    const waUrl = buildWhatsappUrl(activeDress, selectedSize);
+    setSizePrompt(false);
+    setHasInteracted(true);
+    setBuyingDressId(activeDress.id);
+    setBuyingSlotKey(slotKey);
+    setRemovedFromHanger(false);
+    setPendingWaUrl(waUrl);
+    setBagConfirmText(`${activeDress.name} (${selectedSize}) packed`);
+    setBuyAnimPhase('playing');
+    setBuySnapshot({
+      runId: Date.now(),
+      dress: activeDress,
+      size: selectedSize,
+      waUrl,
+      tier: viewportTier,
+      startRect,
+      reducedMotion: prefersReducedMotion,
+    });
   };
 
-  const effectivePrice = activeDress ? activeDress.salePrice ?? activeDress.price : 0;
-  const stageHeight = cardHeight + 115;
+  const ropeSvgPath = useMemo(() => {
+    const w = Math.max(320, stageWidth);
+    const ctrlY = ROPE_Y_EDGE + 2 * ROPE_SAG_PX;
+    return `M -24 ${ROPE_Y_EDGE} Q ${w / 2} ${ctrlY} ${w + 24} ${ROPE_Y_EDGE}`;
+  }, [stageWidth]);
+
+  if (loading) {
+    return (
+      <section
+        aria-label="Collection Showcase loading"
+        className="w-full bg-white text-[#1F2937] border-b border-[#E8E8E8] py-10 md:py-12"
+      >
+        <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] flex flex-col items-center gap-2 mb-6">
+          <div className="h-3 w-36 rounded bg-[#F3F4F6] animate-pulse" />
+          <div className="h-7 w-56 rounded bg-[#F3F4F6] animate-pulse" />
+        </div>
+        <div
+          style={{ height: `${stageHeight}px` }}
+          className="mx-auto max-w-[1440px] px-6 flex items-center justify-center gap-4 overflow-hidden"
+        >
+          {[0, 1, 2, 3, 4].map((sk) => (
+            <div
+              key={sk}
+              style={{ width: `${Math.round(cardWidth * 0.78)}px`, height: `${Math.round(cardHeight * 0.72)}px` }}
+              className="shrink-0 rounded-2xl bg-[#F3F4F6] animate-pulse"
+            />
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  if (loadError || total === 0) {
+    if (previewMode) {
+      return (
+        <div className="py-12 text-center text-xs text-[#6B7280] bg-white">
+          Enable at least one active dress to preview the showcase.
+        </div>
+      );
+    }
+    return null;
+  }
+
+  const outerSectionClass = embedded
+    ? 'relative w-full bg-white text-[#1F2937] border-b border-[#E8E8E8] select-none overflow-x-clip'
+    : 'relative w-full bg-white text-[#1F2937] border-b border-[#E8E8E8] select-none overflow-x-clip min-h-[calc(100svh-112px)] flex flex-col justify-between';
+
+  const bagDims = BAG_DIMS[viewportTier];
+  const activeHasSale =
+    activeDress?.salePrice != null && activeDress.salePrice > 0 && activeDress.salePrice < activeDress.price;
+  const activeEffectivePrice = activeDress
+    ? activeHasSale
+      ? Number(activeDress.salePrice)
+      : Number(activeDress.price)
+    : 0;
 
   return (
-    <section
-      ref={showcaseRootRef}
-      tabIndex={0}
-      aria-label="Collection Showcase"
-      className="relative w-full overflow-x-clip bg-white text-[#1F2937] border-y border-[#E8E8E8] py-10 sm:py-14 lg:py-16 focus:outline-none"
-    >
-      {/* Header matching storefront editorial voice */}
-      <div className="mx-auto max-w-[1440px] px-4 md:px-[24px] lg:px-12">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6">
-          <div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#6B7280]">
-              Outfits By KD · Atelier Lineup
-            </p>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#1F2937] mt-1.5 [text-wrap:balance]">
-              Collection Showcase
-            </h2>
-          </div>
-          {!previewMode && (
-            <div className="flex items-center gap-5">
-              {embedded ? (
-                <button
-                  type="button"
-                  onClick={() => navigate('/collection')}
-                  className="text-xs font-medium uppercase tracking-[0.14em] text-[#1F2937] hover:text-[#4B5563] underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Open Dedicated Gallery →
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => navigate('/')}
-                  className="text-xs font-medium uppercase tracking-[0.14em] text-[#1F2937] hover:text-[#4B5563] underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  ← Back to Home
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+    <section ref={showcaseRootRef} aria-label="Collection Showcase" className={outerSectionClass}>
+      <div className="mx-auto w-full max-w-[1440px] px-4 md:px-[24px] pt-8 md:pt-10 pb-2 text-center">
+        <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#6B7280]">
+          Outfits By KD · Atelier Lineup
+        </p>
+        <h2 className="mt-1.5 text-2xl sm:text-3xl font-semibold tracking-tight text-[#1F2937]">
+          Collection Showcase
+        </h2>
+        <p
+          className={`mt-2 text-xs text-[#6B7280] transition-opacity duration-500 ${
+            hasInteracted ? 'opacity-65' : 'opacity-100'
+          }`}
+        >
+          {supportsHover
+            ? 'Hover any piece to turn front · Click to view details'
+            : 'Tap once to preview front · Tap again for details'}
+        </p>
       </div>
 
-      {/* FULL-WIDTH CURVED ROPE & HANGING ROW */}
-      <div className="relative w-full select-none mt-2 sm:mt-4">
-        <div
-          ref={stageRef}
-          className="showcase-rack-stage relative w-full"
-          style={{ height: `${stageHeight}px` }}
-          onWheel={(e) => {
-            if (!isScrollable || buyAnimPhase !== 'idle') return;
-            if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 2) {
-              setHasInteracted(true);
-              const sp = scrollPhysRef.current;
-              sp.targetX = Math.max(minScroll, Math.min(maxScroll, sp.x + e.deltaX));
-              sp.x = sp.targetX;
-              sp.mode = 'idle';
-              ensureRafRunning();
-            }
-          }}
-          onPointerDown={(e) => {
-            if (buyAnimPhase !== 'idle' || !isScrollable) return;
-            if (e.pointerType === 'mouse' && e.button !== 0) return;
-            const target = e.target as HTMLElement | null;
-            if (target?.closest('[data-no-drag="true"]')) return;
-
-            dragPointerRef.current = {
-              active: true,
-              dragging: false,
-              pointerId: e.pointerId,
-              startClientX: e.clientX,
-              startClientY: e.clientY,
-              startScrollX: scrollPhysRef.current.x,
-              captured: false,
-            };
-          }}
-          onPointerMove={(e) => {
-            const drag = dragPointerRef.current;
-            if (!drag.active || drag.pointerId !== e.pointerId) return;
-
-            const dx = e.clientX - drag.startClientX;
-            const dy = e.clientY - drag.startClientY;
-
-            if (!drag.dragging) {
-              if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.1) {
-                drag.active = false;
-                return;
-              }
-              if (Math.abs(dx) < 6) return;
-
-              drag.dragging = true;
-              didDragRef.current = true;
-              setHasInteracted(true);
-              if (activeHoveredIdRef.current) {
-                setItemTurnTarget(activeHoveredIdRef.current, 0);
-                activeHoveredIdRef.current = null;
-              }
-              stageRef.current?.classList.add('is-dragging');
-              if (!drag.captured) {
-                try {
-                  stageRef.current?.setPointerCapture(e.pointerId);
-                  drag.captured = true;
-                } catch {
-                  // ignore
-                }
-              }
-              scrollPhysRef.current.mode = 'drag';
-              scrollPhysRef.current.vel = 0;
-              scrollPhysRef.current.samples = [{ t: performance.now(), x: scrollPhysRef.current.x }];
-            }
-
-            const nextX = drag.startScrollX - dx;
-            const now = performance.now();
-            const sp = scrollPhysRef.current;
-            sp.targetX = nextX;
-            sp.samples.push({ t: now, x: nextX });
-            while (sp.samples.length > 2 && now - sp.samples[0].t > 90) {
-              sp.samples.shift();
-            }
-            ensureRafRunning();
-          }}
-          onPointerUp={(e) => {
-            const drag = dragPointerRef.current;
-            if (!drag.active || drag.pointerId !== e.pointerId) return;
-            drag.active = false;
-
-            if (drag.captured) {
-              try {
-                stageRef.current?.releasePointerCapture(e.pointerId);
-              } catch {
-                // ignore
-              }
-              drag.captured = false;
-            }
-            stageRef.current?.classList.remove('is-dragging');
-
-            if (!drag.dragging) return;
-            drag.dragging = false;
-
-            const sp = scrollPhysRef.current;
-            const now = performance.now();
-            const recent = sp.samples.filter((s) => now - s.t <= 85);
-            let vel = 0;
-            if (recent.length >= 2) {
-              const first = recent[0];
-              const last = recent[recent.length - 1];
-              const dtSec = (last.t - first.t) / 1000;
-              if (dtSec > 0.005) {
-                vel = Math.max(-2200, Math.min(2200, (last.x - first.x) / dtSec));
-              }
-            }
-            sp.samples = [];
-            sp.vel = vel;
-
-            if (prefersReducedMotion) {
-              const clamped = Math.max(minScroll, Math.min(maxScroll, sp.x));
-              sp.x = clamped;
-              sp.targetX = clamped;
-              sp.vel = 0;
-              sp.mode = 'idle';
-              applyShowcaseFrame(now);
-            } else if (Math.abs(vel) >= 65) {
-              sp.mode = 'inertia';
-              ensureRafRunning();
-            } else {
-              sp.targetX = Math.max(minScroll, Math.min(maxScroll, sp.x));
-              sp.mode = 'target';
-              ensureRafRunning();
-            }
-
-            window.setTimeout(() => {
-              didDragRef.current = false;
-            }, 60);
-          }}
-          onPointerCancel={(e) => {
-            const drag = dragPointerRef.current;
-            if (!drag.active || drag.pointerId !== e.pointerId) return;
-            drag.active = false;
-            drag.dragging = false;
-            if (drag.captured) {
-              try {
-                stageRef.current?.releasePointerCapture(e.pointerId);
-              } catch {
-                // ignore
-              }
-              drag.captured = false;
-            }
-            stageRef.current?.classList.remove('is-dragging');
-            const sp = scrollPhysRef.current;
-            sp.samples = [];
-            sp.targetX = Math.max(minScroll, Math.min(maxScroll, sp.x));
-            sp.mode = 'target';
-            ensureRafRunning();
-            window.setTimeout(() => {
-              didDragRef.current = false;
-            }, 60);
-          }}
+      {/* Hanging Garment Rope Stage */}
+      <div
+        ref={stageRef}
+        onWheel={handleWheel}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(e) => finishDrag(e, false)}
+        onPointerCancel={(e) => finishDrag(e, true)}
+        style={{ height: `${stageHeight}px` }}
+        className="showcase-rack-stage relative w-full overflow-hidden touch-pan-y select-none"
+      >
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[120px] w-full overflow-visible"
         >
-          {/* Thin Dark-Grey Quadratic Sagging Rope Spanning 100% Width */}
-          <svg
-            aria-hidden="true"
-            viewBox={`0 0 ${Math.max(100, stageWidth)} ${ROPE_Y_EDGE + ROPE_SAG + 14}`}
-            preserveAspectRatio="none"
-            className="pointer-events-none absolute top-0 left-0 right-0 z-[2] w-full overflow-visible"
-            style={{ height: `${ROPE_Y_EDGE + ROPE_SAG + 14}px` }}
-          >
-            <path
-              d={`M 0 ${ROPE_Y_EDGE} Q ${Math.max(50, stageWidth / 2)} ${ROPE_Y_EDGE + 2 * ROPE_SAG} ${Math.max(100, stageWidth)} ${ROPE_Y_EDGE}`}
-              stroke="#4B5563"
-              strokeWidth="1.75"
-              fill="none"
-              strokeLinecap="round"
-            />
-          </svg>
+          <path
+            d={ropeSvgPath}
+            fill="none"
+            stroke="rgba(31, 41, 55, 0.08)"
+            strokeWidth={4}
+            transform="translate(0, 3)"
+            strokeLinecap="round"
+          />
+          <path
+            d={ropeSvgPath}
+            fill="none"
+            stroke="#4B5563"
+            strokeWidth={1.75}
+            strokeLinecap="round"
+          />
+        </svg>
 
-          {/* Horizontal Slide Arrows when total width overflows viewport */}
-          {isScrollable && (
-            <>
-              <button
-                type="button"
-                data-no-drag="true"
-                aria-label="Scroll showcase left"
-                onClick={() => slideByPx(-stepX)}
-                className="keep-round absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-[50] flex h-10 w-10 items-center justify-center border border-[#E8E8E8] bg-white/95 text-[#1F2937] hover:border-[#1F2937] hover:bg-[#F7F7F8] shadow-xs transition-colors cursor-pointer"
+        {wheelSlots.map((slot) => {
+          const { slotKey, dress, dressIdx } = slot;
+          const isEmptyHanger =
+            removedFromHanger && (buyingSlotKey ? buyingSlotKey === slotKey : buyingDressId === dress.id);
+          const sideSrc = dress.sideImage || dress.frontImage;
+          const frontSrc = dress.frontImage;
+
+          return (
+            <div
+              key={slotKey}
+              ref={(el) => {
+                slotRefs.current[slotKey] = el;
+              }}
+              style={{
+                left: '0px',
+                top: '0px',
+                width: `${cardWidth}px`,
+                height: `${cardHeight}px`,
+                transformOrigin: `50% ${hookOffsetY}px`,
+              }}
+              className="showcase-slot absolute"
+            >
+              <div
+                ref={(el) => {
+                  outerRefs.current[slotKey] = el;
+                }}
+                role="button"
+                tabIndex={0}
+                onPointerEnter={(e) => handleOuterEnter(slotKey, dressIdx, e)}
+                onPointerLeave={(e) => handleOuterLeave(slotKey, e)}
+                onClick={() => handleItemClick(slotKey, dressIdx)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleItemClick(slotKey, dressIdx);
+                  }
+                }}
+                aria-label={`${dress.name} — view outfit details`}
+                className="showcase-outer-3d relative h-full w-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F2937]"
               >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                data-no-drag="true"
-                aria-label="Scroll showcase right"
-                onClick={() => slideByPx(stepX)}
-                className="keep-round absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-[50] flex h-10 w-10 items-center justify-center border border-[#E8E8E8] bg-white/95 text-[#1F2937] hover:border-[#1F2937] hover:bg-[#F7F7F8] shadow-xs transition-colors cursor-pointer"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </>
-          )}
-
-          {total === 0 ? (
-            <div className="flex h-full w-full items-center justify-center pt-10 text-center">
-              <p className="text-xs uppercase tracking-[0.16em] text-[#6B7280]">
-                {showcaseLoading ? 'Loading Atelier Lineup...' : 'No showcase outfits available yet.'}
-              </p>
-            </div>
-          ) : (
-            <div className="relative h-full w-full">
-              {dresses.map((dress, idx) => {
-                const sideSrc = resolveCutoutUrl(dress.sideImage, dress.frontImage);
-                const frontSrc = resolveCutoutUrl(dress.frontImage);
-                const isOffHanger = buyAnimPhase !== 'idle' && buyingDressId === dress.id && !dressOnHanger;
-
-                return (
-                  <div
-                    key={dress.id}
-                    ref={(el) => {
-                      slotRefs.current[dress.id] = el;
-                    }}
-                    style={{
-                      left: '0px',
-                      top: '0px',
-                      width: `${cardWidth}px`,
-                      height: `${cardHeight}px`,
-                      transformOrigin: `50% ${hookOffsetY}px`,
-                    }}
-                    className="showcase-slot absolute"
-                  >
-                    {/* OUTER WRAPPER: receives hover + click, perspective: 1000px, NEVER rotates */}
-                    <div
-                      ref={(el) => {
-                        outerRefs.current[dress.id] = el;
-                      }}
-                      role="button"
-                      tabIndex={0}
-                      onPointerEnter={(e) => handleOuterPointerEnter(dress, e)}
-                      onPointerLeave={(e) => handleOuterPointerLeave(dress, e)}
-                      onClick={() => handleItemClick(dress, idx)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleItemClick(dress, idx);
-                        }
-                      }}
-                      aria-label={`${dress.name} — view details`}
-                      className="showcase-outer-3d relative h-full w-full cursor-pointer focus-visible:outline-2 focus-visible:outline-[#1F2937]"
-                    >
-                      {/* INNER ELEMENT: transform-style: preserve-3d, ONLY this rotates via rAF */}
+                <div
+                  ref={(el) => {
+                    innerRefs.current[slotKey] = el;
+                  }}
+                  className="showcase-inner-3d relative h-full w-full"
+                >
+                  {isEmptyHanger ? (
+                    <div className="showcase-face flex items-center justify-center pointer-events-none">
+                      <img
+                        src={EMPTY_HANGER_URL}
+                        alt="Empty wooden hanger"
+                        draggable={false}
+                        style={{ filter: DRESS_DROP_SHADOW }}
+                        className="h-full w-full object-contain select-none pointer-events-none"
+                      />
+                    </div>
+                  ) : (
+                    <>
                       <div
                         ref={(el) => {
-                          innerRefs.current[dress.id] = el;
+                          sideFaceRefs.current[slotKey] = el;
                         }}
-                        className="showcase-inner-3d relative h-full w-full"
+                        className="showcase-face flex items-center justify-center pointer-events-none"
                       >
-                        {isOffHanger ? (
-                          /* Empty realistic wooden hanger remains hanging on rope after Buy lifts garment */
-                          <div className="showcase-face flex items-center justify-center pointer-events-none">
-                            <img
-                              src={EMPTY_WOODEN_HANGER_URL}
-                              alt="Empty wooden hanger"
-                              draggable={false}
-                              style={{ filter: DROP_SHADOW_STYLE }}
-                              className="h-full w-full object-contain select-none pointer-events-none"
-                            />
-                          </div>
-                        ) : (
-                          <>
-                            {/* SIDE VIEW FACE (resting on rope; active when p < 0.5) */}
-                            <div
-                              ref={(el) => {
-                                sideFaceRefs.current[dress.id] = el;
-                              }}
-                              className="showcase-face flex items-center justify-center pointer-events-none"
-                            >
-                              <img
-                                src={sideSrc}
-                                alt={`${dress.name} side view`}
-                                loading="eager"
-                                decoding="async"
-                                referrerPolicy="no-referrer"
-                                draggable={false}
-                                style={{ filter: DROP_SHADOW_STYLE }}
-                                className="h-full w-full object-contain select-none pointer-events-none"
-                              />
-                            </div>
-
-                            {/* FRONT VIEW FACE (active when p >= 0.5) */}
-                            <div
-                              ref={(el) => {
-                                frontFaceRefs.current[dress.id] = el;
-                              }}
-                              style={{ visibility: 'hidden' }}
-                              className="showcase-face flex items-center justify-center pointer-events-none"
-                            >
-                              <img
-                                src={frontSrc}
-                                alt={`${dress.name} front view`}
-                                loading="eager"
-                                decoding="async"
-                                referrerPolicy="no-referrer"
-                                draggable={false}
-                                style={{ filter: DROP_SHADOW_STYLE }}
-                                className="h-full w-full object-contain select-none pointer-events-none"
-                              />
-                            </div>
-                          </>
-                        )}
+                        <img
+                          src={sideSrc}
+                          alt={`${dress.name} side view`}
+                          loading={Math.abs(dressIdx - computedInitialIdx) > 5 ? 'lazy' : 'eager'}
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          draggable={false}
+                          style={{ filter: DRESS_DROP_SHADOW }}
+                          className="h-full w-full object-contain select-none pointer-events-none"
+                        />
                       </div>
-                    </div>
-                  </div>
-                );
-              })}
+                      <div
+                        ref={(el) => {
+                          frontFaceRefs.current[slotKey] = el;
+                        }}
+                        style={{ visibility: 'hidden' }}
+                        className="showcase-face flex items-center justify-center pointer-events-none"
+                      >
+                        <img
+                          src={frontSrc}
+                          alt={`${dress.name} front view`}
+                          loading={Math.abs(dressIdx - computedInitialIdx) > 5 ? 'lazy' : 'eager'}
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          draggable={false}
+                          style={{ filter: DRESS_DROP_SHADOW }}
+                          className="h-full w-full object-contain select-none pointer-events-none"
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
-          )}
-        </div>
+          );
+        })}
 
-        {/* Clean Minimal Prompt + Quick Selected Label */}
-        <div className="mt-2 flex flex-col items-center text-center space-y-1.5 px-4">
-          {activeDress && (
-            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs">
-              <span className="font-semibold text-[#1F2937]">{activeDress.name}</span>
-              <span className="tabular-nums font-semibold text-[#1F2937]">
-                {formatMoney(effectivePrice, currency)}
-              </span>
-              {activeDress.salePrice != null && activeDress.salePrice < activeDress.price && (
-                <span className="tabular-nums text-[#6B7280] line-through">
-                  {formatMoney(activeDress.price, currency)}
-                </span>
-              )}
-            </div>
-          )}
-
-          <p
-            aria-hidden={hasInteracted}
-            className={`text-[11px] tracking-[0.06em] text-[#6B7280] transition-opacity duration-500 ${
-              hasInteracted ? 'opacity-0 pointer-events-none select-none' : 'opacity-100'
-            }`}
-          >
-            {supportsHover
-              ? 'Hover any piece to turn front · Click to view details'
-              : 'Tap once to preview front · Tap again for details'}
-          </p>
-        </div>
+        {isScrollable && (
+          <>
+            <button
+              type="button"
+              data-no-drag="true"
+              onClick={() => {
+                setHasInteracted(true);
+                slideByStep(-1);
+              }}
+              aria-label="Scroll showcase left"
+              className="keep-round absolute left-2 sm:left-5 top-1/2 -translate-y-1/2 z-40 flex h-11 w-11 items-center justify-center border border-[#E8E8E8] bg-white/95 text-[#1F2937] shadow-xs hover:border-[#1F2937] hover:bg-[#F7F7F8] transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              data-no-drag="true"
+              onClick={() => {
+                setHasInteracted(true);
+                slideByStep(1);
+              }}
+              aria-label="Scroll showcase right"
+              className="keep-round absolute right-2 sm:right-5 top-1/2 -translate-y-1/2 z-40 flex h-11 w-11 items-center justify-center border border-[#E8E8E8] bg-white/95 text-[#1F2937] shadow-xs hover:border-[#1F2937] hover:bg-[#F7F7F8] transition-colors cursor-pointer"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </>
+        )}
       </div>
 
-      {/* Slide-In Details Panel (Side / Front / Back rotatable viewer, sizes, pricing, kraft bag & Buy) */}
+      {/* Active Dress Price */}
+      {activeDress && (
+        <div className="mx-auto w-full max-w-[1440px] px-4 md:px-[24px] pt-5 sm:pt-7 pb-8 sm:pb-10 flex justify-center pointer-events-none select-none">
+          <div className="inline-flex items-baseline gap-2 tabular-nums">
+            <span className="text-base sm:text-lg font-semibold text-[#1F2937]">
+              {formatMoney(activeEffectivePrice, currency)}
+            </span>
+            {activeHasSale && (
+              <span className="text-xs sm:text-sm text-[#6B7280] line-through">
+                {formatMoney(activeDress.price, currency)}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Slide-In Details Panel */}
       {detailsOpen && activeDress && (
         <div
           className="fixed inset-0 z-50 flex items-end md:items-stretch md:justify-end"
@@ -1760,12 +1674,14 @@ export function CollectionShowcase({
 
           <div
             className={`relative z-10 w-full md:max-w-md bg-white text-[#1F2937] border-t md:border-t-0 md:border-l border-[#E8E8E8] shadow-2xl flex flex-col overflow-y-auto ${
-              buyAnimPhase !== 'idle' ? 'max-h-[58dvh] md:max-h-full' : 'max-h-[82dvh] md:max-h-full'
+              buyAnimPhase !== 'idle' ? 'max-h-[60dvh] md:max-h-full' : 'max-h-[86dvh] md:max-h-full'
             }`}
           >
             <div className="flex items-start justify-between gap-4 border-b border-[#E8E8E8] px-5 sm:px-6 py-4">
-              <div>
-                <p className="text-[11px] uppercase tracking-[0.2em] text-[#6B7280]">Atelier Piece Details</p>
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#6B7280]">
+                  Atelier Piece Details
+                </p>
                 <h3 className="text-xl sm:text-2xl font-semibold text-[#1F2937] mt-1 leading-snug">
                   {activeDress.name}
                 </h3>
@@ -1775,17 +1691,17 @@ export function CollectionShowcase({
                 disabled={buyAnimPhase !== 'idle'}
                 onClick={() => setDetailsOpen(false)}
                 aria-label="Close details panel"
-                className="keep-round flex h-10 w-10 shrink-0 items-center justify-center border border-[#E8E8E8] text-[#1F2937] hover:border-[#1F2937] hover:bg-[#F7F7F8] disabled:opacity-40 transition-colors cursor-pointer"
+                className="keep-round flex h-11 w-11 shrink-0 items-center justify-center border border-[#E8E8E8] text-[#1F2937] hover:border-[#1F2937] hover:bg-[#F7F7F8] disabled:opacity-40 transition-colors cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="flex-1 p-5 sm:p-6 space-y-5">
-              {/* Interactive 3D Viewer inside Details Panel (Drag rotateY or switch Front / Back / Side) */}
-              <div className="space-y-2.5">
+              {/* Interactive Side / Front / Back Viewer */}
+              <div className="space-y-3">
                 <div
-                  className="showcase-outer-3d relative mx-auto h-[230px] sm:h-[260px] w-full max-w-[230px] cursor-grab active:cursor-grabbing select-none"
+                  className="showcase-outer-3d relative mx-auto w-full h-[230px] sm:h-[260px] max-w-[230px] cursor-grab active:cursor-grabbing select-none rounded-xl border border-[#F0F1F3] bg-[#FAFAF9] px-4 py-3"
                   style={{ touchAction: 'pan-y' }}
                   onPointerDown={(e) => {
                     detailsDragRef.current = {
@@ -1796,9 +1712,7 @@ export function CollectionShowcase({
                       startAngle: detailsDragRef.current.currentAngle,
                       currentAngle: detailsDragRef.current.currentAngle,
                     };
-                    if (detailsRotatorRef.current) {
-                      detailsRotatorRef.current.style.transition = 'none';
-                    }
+                    if (detailsRotatorRef.current) detailsRotatorRef.current.style.transition = 'none';
                     try {
                       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
                     } catch {
@@ -1827,13 +1741,13 @@ export function CollectionShowcase({
                       // ignore
                     }
                     if (!dd.dragging) {
-                      setDetailsView((v) => (v === 'front' ? 'back' : v === 'back' ? 'side' : 'front'));
+                      setDetailsView((v) => (v === 'side' ? 'front' : v === 'front' ? 'back' : 'side'));
                       return;
                     }
                     dd.dragging = false;
                     const normalized = ((dd.currentAngle % 360) + 360) % 360;
                     const showBack = normalized > 90 && normalized < 270;
-                    const snapAngle = showBack ? 180 : 0;
+                    const snapAngle = showBack ? 180 : detailsView === 'side' ? -18 : 0;
                     dd.currentAngle = snapAngle;
                     if (detailsRotatorRef.current) {
                       detailsRotatorRef.current.style.transition = prefersReducedMotion
@@ -1844,40 +1758,52 @@ export function CollectionShowcase({
                     setDetailsView(showBack ? 'back' : detailsView === 'side' ? 'side' : 'front');
                   }}
                 >
-                  <div ref={detailsRotatorRef} className="showcase-details-inner-3d relative h-full w-full">
-                    <div className="showcase-face showcase-face-front flex items-center justify-center">
-                      <img
-                        src={
-                          detailsView === 'side'
-                            ? resolveCutoutUrl(activeDress.sideImage, activeDress.frontImage)
-                            : resolveCutoutUrl(activeDress.frontImage)
-                        }
-                        alt={`${activeDress.name} ${detailsView === 'side' ? 'side' : 'front'}`}
-                        draggable={false}
-                        style={{ filter: DROP_SHADOW_STYLE }}
-                        className="h-full w-full object-contain select-none pointer-events-none"
-                      />
+                  {viewerFailed ? (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center">
+                      <Package className="h-7 w-7 text-[#9CA3AF]" strokeWidth={1.5} />
+                      <span className="text-xs text-[#6B7280]">{activeDress.name}</span>
                     </div>
-                    <div className="showcase-face showcase-face-back flex items-center justify-center">
-                      <img
-                        src={resolveCutoutUrl(activeDress.backImage, activeDress.frontImage)}
-                        alt={`${activeDress.name} back`}
-                        draggable={false}
-                        style={{ filter: DROP_SHADOW_STYLE }}
-                        className="h-full w-full object-contain select-none pointer-events-none"
-                      />
+                  ) : (
+                    <div ref={detailsRotatorRef} className="showcase-details-inner-3d relative h-full w-full">
+                      <div className="showcase-face showcase-face-front flex items-center justify-center">
+                        <img
+                          src={
+                            detailsView === 'side'
+                              ? activeDress.sideImage || activeDress.frontImage
+                              : activeDress.frontImage
+                          }
+                          alt={`${activeDress.name} ${detailsView}`}
+                          draggable={false}
+                          referrerPolicy="no-referrer"
+                          onError={() => setViewerFailed(true)}
+                          style={{ filter: DETAILS_VIEWER_SHADOW }}
+                          className="h-full w-full object-contain select-none pointer-events-none"
+                        />
+                      </div>
+                      <div className="showcase-face showcase-face-back flex items-center justify-center">
+                        <img
+                          src={activeDress.backImage || activeDress.frontImage}
+                          alt={`${activeDress.name} back`}
+                          draggable={false}
+                          referrerPolicy="no-referrer"
+                          style={{ filter: DETAILS_VIEWER_SHADOW }}
+                          className="h-full w-full object-contain select-none pointer-events-none"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
-                {/* Front / Back / Side Rotate Toggle Buttons */}
                 <div className="flex items-center justify-center gap-2">
-                  {(['front', 'back', 'side'] as DetailsView[]).map((view) => (
+                  {(['side', 'front', 'back'] as DetailsView[]).map((view) => (
                     <button
                       key={view}
                       type="button"
-                      onClick={() => setDetailsView(view)}
-                      className={`min-h-[36px] rounded-md px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] border transition-colors cursor-pointer ${
+                      onClick={() => {
+                        setViewerFailed(false);
+                        setDetailsView(view);
+                      }}
+                      className={`min-h-[44px] rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         detailsView === view
                           ? 'border-[#1F2937] bg-[#1F2937] text-white'
                           : 'border-[#E8E8E8] bg-white text-[#1F2937] hover:border-[#1F2937]'
@@ -1888,38 +1814,28 @@ export function CollectionShowcase({
                   ))}
                   <button
                     type="button"
-                    onClick={() =>
-                      setDetailsView((v) => (v === 'front' ? 'back' : v === 'back' ? 'side' : 'front'))
-                    }
+                    onClick={() => setDetailsView((v) => (v === 'side' ? 'front' : v === 'front' ? 'back' : 'side'))}
                     aria-label="Cycle garment angle"
-                    className="min-h-[36px] rounded-md px-2.5 py-1.5 border border-[#E8E8E8] bg-white text-[#1F2937] hover:border-[#1F2937] transition-colors cursor-pointer"
+                    className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center border border-[#E8E8E8] bg-white text-[#1F2937] hover:border-[#1F2937] transition-colors cursor-pointer"
                   >
-                    <RotateCw className="h-3.5 w-3.5" />
+                    <RotateCw className="h-4 w-4" />
                   </button>
                 </div>
               </div>
 
-              {/* Price & Sale Price */}
-              <div className="flex items-baseline gap-3 tabular-nums">
-                <span className="text-2xl font-semibold text-[#1F2937]">
-                  {formatMoney(effectivePrice, currency)}
-                </span>
-                {activeDress.salePrice != null && activeDress.salePrice < activeDress.price && (
-                  <>
+              {/* Price & Fabric */}
+              <div className="flex items-baseline justify-between gap-4 border-b border-[#E8E8E8] pb-4">
+                <div className="flex items-baseline gap-3 tabular-nums">
+                  <span className="text-2xl font-semibold text-[#1F2937]">
+                    {formatMoney(activeEffectivePrice, currency)}
+                  </span>
+                  {activeHasSale && (
                     <span className="text-sm text-[#6B7280] line-through">
                       {formatMoney(activeDress.price, currency)}
                     </span>
-                    <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#15803D]">
-                      Save {Math.round(((activeDress.price - activeDress.salePrice) / activeDress.price) * 100)}%
-                    </span>
-                  </>
-                )}
-              </div>
-
-              {/* Fabric */}
-              <div className="border-y border-[#E8E8E8] py-3 flex items-center justify-between text-xs">
-                <span className="uppercase tracking-[0.14em] text-[#6B7280]">Fabric</span>
-                <span className="font-medium text-[#1F2937]">{activeDress.fabric}</span>
+                  )}
+                </div>
+                {activeDress.fabric && <span className="text-xs text-[#6B7280]">{activeDress.fabric}</span>}
               </div>
 
               {/* Sizes */}
@@ -1928,9 +1844,7 @@ export function CollectionShowcase({
                   <span className="uppercase tracking-[0.14em] text-[#6B7280]">
                     Select Size {selectedSize ? `· ${selectedSize}` : ''}
                   </span>
-                  {sizePrompt && (
-                    <span className="text-[#DC2626] font-medium">Please select a size</span>
-                  )}
+                  {sizePrompt && <span className="text-[#DC2626] font-medium">Please select a size</span>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {activeDress.sizes.map((size) => {
@@ -1943,7 +1857,7 @@ export function CollectionShowcase({
                           setSelectedSize(size);
                           setSizePrompt(false);
                         }}
-                        className={`min-w-[46px] min-h-[40px] rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`min-w-[50px] min-h-[44px] rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           active
                             ? 'border-[#1F2937] bg-[#1F2937] text-white'
                             : sizePrompt
@@ -1958,17 +1872,34 @@ export function CollectionShowcase({
                 </div>
               </div>
 
-              {/* Description */}
               <p className="text-sm leading-relaxed text-[#4B5563]">{activeDress.description}</p>
 
-              {/* Bag Box Inside Details Panel + Buy CTA */}
+              {/* Delivery & Return Notes */}
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#E8E8E8] bg-[#FAFAF8] px-4 py-3 text-xs">
+                <div className="flex items-start gap-2">
+                  <Truck className="h-4 w-4 shrink-0 text-[#1F2937] mt-0.5" strokeWidth={1.6} />
+                  <div>
+                    <p className="font-semibold text-[#1F2937]">Delivery</p>
+                    <p className="text-[#6B7280]">3-5 working days</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2">
+                  <RotateCcw className="h-4 w-4 shrink-0 text-[#1F2937] mt-0.5" strokeWidth={1.6} />
+                  <div>
+                    <p className="font-semibold text-[#1F2937]">Returns</p>
+                    <p className="text-[#6B7280]">7 days</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Kraft Bag Preview + Buy & WhatsApp */}
               <div className="border-t border-[#E8E8E8] pt-4 space-y-4">
                 <div className="flex items-center justify-between gap-4 rounded-xl border border-[#E8E8E8] bg-[#FAFAF8] px-4 py-4">
-                  <div className="relative flex items-center justify-center pl-2 pt-5 pb-1">
+                  <div className="relative flex items-end pl-1 pt-5 pb-1">
                     <div
                       ref={bagAnchorRef}
-                      style={{ width: `${boxWidth}px`, height: `${boxHeight}px` }}
-                      className="relative"
+                      style={{ width: `${bagDims.boxWidth}px`, height: `${bagDims.boxHeight}px` }}
+                      className="relative shrink-0"
                     >
                       <div
                         className="absolute inset-0 transition-opacity duration-150"
@@ -1978,9 +1909,9 @@ export function CollectionShowcase({
                           style={{
                             position: 'absolute',
                             left: 0,
-                            top: `-${boxMouthHeight}px`,
-                            width: `${boxWidth}px`,
-                            height: `${boxHeight + boxMouthHeight}px`,
+                            top: `-${bagDims.mouthHeight}px`,
+                            width: `${bagDims.boxWidth}px`,
+                            height: `${bagDims.boxHeight + bagDims.mouthHeight}px`,
                             background: 'linear-gradient(180deg, #A48E6F 0%, #BFA988 38%, #CEBA9B 100%)',
                             border: '1.5px solid #A89373',
                             borderRadius: '3px',
@@ -1992,9 +1923,9 @@ export function CollectionShowcase({
                               position: 'absolute',
                               left: '50%',
                               top: '-22px',
-                              width: `${Math.round(boxWidth * 0.56)}px`,
+                              width: `${Math.round(bagDims.boxWidth * 0.56)}px`,
                               height: '30px',
-                              marginLeft: `-${Math.round(boxWidth * 0.28)}px`,
+                              marginLeft: `-${Math.round(bagDims.boxWidth * 0.28)}px`,
                             }}
                             fill="none"
                           >
@@ -2008,7 +1939,7 @@ export function CollectionShowcase({
                               left: '4px',
                               right: '4px',
                               top: '2px',
-                              height: `${boxMouthHeight - 2}px`,
+                              height: `${bagDims.mouthHeight - 2}px`,
                               borderRadius: '50%',
                               background: 'linear-gradient(180deg, #8F7A5D 0%, #AD9777 100%)',
                               opacity: 0.72,
@@ -2032,7 +1963,7 @@ export function CollectionShowcase({
                               top: '-1.5px',
                               bottom: '-1.5px',
                               left: '100%',
-                              width: `${boxSideWidth}px`,
+                              width: `${bagDims.sideWidth}px`,
                               backgroundColor: '#D6C6AC',
                               backgroundImage: 'linear-gradient(180deg, #E2D4BC 0%, #CFC0A4 100%)',
                               border: '1.5px solid #B39E7C',
@@ -2045,7 +1976,7 @@ export function CollectionShowcase({
                           <div className="h-full w-full flex flex-col items-center justify-center px-2 text-center select-none">
                             <span
                               style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}
-                              className="text-[26px] sm:text-[30px] font-normal tracking-[0.06em] text-[#1F2937] leading-none"
+                              className="text-[24px] sm:text-[28px] font-normal tracking-[0.06em] text-[#1F2937] leading-none"
                             >
                               KD
                             </span>
@@ -2104,7 +2035,13 @@ export function CollectionShowcase({
 
                   <button
                     type="button"
-                    onClick={handleDirectWhatsApp}
+                    onClick={() => {
+                      if (!selectedSize) {
+                        setSizePrompt(true);
+                        return;
+                      }
+                      openWhatsappTab(buildWhatsappUrl(activeDress, selectedSize));
+                    }}
                     className="w-full min-h-[46px] rounded-lg inline-flex items-center justify-center gap-2 border border-[#E8E8E8] bg-white px-6 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#1F2937] hover:bg-[#F7F7F8] hover:border-[#D1D5DB] transition-colors cursor-pointer"
                   >
                     <MessageCircle className="h-4 w-4 text-[#15803D]" />
@@ -2117,36 +2054,24 @@ export function CollectionShowcase({
         </div>
       )}
 
-      {/* Viewport-Fixed Packing Animation Overlay (Sibling 1 Bag Back z:1 -> Sibling 2 Garment z:2 -> Sibling 3 Opaque Bag Front z:3) */}
-      {buyAnimPhase !== 'idle' && activeDress && (
+      {/* Flying Buy-to-Bag Overlay */}
+      {buySnapshot && (
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[70]">
           <div
             ref={bagShadowRef}
-            style={{
-              position: 'absolute',
-              zIndex: 0,
-              opacity: 0,
-              borderRadius: '9999px',
-              backgroundColor: 'rgba(31, 41, 55, 0.16)',
-            }}
+            style={{ position: 'absolute', zIndex: 0, opacity: 0, borderRadius: '9999px', backgroundColor: 'rgba(31, 41, 55, 0.16)' }}
           />
           <div
-            ref={dressShadowRef}
-            style={{
-              position: 'absolute',
-              zIndex: 0,
-              opacity: 0,
-              borderRadius: '9999px',
-              backgroundColor: 'rgba(31, 41, 55, 0.14)',
-            }}
+            ref={itemShadowRef}
+            style={{ position: 'absolute', zIndex: 0, opacity: 0, borderRadius: '9999px', backgroundColor: 'rgba(31, 41, 55, 0.14)' }}
           />
 
           <div
             ref={boxBackRef}
             style={{
               position: 'absolute',
-              width: `${boxWidth}px`,
-              height: `${boxHeight + boxMouthHeight}px`,
+              width: `${BAG_DIMS[buySnapshot.tier].boxWidth}px`,
+              height: `${BAG_DIMS[buySnapshot.tier].boxHeight + BAG_DIMS[buySnapshot.tier].mouthHeight}px`,
               zIndex: 1,
               opacity: 0,
               transformOrigin: 'bottom center',
@@ -2159,9 +2084,9 @@ export function CollectionShowcase({
                 position: 'absolute',
                 left: '50%',
                 top: '-22px',
-                width: `${Math.round(boxWidth * 0.56)}px`,
+                width: `${Math.round(BAG_DIMS[buySnapshot.tier].boxWidth * 0.56)}px`,
                 height: '30px',
-                marginLeft: `-${Math.round(boxWidth * 0.28)}px`,
+                marginLeft: `-${Math.round(BAG_DIMS[buySnapshot.tier].boxWidth * 0.28)}px`,
                 transformOrigin: 'bottom center',
               }}
               fill="none"
@@ -2171,14 +2096,13 @@ export function CollectionShowcase({
               <circle cx="16" cy="35" r="2.8" fill="#4B3E2F" />
               <circle cx="84" cy="35" r="2.8" fill="#4B3E2F" />
             </svg>
-
             <div
               style={{
                 position: 'absolute',
-                top: `${Math.round(boxMouthHeight * 0.18)}px`,
-                left: `${boxWidth - 1}px`,
-                width: `${boxSideWidth}px`,
-                height: `${boxMouthHeight}px`,
+                top: `${Math.round(BAG_DIMS[buySnapshot.tier].mouthHeight * 0.18)}px`,
+                left: `${BAG_DIMS[buySnapshot.tier].boxWidth - 1}px`,
+                width: `${BAG_DIMS[buySnapshot.tier].sideWidth}px`,
+                height: `${BAG_DIMS[buySnapshot.tier].mouthHeight}px`,
                 background: 'linear-gradient(180deg, #A99374 0%, #BEA887 100%)',
                 borderTop: '1px solid #968061',
                 borderRight: '1px solid #968061',
@@ -2187,7 +2111,6 @@ export function CollectionShowcase({
                 borderRadius: '0 3px 0 0',
               }}
             />
-
             <div
               style={{
                 position: 'absolute',
@@ -2203,14 +2126,13 @@ export function CollectionShowcase({
                   left: '4px',
                   right: '4px',
                   top: '2px',
-                  height: `${boxMouthHeight - 2}px`,
+                  height: `${BAG_DIMS[buySnapshot.tier].mouthHeight - 2}px`,
                   borderRadius: '50%',
                   background: 'linear-gradient(180deg, #8F7A5D 0%, #AD9777 100%)',
                   opacity: 0.72,
                 }}
               />
             </div>
-
             <div
               ref={backFlapRef}
               style={{
@@ -2218,7 +2140,7 @@ export function CollectionShowcase({
                 top: 0,
                 left: 0,
                 right: 0,
-                height: `${Math.ceil(boxMouthHeight / 2) + 1}px`,
+                height: `${Math.ceil(BAG_DIMS[buySnapshot.tier].mouthHeight / 2) + 1}px`,
                 background: 'linear-gradient(180deg, #E8DEC9 0%, #DFD2B8 100%)',
                 border: '1.5px solid #B39E7C',
                 transformOrigin: 'top center',
@@ -2227,38 +2149,15 @@ export function CollectionShowcase({
             />
           </div>
 
-          <div ref={animClipPocketRef} style={{ position: 'absolute', zIndex: 2 }}>
-            <div
-              ref={animDressRef}
-              style={{
-                position: 'absolute',
-                transformOrigin: 'center center',
-                opacity: 0,
-              }}
-            >
-              <div
-                ref={foldHalfYRef}
-                style={{
-                  position: 'relative',
-                  width: '100%',
-                  height: '100%',
-                  transformOrigin: 'center center',
-                }}
-              >
-                <div
-                  ref={foldQuarterXRef}
-                  style={{
-                    position: 'relative',
-                    width: '100%',
-                    height: '100%',
-                    transformOrigin: 'center center',
-                  }}
-                >
+          <div ref={clipPocketRef} style={{ position: 'absolute', zIndex: 2 }}>
+            <div ref={animItemRef} style={{ position: 'absolute', transformOrigin: 'center center', opacity: 0 }}>
+              <div ref={foldHalfYRef} style={{ position: 'relative', width: '100%', height: '100%', transformOrigin: 'center center' }}>
+                <div ref={foldQuarterXRef} style={{ position: 'relative', width: '100%', height: '100%', transformOrigin: 'center center' }}>
                   <img
-                    src={animDressUrl}
+                    src={buySnapshot.dress.frontImage}
                     alt=""
                     draggable={false}
-                    style={{ filter: DROP_SHADOW_STYLE }}
+                    style={{ filter: DRESS_DROP_SHADOW }}
                     className="h-full w-full object-contain select-none"
                   />
                 </div>
@@ -2270,8 +2169,8 @@ export function CollectionShowcase({
             ref={boxFrontRef}
             style={{
               position: 'absolute',
-              width: `${boxWidth}px`,
-              height: `${boxHeight}px`,
+              width: `${BAG_DIMS[buySnapshot.tier].boxWidth}px`,
+              height: `${BAG_DIMS[buySnapshot.tier].boxHeight}px`,
               zIndex: 3,
               opacity: 0,
               transformOrigin: 'bottom center',
@@ -2287,7 +2186,7 @@ export function CollectionShowcase({
                 top: '-1.5px',
                 bottom: '-1.5px',
                 left: '100%',
-                width: `${boxSideWidth}px`,
+                width: `${BAG_DIMS[buySnapshot.tier].sideWidth}px`,
                 backgroundColor: '#D6C6AC',
                 backgroundImage: 'linear-gradient(180deg, #E2D4BC 0%, #CFC0A4 100%)',
                 border: '1.5px solid #B39E7C',
@@ -2297,40 +2196,37 @@ export function CollectionShowcase({
                 transform: 'skewY(-18deg)',
               }}
             />
-
             <div
               ref={frontFlapRef}
               style={{
                 position: 'absolute',
                 left: '-1.5px',
                 right: '-1.5px',
-                top: `-${Math.ceil(boxMouthHeight / 2) + 1}px`,
-                height: `${Math.ceil(boxMouthHeight / 2) + 1}px`,
+                top: `-${Math.ceil(BAG_DIMS[buySnapshot.tier].mouthHeight / 2) + 1}px`,
+                height: `${Math.ceil(BAG_DIMS[buySnapshot.tier].mouthHeight / 2) + 1}px`,
                 background: 'linear-gradient(180deg, #F3EBDC 0%, #E9DEC9 100%)',
                 border: '1.5px solid #C2B092',
                 transformOrigin: 'bottom center',
                 transform: 'scaleY(0)',
               }}
             />
-
             <div
               ref={tapeRef}
               style={{
                 position: 'absolute',
                 left: '22%',
                 right: '22%',
-                top: `-${Math.ceil(boxMouthHeight / 2) + 4}px`,
+                top: `-${Math.ceil(BAG_DIMS[buySnapshot.tier].mouthHeight / 2) + 4}px`,
                 height: '6px',
                 backgroundColor: '#DDD0B5',
                 border: '1px solid #BFA988',
                 opacity: 0,
               }}
             />
-
             <div className="h-full w-full flex flex-col items-center justify-center px-3 text-center select-none">
               <span
                 style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}
-                className="text-[26px] sm:text-[30px] font-normal tracking-[0.06em] text-[#1F2937] leading-none"
+                className="text-[24px] sm:text-[28px] font-normal tracking-[0.06em] text-[#1F2937] leading-none"
               >
                 KD
               </span>
@@ -2342,21 +2238,11 @@ export function CollectionShowcase({
 
           <div
             ref={packedBadgeRef}
-            style={{
-              position: 'absolute',
-              transform: 'translate3d(0, 8px, 0) scale(0.85)',
-              width: '116px',
-              zIndex: 4,
-              opacity: 0,
-            }}
-            className="flex items-center justify-center gap-1.5 rounded-full border border-[#BBF7D0] bg-white px-3.5 py-1.5 shadow-sm"
+            style={{ position: 'absolute', zIndex: 4, opacity: 0 }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#15803D] bg-white px-3 py-1.5 text-xs font-semibold text-[#15803D] shadow-sm"
           >
-            <span className="keep-round flex h-5 w-5 items-center justify-center bg-[#15803D] text-white shrink-0">
-              <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-            </span>
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#15803D]">
-              Packed
-            </span>
+            <Check className="h-3.5 w-3.5" />
+            <span>Packed</span>
           </div>
         </div>
       )}
